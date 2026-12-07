@@ -1,0 +1,256 @@
+<UserControl x:Class="FreedomToVideo.Views.MetadataView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:models="clr-namespace:FreedomToVideo.Models"
+             FontFamily="{StaticResource PoliceFontFamily}"
+             Foreground="{DynamicResource PoliceTextBrush}">
+    <Grid Background="{DynamicResource PoliceBackgroundBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Background="{DynamicResource PoliceBackgroundBrush}" BorderBrush="{DynamicResource PoliceBorderBrush}"
+                BorderThickness="0,0,0,1" Padding="14,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Width="28" Height="28" CornerRadius="6" Background="{DynamicResource KrdsPrimarySubtleBrush}">
+                        <Path Data="{StaticResource IconMetadata}" Width="14" Height="14" Stretch="Uniform"
+                              Fill="{DynamicResource PolicePrimaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <TextBlock Text="{DynamicResource L.MetadataTitle}" FontSize="15" FontWeight="Bold" Margin="8,0,0,0"
+                               Foreground="{DynamicResource PoliceTextBrush}" VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <Button Content="{DynamicResource L.CopyAll}" Command="{Binding CopyAllCommand}"
+                            Style="{StaticResource PoliceChipButtonStyle}" FontSize="11" Padding="7,3" MinHeight="28" />
+                    <Button Content="{DynamicResource L.SaveTxt}" Command="{Binding SaveTextCommand}"
+                            Style="{StaticResource PoliceChipButtonStyle}" FontSize="11" Padding="7,3" MinHeight="28" Margin="4,0" />
+                    <Button Content="{DynamicResource L.SavePdf}" Command="{Binding SavePdfCommand}"
+                            Style="{StaticResource PoliceChipButtonStyle}" FontSize="11" Padding="7,3" MinHeight="28" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Grid Grid.Row="1">
+            <ScrollViewer Style="{StaticResource PoliceScrollViewerStyle}" Padding="14" Visibility="{Binding HasMetadata, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel>
+                    <!-- File information -->
+                    <TextBlock Text="{DynamicResource L.FileInfo}" Style="{StaticResource PoliceSectionHeaderStyle}" />
+                    <Border Style="{StaticResource PoliceCardStyle}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="110" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource L.FileName}" Style="{StaticResource PoliceLabelStyle}" Margin="0,3" />
+                            <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding Metadata.FileName}" Style="{StaticResource PoliceValueStyle}" Margin="0,3" TextWrapping="Wrap" />
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource L.FileSize}" Style="{StaticResource PoliceLabelStyle}" Margin="0,3" />
+                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Metadata.FileSizeText}" Style="{StaticResource PoliceValueStyle}" Margin="0,3" />
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource L.Created}" Style="{StaticResource PoliceLabelStyle}" Margin="0,3" />
+                            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Metadata.Created, StringFormat={}{0:yyyy-MM-dd HH:mm:ss}}" Style="{StaticResource PoliceValueStyle}" Margin="0,3" />
+                            <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource L.Modified}" Style="{StaticResource PoliceLabelStyle}" Margin="0,3" />
+                            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Metadata.Modified, StringFormat={}{0:yyyy-MM-dd HH:mm:ss}}" Style="{StaticResource PoliceValueStyle}" Margin="0,3" />
+                            <TextBlock Grid.Row="4" Grid.Column="0" Text="{DynamicResource L.FullPath}" Style="{StaticResource PoliceLabelStyle}" Margin="0,3" />
+                            <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding Metadata.FilePath}" Style="{StaticResource PoliceMonoValueStyle}" Margin="0,3" TextWrapping="Wrap" />
+                            <TextBlock Grid.Row="5" Grid.Column="0" Text="MD5" Style="{StaticResource PoliceLabelStyle}" Margin="0,3" />
+                            <Grid Grid.Row="5" Grid.Column="1" Margin="0,3">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="{Binding Metadata.Md5, TargetNullValue='-'}" Style="{StaticResource PoliceMonoValueStyle}"
+                                           VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,6,0" />
+                                <Button Grid.Column="1" Content="{DynamicResource L.Copy}" Command="{Binding CopyHashCommand}" CommandParameter="md5"
+                                        Style="{StaticResource PoliceChipButtonStyle}" Padding="6,2" VerticalAlignment="Center" />
+                            </Grid>
+                            <TextBlock Grid.Row="6" Grid.Column="0" Text="SHA-256" Style="{StaticResource PoliceLabelStyle}" Margin="0,3" />
+                            <Grid Grid.Row="6" Grid.Column="1" Margin="0,3">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="{Binding Metadata.Sha256, TargetNullValue='-'}" Style="{StaticResource PoliceMonoValueStyle}"
+                                           VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,6,0" />
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button Content="{DynamicResource L.Copy}" Command="{Binding CopyHashCommand}" CommandParameter="sha256"
+                                            Style="{StaticResource PoliceChipButtonStyle}" Padding="6,2" VerticalAlignment="Center" />
+                                    <Button Content="{DynamicResource L.VerifyHashBtn}" Command="{Binding VerifyHashCommand}"
+                                            Style="{StaticResource PoliceChipButtonStyle}" Padding="6,2" Margin="4,0,0,0" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Grid>
+                        </Grid>
+                    </Border>
+
+                    <!-- Container -->
+                    <TextBlock Text="{DynamicResource L.Container}" Style="{StaticResource PoliceSectionHeaderStyle}" />
+                    <Border Style="{StaticResource PoliceCardStyle}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="110" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource L.Container}" Style="{StaticResource PoliceLabelStyle}" Margin="0,3" />
+                            <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding Metadata.ContainerFormat}" Style="{StaticResource PoliceValueStyle}" Margin="0,3" />
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource L.Duration}" Style="{StaticResource PoliceLabelStyle}" Margin="0,3" />
+                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Metadata.DurationText}" Style="{StaticResource PoliceValueStyle}" Margin="0,3" />
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource L.Bitrate}" Style="{StaticResource PoliceLabelStyle}" Margin="0,3" />
+                            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Metadata.BitrateText}" Style="{StaticResource PoliceValueStyle}" Margin="0,3" />
+                            <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource L.WritingApplication}" Style="{StaticResource PoliceLabelStyle}" Margin="0,3" />
+                            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Metadata.WritingApplication}" Style="{StaticResource PoliceValueStyle}" Margin="0,3" TextWrapping="Wrap" />
+                        </Grid>
+                    </Border>
+
+                    <!-- Hash verification result banner (visible after clicking 해시 검증) -->
+                    <Border Style="{StaticResource PoliceCardStyle}" Margin="0,6,0,0"
+                            Visibility="{Binding HasHashVerificationResult, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Text="{Binding HashVerificationStatusText}" TextWrapping="Wrap" FontWeight="SemiBold" FontSize="11.5">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="{DynamicResource KrdsDangerBrush}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsHashVerifiedMatch}" Value="True">
+                                            <Setter Property="Foreground" Value="{DynamicResource KrdsSuccessBrush}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Border>
+
+                    <!-- Video streams -->
+                    <TextBlock Text="{DynamicResource L.VideoInfo}" Style="{StaticResource PoliceSectionHeaderStyle}" />
+                    <ItemsControl ItemsSource="{Binding Metadata.VideoStreams}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type models:VideoStreamMetadata}">
+                                <Border Style="{StaticResource PoliceCardStyle}" Margin="0,0,0,8">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding DisplayName}" FontWeight="Bold" Foreground="{DynamicResource PoliceAccentBrush}" />
+                                        <Grid Margin="0,6,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="112" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                            </Grid.RowDefinitions>
+                                            <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource L.Codec}" Style="{StaticResource PoliceLabelStyle}" Margin="0,2" />
+                                            <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding Codec}" Style="{StaticResource PoliceValueStyle}" Margin="0,2" />
+                                            <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource L.Profile}" Style="{StaticResource PoliceLabelStyle}" Margin="0,2" />
+                                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding ProfileLevelText}" Style="{StaticResource PoliceValueStyle}" Margin="0,2" />
+                                            <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource L.Resolution}" Style="{StaticResource PoliceLabelStyle}" Margin="0,2" />
+                                            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding ResolutionText}" Style="{StaticResource PoliceValueStyle}" Margin="0,2" />
+                                            <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource L.AspectRatio}" Style="{StaticResource PoliceLabelStyle}" Margin="0,2" />
+                                            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding AspectRatio}" Style="{StaticResource PoliceValueStyle}" Margin="0,2" />
+                                            <TextBlock Grid.Row="4" Grid.Column="0" Text="{DynamicResource L.FrameRate}" Style="{StaticResource PoliceLabelStyle}" Margin="0,2" />
+                                            <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding FpsText}" Style="{StaticResource PoliceValueStyle}" Margin="0,2" />
+                                            <TextBlock Grid.Row="5" Grid.Column="0" Text="{DynamicResource L.FrameRateMode}" Style="{StaticResource PoliceLabelStyle}" Margin="0,2" />
+                                            <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding FpsModeText}" Style="{StaticResource PoliceValueStyle}" Margin="0,2" />
+                                            <TextBlock Grid.Row="6" Grid.Column="0" Text="{DynamicResource L.Bitrate}" Style="{StaticResource PoliceLabelStyle}" Margin="0,2" />
+                                            <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding BitrateText}" Style="{StaticResource PoliceValueStyle}" Margin="0,2" />
+                                            <TextBlock Grid.Row="7" Grid.Column="0" Text="{DynamicResource L.TotalFramesCount}" Style="{StaticResource PoliceLabelStyle}" Margin="0,2" />
+                                            <TextBlock Grid.Row="7" Grid.Column="1" Text="{Binding TotalFrames, StringFormat={}{0:N0}}" Style="{StaticResource PoliceValueStyle}" Margin="0,2" />
+                                            <TextBlock Grid.Row="8" Grid.Column="0" Text="{DynamicResource L.ColorSpace}" Style="{StaticResource PoliceLabelStyle}" Margin="0,2" />
+                                            <TextBlock Grid.Row="8" Grid.Column="1" Text="{Binding ColorSpace}" Style="{StaticResource PoliceValueStyle}" Margin="0,2" />
+                                            <TextBlock Grid.Row="9" Grid.Column="0" Text="{DynamicResource L.ColorRange}" Style="{StaticResource PoliceLabelStyle}" Margin="0,2" />
+                                            <TextBlock Grid.Row="9" Grid.Column="1" Text="{Binding ColorRange}" Style="{StaticResource PoliceValueStyle}" Margin="0,2" />
+                                            <TextBlock Grid.Row="10" Grid.Column="0" Text="{DynamicResource L.PixelFormat}" Style="{StaticResource PoliceLabelStyle}" Margin="0,2" />
+                                            <TextBlock Grid.Row="10" Grid.Column="1" Text="{Binding PixelFormat}" Style="{StaticResource PoliceValueStyle}" Margin="0,2" />
+                                            <TextBlock Grid.Row="11" Grid.Column="0" Text="{DynamicResource L.Rotation}" Style="{StaticResource PoliceLabelStyle}" Margin="0,2" />
+                                            <TextBlock Grid.Row="11" Grid.Column="1" Text="{Binding Rotation, StringFormat={}{0}°}" Style="{StaticResource PoliceValueStyle}" Margin="0,2" />
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <!-- Audio streams -->
+                    <TextBlock Text="{DynamicResource L.AudioInfo}" Style="{StaticResource PoliceSectionHeaderStyle}" />
+                    <ItemsControl ItemsSource="{Binding Metadata.AudioStreams}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Style="{StaticResource PoliceCardStyle}" Margin="0,0,0,8">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding DisplayName}" FontWeight="Bold" Foreground="{DynamicResource PoliceAccentBrush}" />
+                                        <WrapPanel Margin="0,4,0,0">
+                                            <TextBlock Text="{DynamicResource L.SampleRate}" Style="{StaticResource PoliceLabelStyle}" Margin="0,2,6,2" />
+                                            <TextBlock Text="{Binding SampleRateText}" Style="{StaticResource PoliceValueStyle}" Margin="0,2,14,2" />
+                                            <TextBlock Text="{DynamicResource L.Channels}" Style="{StaticResource PoliceLabelStyle}" Margin="0,2,6,2" />
+                                            <TextBlock Text="{Binding ChannelsText}" Style="{StaticResource PoliceValueStyle}" Margin="0,2,14,2" />
+                                            <TextBlock Text="{DynamicResource L.Bitrate}" Style="{StaticResource PoliceLabelStyle}" Margin="0,2,6,2" />
+                                            <TextBlock Text="{Binding BitrateText}" Style="{StaticResource PoliceValueStyle}" Margin="0,2,14,2" />
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <!-- Data -->
+                    <TextBlock Text="{DynamicResource L.DataInfo}" Style="{StaticResource PoliceSectionHeaderStyle}" />
+                    <Border Style="{StaticResource PoliceCardStyle}">
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource L.GpsTrack}" Style="{StaticResource PoliceLabelStyle}" />
+                            <TextBlock Text="{Binding Metadata.HasGps, Converter={StaticResource BoolToPresence}}" Style="{StaticResource PoliceValueStyle}" />
+                            <TextBlock Text="{DynamicResource L.GSensorTrack}" Style="{StaticResource PoliceLabelStyle}" Margin="0,6,0,0" />
+                            <TextBlock Text="{Binding Metadata.HasGSensor, Converter={StaticResource BoolToPresence}}" Style="{StaticResource PoliceValueStyle}" />
+                            <ItemsControl ItemsSource="{Binding Metadata.DataStreams}" Margin="0,6,0,0">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Description}" Style="{StaticResource PoliceMonoValueStyle}" Margin="0,1" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <Expander Header="{DynamicResource L.RawInfo}" Margin="0,14,0,0" Foreground="{DynamicResource PoliceAccentBrush}">
+                        <TextBox Text="{Binding Metadata.MediaInfoText, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
+                                 Height="220" FontFamily="{StaticResource PoliceMonoFontFamily}" FontSize="11"
+                                 Background="{DynamicResource PoliceSurfaceBrush}" Foreground="{DynamicResource PoliceTextBrush}"
+                                 BorderBrush="{DynamicResource PoliceBorderBrush}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" />
+                    </Expander>
+                </StackPanel>
+            </ScrollViewer>
+
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="{Binding HasMetadata, Converter={StaticResource InverseBoolToVisibility}}">
+                <Path Data="{StaticResource IconMetadata}" Width="38" Height="38" Stretch="Uniform"
+                      Fill="{DynamicResource PoliceSubTextBrush}" HorizontalAlignment="Center" Opacity="0.45" />
+                <TextBlock Text="{DynamicResource L.NoFile}" Foreground="{DynamicResource PoliceSubTextBrush}" HorizontalAlignment="Center" Margin="0,10,0,0" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</UserControl>

@@ -1,0 +1,1535 @@
+<Window x:Class="FreedomToVideo.Views.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:FreedomToVideo.Controls"
+        xmlns:services="clr-namespace:FreedomToVideo.Services"
+        xmlns:views="clr-namespace:FreedomToVideo.Views"
+        Title="{Binding Title}"
+        Width="1366" Height="820"
+        MinWidth="1024" MinHeight="640"
+        WindowState="Maximized"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource PoliceBackgroundBrush}"
+        FontFamily="{StaticResource PoliceFontFamily}"
+        Foreground="{DynamicResource PoliceTextBrush}"
+        Icon="pack://application:,,,/FreedomToVideo;component/Assets/app.ico"
+        AllowDrop="True"
+        PreviewKeyDown="Window_PreviewKeyDown"
+        DragOver="Window_DragOver"
+        Drop="Window_Drop"
+        Closing="Window_Closing">
+    <Grid x:Name="RootGrid">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- ================= HEADER: menus, main actions and view options in one row ================= -->
+        <Border x:Name="AppBar" Grid.Row="0" Background="{DynamicResource PoliceSurfaceBrush}"
+                BorderBrush="{DynamicResource PoliceBorderBrush}" BorderThickness="0,0,0,1" Padding="10,4">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Width="26" Height="26" CornerRadius="6" Background="{DynamicResource PolicePrimaryBrush}"
+                            Margin="0,0,4,0" ToolTip="{DynamicResource L.AppTitle}">
+                        <Path Data="{StaticResource IconShield}" Fill="White" Width="15" Height="15" Stretch="Uniform"
+                              HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <Menu x:Name="MenuBar" Background="Transparent" Foreground="{DynamicResource PoliceTextBrush}" VerticalAlignment="Center">
+                        <Menu.Resources>
+                            <Style TargetType="MenuItem" BasedOn="{StaticResource MaterialDesignMenuItem}">
+                                <Setter Property="FontFamily" Value="{StaticResource PoliceFontFamily}" />
+                                <Setter Property="FontSize" Value="13" />
+                                <Setter Property="Height" Value="30" />
+                                <Setter Property="MaxHeight" Value="30" />
+                                <Setter Property="Padding" Value="9,0" />
+                                <Setter Property="Foreground" Value="{DynamicResource PoliceTextBrush}" />
+                                <Setter Property="Background" Value="{DynamicResource PoliceBackgroundBrush}" />
+                                <Style.Triggers>
+                                    <Trigger Property="Role" Value="TopLevelHeader">
+                                        <Setter Property="Foreground" Value="{DynamicResource PoliceTextBrush}" />
+                                        <Setter Property="Background" Value="Transparent" />
+                                    </Trigger>
+                                    <Trigger Property="Role" Value="TopLevelItem">
+                                        <Setter Property="Foreground" Value="{DynamicResource PoliceTextBrush}" />
+                                        <Setter Property="Background" Value="Transparent" />
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Menu.Resources>
+                        <MenuItem Header="{DynamicResource L.MenuFile}">
+                            <MenuItem Header="{DynamicResource L.MenuOpen}" Command="{Binding OpenCommand}" InputGestureText="Ctrl+O" />
+                            <MenuItem Header="{DynamicResource L.RecentFiles}" ItemsSource="{Binding RecentFiles}"
+                                      IsEnabled="{Binding HasRecentFiles}" InputGestureText="Ctrl+Shift+O">
+                                <MenuItem.ItemContainerStyle>
+                                    <Style TargetType="MenuItem" BasedOn="{StaticResource MaterialDesignMenuItem}">
+                                        <Setter Property="Header" Value="{Binding FileName}" />
+                                        <Setter Property="Tag" Value="{Binding Path}" />
+                                        <Setter Property="ToolTip" Value="{Binding Path}" />
+                                        <Setter Property="Height" Value="32" />
+                                        <Setter Property="Padding" Value="10,0" />
+                                        <EventSetter Event="Click" Handler="OpenRecent_Click" />
+                                    </Style>
+                                </MenuItem.ItemContainerStyle>
+                            </MenuItem>
+                            <MenuItem Header="{DynamicResource L.ClearRecent}" Command="{Binding ClearRecentCommand}" />
+                            <MenuItem Header="{DynamicResource L.MenuOpsecWipe}" Command="{Binding WipeOpsecTracesCommand}" />
+                            <Separator />
+                            <MenuItem Header="{DynamicResource L.MenuProjectSave}" Command="{Binding SaveProjectSessionCommand}" />
+                            <MenuItem Header="{DynamicResource L.MenuProjectLoad}" Command="{Binding LoadProjectSessionCommand}" />
+                            <Separator />
+                            <MenuItem Header="{DynamicResource L.PrevClip}" Command="{Binding OpenPrevSiblingCommand}" InputGestureText="Alt+PgUp" />
+                            <MenuItem Header="{DynamicResource L.NextClip}" Command="{Binding OpenNextSiblingCommand}" InputGestureText="Alt+PgDn" />
+                            <MenuItem Header="{DynamicResource L.JumpToTime}" Command="{Binding JumpToTimeCommand}" InputGestureText="Ctrl+G" />
+                            <MenuItem Header="{DynamicResource L.NextLoudEvent}" Command="{Binding NextLoudEventCommand}" InputGestureText="N" />
+                            <MenuItem Header="{DynamicResource L.PrevLoudEvent}" Command="{Binding PrevLoudEventCommand}" InputGestureText="Shift+N" />
+                            <Separator />
+                            <MenuItem Header="{DynamicResource L.RepairVideo}" Command="{Binding RepairVideoCommand}" />
+                            <MenuItem Header="{DynamicResource L.MenuSaveStandard}" Command="{Binding SaveStandardCommand}" />
+                            <MenuItem Header="{DynamicResource L.MenuMetadata}" Click="OpenMetadata_Click" InputGestureText="Ctrl+M" />
+                            <MenuItem Header="{DynamicResource L.MenuClose}" Command="{Binding CloseCommand}" />
+                            <Separator />
+                            <MenuItem Header="{DynamicResource L.MenuExit}" Click="Exit_Click" />
+                        </MenuItem>
+                        <MenuItem Header="{DynamicResource L.MenuView}">
+                            <MenuItem Header="{DynamicResource L.DarkMode}" IsCheckable="True"
+                                      IsChecked="{Binding IsDarkTheme, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                      InputGestureText="Ctrl+D" />
+                            <MenuItem Header="{DynamicResource L.NavigatorTitle}" IsCheckable="True"
+                                      IsChecked="{Binding IsNavigatorOpen, Mode=TwoWay}" />
+                            <MenuItem Header="{DynamicResource L.TimelineFit}" Click="TimelineFit_Click" InputGestureText="Z" />
+                            <MenuItem x:Name="JumpUnitMenu" Header="{DynamicResource L.JumpUnitMenu}" ItemsSource="{Binding JumpUnits}"
+                                      SubmenuOpened="JumpUnitMenu_SubmenuOpened">
+                                <MenuItem.ItemContainerStyle>
+                                    <Style TargetType="MenuItem" BasedOn="{StaticResource MaterialDesignMenuItem}">
+                                        <Setter Property="HeaderStringFormat" Value="{DynamicResource L.SecondsFormat}" />
+                                        <Setter Property="IsCheckable" Value="True" />
+                                        <Setter Property="Height" Value="32" />
+                                        <Setter Property="Padding" Value="10,0" />
+                                        <EventSetter Event="Click" Handler="JumpUnitItem_Click" />
+                                        <EventSetter Event="Loaded" Handler="JumpUnitItem_Loaded" />
+                                    </Style>
+                                </MenuItem.ItemContainerStyle>
+                            </MenuItem>
+                            <MenuItem Header="{DynamicResource L.MenuLanguage}">
+                                <MenuItem Header="{DynamicResource L.Korean}" Click="SetKorean_Click" />
+                                <MenuItem Header="{DynamicResource L.English}" Click="SetEnglish_Click" />
+                            </MenuItem>
+                            <Separator />
+                            <MenuItem Header="{DynamicResource L.MenuZoomReset}" Command="{Binding ResetZoomCommand}" InputGestureText="0" />
+                            <MenuItem Header="{DynamicResource L.VideoAdjust}" Command="{Binding ToggleColorPanelCommand}" InputGestureText="Ctrl+K" />
+                            <MenuItem Header="{DynamicResource L.PlateAiBtn}" Command="{Binding DetectPlatesCommand}" InputGestureText="Ctrl+L" />
+                            <MenuItem Header="{DynamicResource L.AutoPersonBlur}" Command="{Binding SaveAutomaticPersonRedactionCommand}" />
+                            <MenuItem Header="{DynamicResource L.ForensicBtn}" Command="{Binding OpenForensicWorkbenchCommand}" InputGestureText="Ctrl+F" />
+                            <MenuItem Header="{DynamicResource L.Rotate90}" Command="{Binding RotateClockwiseCommand}" InputGestureText="Ctrl+R" />
+                            <MenuItem Header="{DynamicResource L.FlipH}" Command="{Binding ToggleFlipHorizontalCommand}" InputGestureText="H" />
+                            <MenuItem Header="{DynamicResource L.FlipV}" Command="{Binding ToggleFlipVerticalCommand}" InputGestureText="V" />
+                            <Separator />
+                            <MenuItem Header="{DynamicResource L.FullScreen}" Click="FullScreen_Click" InputGestureText="F11" />
+                        </MenuItem>
+                        <MenuItem Header="{DynamicResource L.MenuHelp}">
+                            <MenuItem Header="{DynamicResource L.MenuTutorial}" Command="{Binding StartInteractiveTutorialCommand}" />
+                            <MenuItem Header="{DynamicResource L.BeginnerGuideBtn}" Command="{Binding BeginnerGuideCommand}" />
+                            <MenuItem Header="{DynamicResource L.ShowBeginnerHintsToggle}" IsCheckable="True"
+                                      IsChecked="{Binding ShowBeginnerTips, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            <Separator />
+                            <MenuItem Header="{DynamicResource L.MenuShortcuts}" Click="Shortcuts_Click" InputGestureText="F1" />
+                            <MenuItem Header="{DynamicResource L.OpenLogs}" Click="OpenLogs_Click" />
+                            <Separator />
+                            <MenuItem Header="{DynamicResource L.MenuAbout}" Command="{Binding AboutCommand}" />
+                            <MenuItem Header="{DynamicResource L.MenuSbom}" Command="{Binding SbomCommand}" />
+                            <MenuItem Header="{DynamicResource L.MenuLicense}" Click="OpenLicense_Click" />
+                        </MenuItem>
+                    </Menu>
+                    <Rectangle Width="1" Height="20" Fill="{DynamicResource PoliceBorderBrush}" Margin="6,0,8,0" VerticalAlignment="Center" />
+                </StackPanel>
+
+                <!-- Main actions. Labels collapse to icons (Window.Tag = "IconOnly") when the row gets too narrow. -->
+                <Grid x:Name="HeaderActionsHost" Grid.Column="1" ClipToBounds="True" Margin="0,0,8,0">
+                    <StackPanel x:Name="HeaderActions" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Left">
+                        <Button x:Name="ToolbarOpenButton" Command="{Binding OpenCommand}" Style="{StaticResource KrdsCompactAccentButtonStyle}"
+                                Height="30" MinHeight="30" Padding="10,0" Margin="0,0,6,0"
+                                ToolTip="{DynamicResource L.TipOpen}" AutomationProperties.Name="{DynamicResource L.Open}">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Data="{StaticResource IconFolderOpen}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" />
+                                <TextBlock Text="{DynamicResource L.Open}" Style="{StaticResource KrdsToolbarLabelStyle}" />
+                            </StackPanel>
+                        </Button>
+
+                        <Button x:Name="CaptureButton" Command="{Binding CaptureCommand}" Style="{StaticResource KrdsGhostButtonStyle}"
+                                Margin="1,0,0,0" ToolTip="{DynamicResource L.TipCapture}" AutomationProperties.Name="{DynamicResource L.Capture}">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Data="{StaticResource IconCamera}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" />
+                                <TextBlock Text="{DynamicResource L.Capture}" Style="{StaticResource KrdsToolbarLabelStyle}" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="CaptureOptionsButton" Command="{Binding ToggleCaptureOptionsCommand}"
+                                Style="{StaticResource KrdsGhostButtonStyle}" Padding="4,0" MinWidth="20" Margin="0,0,1,0"
+                                ToolTip="{DynamicResource L.CaptureSettings}"
+                                AutomationProperties.Name="{DynamicResource L.CaptureSettings}">
+                            <Path Data="{StaticResource IconChevronDown}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  Width="9" Height="9" Stretch="Uniform" />
+                        </Button>
+
+                        <Button Command="{Binding AddBookmarkCommand}" Style="{StaticResource KrdsGhostButtonStyle}"
+                                ToolTip="{DynamicResource L.TipBookmark}" AutomationProperties.Name="{DynamicResource L.AddBookmark}">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Data="{StaticResource IconBookmark}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      Width="14" Height="14" Stretch="Uniform" VerticalAlignment="Center" />
+                                <TextBlock Text="{DynamicResource L.AddBookmark}" Style="{StaticResource KrdsToolbarLabelStyle}" />
+                            </StackPanel>
+                        </Button>
+
+                        <Rectangle Width="1" Height="18" Fill="{DynamicResource PoliceBorderBrush}" Margin="6,0" VerticalAlignment="Center" />
+
+                        <Button x:Name="ColorButton" Command="{Binding ToggleColorPanelCommand}"
+                                ToolTip="{DynamicResource L.TipVideoAdjust}" AutomationProperties.Name="{DynamicResource L.VideoAdjust}">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource KrdsGhostButtonStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsColorPanelOpen}" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource KrdsPrimarySubtleBrush}" />
+                                            <Setter Property="Foreground" Value="{DynamicResource PolicePrimaryDarkBrush}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                            <StackPanel Orientation="Horizontal">
+                                <Path Data="{StaticResource IconTune}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" />
+                                <TextBlock Text="{DynamicResource L.VideoAdjust}" Style="{StaticResource KrdsToolbarLabelStyle}" />
+                                <Ellipse Width="6" Height="6" Fill="{DynamicResource PolicePrimaryBrush}" Margin="5,0,0,0" VerticalAlignment="Center"
+                                         Visibility="{Binding HasVideoAdjustments, Converter={StaticResource BoolToVisibility}}" />
+                            </StackPanel>
+                        </Button>
+
+                        <Button x:Name="PlateAiButton" Command="{Binding DetectPlatesCommand}"
+                                ToolTip="{DynamicResource L.TipPlateAi}" AutomationProperties.Name="{DynamicResource L.PlateAiBtn}">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource KrdsGhostButtonStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsPlatePanelOpen}" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource KrdsPrimarySubtleBrush}" />
+                                            <Setter Property="Foreground" Value="{DynamicResource PolicePrimaryDarkBrush}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                            <StackPanel Orientation="Horizontal">
+                                <Path Data="{StaticResource IconPlateAi}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" />
+                                <TextBlock Text="{DynamicResource L.PlateAiBtn}" Style="{StaticResource KrdsToolbarLabelStyle}" />
+                            </StackPanel>
+                        </Button>
+
+                        <Button x:Name="PersonRedactionButton" Command="{Binding SaveAutomaticPersonRedactionCommand}"
+                                Style="{StaticResource KrdsGhostButtonStyle}"
+                                ToolTip="{DynamicResource L.TipFaceBlur}" AutomationProperties.Name="{DynamicResource L.AutoPersonBlur}">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Data="{StaticResource IconFaceBlur}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" />
+                                <TextBlock Text="{DynamicResource L.FaceBlurShort}" Style="{StaticResource KrdsToolbarLabelStyle}" />
+                            </StackPanel>
+                        </Button>
+
+                        <Button x:Name="ForensicButton" Visibility="{Binding IsExpertMode, Converter={StaticResource BoolToVisibility}}"
+                                Command="{Binding OpenForensicWorkbenchCommand}" Style="{StaticResource KrdsGhostButtonStyle}"
+                                ToolTip="{DynamicResource L.TipForensicBtn}" AutomationProperties.Name="{DynamicResource L.ForensicBtn}">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Data="{StaticResource IconForensic}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" />
+                                <TextBlock Text="{DynamicResource L.ForensicBtn}" Style="{StaticResource KrdsToolbarLabelStyle}" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+
+                <!-- View options -->
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <CheckBox x:Name="WorkspaceModeToggle" Content="{DynamicResource L.ExpertMode}"
+                              IsChecked="{Binding IsExpertMode, Mode=TwoWay}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <Border Background="{DynamicResource PoliceBackgroundBrush}" CornerRadius="6" Padding="8,2" Margin="0,0,6,0"
+                            Visibility="{Binding IsExpertMode, Converter={StaticResource BoolToVisibility}}"
+                            BorderBrush="{DynamicResource PoliceBorderBrush}" BorderThickness="1" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{Binding EngineChipText}" FontSize="12" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource PoliceTextBrush}" />
+                            <ToggleButton x:Name="EngineToggle" Style="{StaticResource PoliceEngineToggleStyle}"
+                                          IsChecked="{Binding IsCompatibilityEngine, Mode=OneWay}"
+                                          ToolTip="{DynamicResource L.EngineTooltip}"
+                                          AutomationProperties.Name="{DynamicResource L.EngineTooltip}"
+                                          Command="{Binding ToggleEngineCommand}" Margin="8,0,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Rectangle Width="1" Height="18" Fill="{DynamicResource PoliceBorderBrush}" Margin="2,0,6,0" VerticalAlignment="Center" />
+
+                    <Button Command="{Binding ToggleMetadataCommand}" ToolTip="{DynamicResource L.TipMetadata}"
+                            AutomationProperties.Name="{DynamicResource L.Metadata}">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource KrdsGhostButtonStyle}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsMetadataDrawerOpen}" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource KrdsPrimarySubtleBrush}" />
+                                        <Setter Property="Foreground" Value="{DynamicResource PolicePrimaryDarkBrush}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                        <StackPanel Orientation="Horizontal">
+                            <Path Data="{StaticResource IconInfoPanel}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" />
+                            <TextBlock Text="{DynamicResource L.Metadata}" Style="{StaticResource KrdsToolbarLabelStyle}" />
+                        </StackPanel>
+                    </Button>
+                    <Button Command="{Binding ToggleThemeCommand}" Style="{StaticResource KrdsGhostIconButtonStyle}"
+                            ToolTip="{DynamicResource L.TipTheme}" AutomationProperties.Name="{DynamicResource L.TipTheme}">
+                        <Path Data="{StaticResource IconTheme}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                              Width="14" Height="14" Stretch="Uniform" />
+                    </Button>
+                    <Button Command="{Binding ToggleLanguageCommand}" Style="{StaticResource KrdsGhostIconButtonStyle}"
+                            ToolTip="{DynamicResource L.TipLanguage}" AutomationProperties.Name="{DynamicResource L.TipLanguage}">
+                        <Path Data="{StaticResource IconLanguage}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                              StrokeThickness="1.7" Width="15" Height="15" Stretch="Uniform" />
+                    </Button>
+                    <Button Command="{Binding BeginnerGuideCommand}" Style="{StaticResource KrdsGhostIconButtonStyle}"
+                            ToolTip="{DynamicResource L.TipHelp}" AutomationProperties.Name="{DynamicResource L.BeginnerGuideBtn}">
+                        <Path Data="{StaticResource IconHelp}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                              Width="16" Height="16" Stretch="Uniform" />
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- ================= CONTENT (Video Stage + Resizable Inspector Drawer) ================= -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <!-- ================= LEFT NAVIGATOR (loud sounds / bookmarks) ================= -->
+            <Border x:Name="NavigatorPanel" Grid.Column="0" Width="248" Margin="6,6,0,6"
+                    Background="{DynamicResource PoliceBackgroundBrush}" BorderBrush="{DynamicResource PoliceBorderBrush}"
+                    BorderThickness="1" CornerRadius="6" ClipToBounds="True">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsNavigatorOpen}" Value="True" />
+                                    <Condition Binding="{Binding HasMedia}" Value="True" />
+                                </MultiDataTrigger.Conditions>
+                                <Setter Property="Visibility" Value="Visible" />
+                            </MultiDataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <TabControl x:Name="NavigatorTabs" SelectedIndex="{Binding NavigatorTabIndex, Mode=TwoWay}"
+                            Background="{DynamicResource PoliceBackgroundBrush}" BorderThickness="0"
+                            AutomationProperties.Name="{DynamicResource L.NavigatorTitle}">
+                    <TabItem Header="{DynamicResource L.NavLoudSounds}">
+                        <DockPanel Background="{DynamicResource PoliceBackgroundBrush}">
+                            <Grid DockPanel.Dock="Top" Margin="10,8,10,6">
+                                <TextBlock Text="{Binding AudioLevelStatusText}" Style="{StaticResource PoliceLabelStyle}" FontSize="12"
+                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,64,0" />
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <Button Command="{Binding PrevLoudEventCommand}" Style="{StaticResource KrdsTileChipButtonStyle}" Padding="7,0"
+                                            Content="◀" ToolTip="{DynamicResource L.PrevLoudEvent}" AutomationProperties.Name="{DynamicResource L.PrevLoudEvent}" />
+                                    <Button Command="{Binding NextLoudEventCommand}" Style="{StaticResource KrdsTileChipButtonStyle}" Padding="7,0" Margin="3,0,0,0"
+                                            Content="▶" ToolTip="{DynamicResource L.NextLoudEvent}" AutomationProperties.Name="{DynamicResource L.NextLoudEvent}" />
+                                </StackPanel>
+                            </Grid>
+                            <TextBlock DockPanel.Dock="Bottom" Visibility="{Binding ShowBeginnerTips, Converter={StaticResource BoolToVisibility}}" Text="{DynamicResource L.NavLoudHint}" Style="{StaticResource PoliceLabelStyle}"
+                                       FontSize="11" TextWrapping="Wrap" Margin="10,6,10,10" />
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <ItemsControl x:Name="LoudEventsList" ItemsSource="{Binding AudioLoudness.Events}" Margin="8,0"
+                                              AutomationProperties.Name="{DynamicResource L.NavLoudSounds}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Command="{Binding DataContext.JumpToLoudEventCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                    CommandParameter="{Binding}" Margin="0,0,0,4" Padding="0" Cursor="Hand" Style="{x:Null}" Height="Auto" MinHeight="0" Focusable="True"
+                                                    HorizontalContentAlignment="Stretch" AutomationProperties.Name="{Binding TimeText}">
+                                                <Button.Template>
+                                                    <ControlTemplate TargetType="Button">
+                                                        <Border x:Name="Bd" Background="{DynamicResource PoliceSurfaceBrush}" CornerRadius="5"
+                                                                BorderBrush="Transparent" BorderThickness="1" Padding="8,7">
+                                                            <ContentPresenter />
+                                                        </Border>
+                                                        <ControlTemplate.Triggers>
+                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PoliceHoverBrush}" />
+                                                            </Trigger>
+                                                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource PolicePrimaryBrush}" />
+                                                            </Trigger>
+                                                        </ControlTemplate.Triggers>
+                                                    </ControlTemplate>
+                                                </Button.Template>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="4" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <Border Grid.Column="0" CornerRadius="2" Height="28">
+                                                        <Border.Style>
+                                                            <Style TargetType="Border">
+                                                                <Setter Property="Background" Value="#F59E0B" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsStrong}" Value="True">
+                                                                        <Setter Property="Background" Value="#EF4444" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Border.Style>
+                                                    </Border>
+                                                    <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding TimeText}" FontFamily="{StaticResource PoliceMonoFontFamily}" FontSize="13"
+                                                                   FontWeight="SemiBold" Foreground="{DynamicResource PoliceTextBrush}" />
+                                                        <TextBlock FontSize="11" Foreground="{DynamicResource PoliceSubTextBrush}">
+                                                            <TextBlock.Style>
+                                                                <Style TargetType="TextBlock">
+                                                                    <Setter Property="Text" Value="{DynamicResource L.NavLoudMedium}" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding IsStrong}" Value="True">
+                                                                            <Setter Property="Text" Value="{DynamicResource L.NavLoudStrong}" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </TextBlock.Style>
+                                                        </TextBlock>
+                                                    </StackPanel>
+                                                    <TextBlock Grid.Column="2" Text="{Binding RiseText}" FontFamily="{StaticResource PoliceMonoFontFamily}"
+                                                               FontSize="11" VerticalAlignment="Center" Foreground="{DynamicResource PoliceSubTextBrush}" />
+                                                </Grid>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </DockPanel>
+                    </TabItem>
+                    <TabItem Header="{DynamicResource L.NavBookmarks}">
+                        <Grid Background="{DynamicResource PoliceBackgroundBrush}">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <!-- Bookmark Actions -->
+                            <Grid Grid.Row="0" Margin="10,8,10,8">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="{DynamicResource L.NavBookmarks}" FontSize="12" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource PoliceTextBrush}" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding BookmarkCountText}" FontSize="12" Margin="5,0,0,0"
+                                               Foreground="{DynamicResource PoliceSubTextBrush}" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <Button Command="{Binding AddBookmarkCommand}" Style="{StaticResource PoliceChipButtonStyle}"
+                                            Content="{DynamicResource L.AddBookmark}" MinHeight="26" Padding="8,2" />
+                                    <Button Command="{Binding ExportBookmarksCommand}" Style="{StaticResource PoliceChipButtonStyle}"
+                                            Content="{DynamicResource L.ExportBookmarks}" MinHeight="26" Padding="8,2" Margin="4,0,0,0" />
+                                </StackPanel>
+                            </Grid>
+
+                            <!-- Bookmark List -->
+                            <Grid Grid.Row="1" Margin="8,0,8,8">
+                                <ScrollViewer Style="{StaticResource PoliceScrollViewerStyle}"
+                                              Visibility="{Binding HasBookmarks, Converter={StaticResource BoolToVisibility}}">
+                                    <ItemsControl ItemsSource="{Binding Bookmarks}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Style="{StaticResource PoliceCardStyle}" Padding="10,8" Margin="0,0,0,6">
+                                                    <StackPanel>
+                                                        <Grid>
+                                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                                <Button Style="{StaticResource KrdsTileChipButtonStyle}" Padding="6,0"
+                                                                        Command="{Binding DataContext.JumpToBookmarkCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                        CommandParameter="{Binding}">
+                                                                    <TextBlock Text="{Binding TimeText}" FontFamily="{StaticResource PoliceMonoFontFamily}" FontSize="11" />
+                                                                </Button>
+                                                                <TextBlock Text="{Binding FrameNumber, StringFormat=F{0:N0}}"
+                                                                           Style="{StaticResource PoliceMonoValueStyle}" FontSize="11" Margin="8,0,0,0" />
+                                                                <TextBlock Text="{Binding ChannelTitle}" Style="{StaticResource PoliceLabelStyle}"
+                                                                           FontSize="11" Margin="6,0,0,0" />
+                                                            </StackPanel>
+                                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                                <Button Content="A" Style="{StaticResource KrdsTileChipButtonStyle}"
+                                                                        Padding="6,0" MinWidth="22" Margin="0,0,3,0"
+                                                                        ToolTip="{DynamicResource L.TipBookmarkSetA}"
+                                                                        AutomationProperties.Name="{DynamicResource L.TipBookmarkSetA}"
+                                                                        Command="{Binding DataContext.SetBookmarkAsLoopACommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                        CommandParameter="{Binding}" />
+                                                                <Button Content="B" Style="{StaticResource KrdsTileChipButtonStyle}"
+                                                                        Padding="6,0" MinWidth="22" Margin="0,0,4,0"
+                                                                        ToolTip="{DynamicResource L.TipBookmarkSetB}"
+                                                                        AutomationProperties.Name="{DynamicResource L.TipBookmarkSetB}"
+                                                                        Command="{Binding DataContext.SetBookmarkAsLoopBCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                        CommandParameter="{Binding}" />
+                                                                <Button Style="{StaticResource KrdsTileChipButtonStyle}"
+                                                                        Padding="5,0" MinWidth="24"
+                                                                        ToolTip="{DynamicResource L.TipRemoveBookmark}"
+                                                                        AutomationProperties.Name="{DynamicResource L.TipRemoveBookmark}"
+                                                                        Command="{Binding DataContext.RemoveBookmarkCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                        CommandParameter="{Binding}">
+                                                                    <Path Data="{StaticResource IconTrash}" Fill="{DynamicResource PoliceDangerBrush}"
+                                                                          Width="11" Height="11" Stretch="Uniform" />
+                                                                </Button>
+                                                            </StackPanel>
+                                                        </Grid>
+                                                        <TextBox Text="{Binding Note, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                                 LostFocus="BookmarkNote_LostFocus"
+                                                                 FontSize="12" Margin="0,6,0,0" Padding="6,4"
+                                                                 Background="{DynamicResource PoliceSurfaceBrush}"
+                                                                 Foreground="{DynamicResource PoliceTextBrush}"
+                                                                 BorderBrush="{DynamicResource PoliceBorderBrush}" BorderThickness="1"
+                                                                 ToolTip="{DynamicResource L.BookmarkNotePlaceholder}" />
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+
+                                <TextBlock Text="{DynamicResource L.NoBookmarks}" Style="{StaticResource PoliceLabelStyle}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" Margin="18"
+                                           Visibility="{Binding HasBookmarks, Converter={StaticResource InverseBoolToVisibility}}" />
+                            </Grid>
+                        </Grid>
+                    </TabItem>
+                </TabControl>
+            </Border>
+
+            <Border Grid.Column="1" Margin="6" Background="Black" BorderBrush="{DynamicResource PoliceBorderBrush}"
+                    BorderThickness="1" CornerRadius="6" ClipToBounds="True">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Contextual Beginner Hint Bar (KRDS subtle info banner) -->
+                    <Border Grid.Row="0" Background="{DynamicResource KrdsPrimarySubtleBrush}"
+                            BorderBrush="{DynamicResource PoliceBorderBrush}" BorderThickness="0,0,0,1" Padding="12,5"
+                            Visibility="{Binding ShowBeginnerTips, Converter={StaticResource BoolToVisibility}}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Path Grid.Column="0" Data="{StaticResource IconGuide}" Fill="{DynamicResource PolicePrimaryDarkBrush}"
+                                  Width="13" Height="13" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <TextBlock Grid.Column="1" Text="{Binding GuideHintText}" FontSize="12"
+                                       Foreground="{DynamicResource PolicePrimaryDarkBrush}" VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis" />
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                                <Button Content="{DynamicResource L.BeginnerGuideBtn}" Command="{Binding BeginnerGuideCommand}"
+                                        Style="{StaticResource PoliceChipButtonStyle}" FontSize="11" Padding="8,2" MinHeight="22" />
+                                <Button Content="{DynamicResource L.BeginnerHideHint}" Command="{Binding HideBeginnerHintCommand}"
+                                        Style="{StaticResource PoliceChipButtonStyle}" FontSize="11" Padding="8,2" MinHeight="22" Margin="4,0,0,0" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- File line: navigator toggle, name, format, zoom state, channel actions, frame -->
+                    <Border Grid.Row="1" Background="{DynamicResource PoliceBackgroundBrush}"
+                            BorderBrush="{DynamicResource PoliceBorderBrush}" BorderThickness="0,0,0,1" Padding="4,3,10,3"
+                            Visibility="{Binding HasMedia, Converter={StaticResource BoolToVisibility}}">
+                        <StackPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Button Grid.Column="0" Command="{Binding ToggleNavigatorCommand}"
+                                        ToolTip="{DynamicResource L.TipNavigator}" AutomationProperties.Name="{DynamicResource L.NavigatorTitle}">
+                                    <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource KrdsGhostIconButtonStyle}">
+                                            <Setter Property="Width" Value="26" />
+                                            <Setter Property="Height" Value="24" />
+                                            <Setter Property="MinHeight" Value="24" />
+                                            <Setter Property="MinWidth" Value="26" />
+                                            <Setter Property="Foreground" Value="{DynamicResource PoliceSubTextBrush}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsNavigatorOpen}" Value="True">
+                                                    <Setter Property="Foreground" Value="{DynamicResource PolicePrimaryDarkBrush}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                    <Path Data="{StaticResource IconPanelLeft}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          Width="15" Height="15" Stretch="Uniform" />
+                                </Button>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,8,0">
+                                    <TextBlock Text="{Binding CurrentFileName}" FontSize="12.5" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource PoliceTextBrush}" VerticalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis" MaxWidth="420" ToolTip="{Binding CurrentFileName}" />
+                                    <TextBlock Text="{Binding FpsText}" Style="{StaticResource PoliceLabelStyle}" FontSize="11.5" Margin="10,0,0,0"
+                                               VerticalAlignment="Center" />
+                                    <Border Background="{DynamicResource KrdsPrimarySubtleBrush}" CornerRadius="4" Padding="6,1" Margin="8,0,0,0"
+                                            VerticalAlignment="Center"
+                                            Visibility="{Binding HasVideoTransform, Converter={StaticResource BoolToVisibility}}">
+                                        <TextBlock Text="{Binding VideoTransformBadgeText}" FontSize="11" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource PolicePrimaryDarkBrush}" />
+                                    </Border>
+                                    <!-- Single channel: the zoom level lives here (the tile has no header). -->
+                                    <Button Command="{Binding ResetZoomCommand}" Margin="8,0,0,0" Height="22" MinHeight="22" Padding="6,0"
+                                            ToolTip="{DynamicResource L.TipZoomReset}" AutomationProperties.Name="{DynamicResource L.MenuZoomReset}">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource KrdsGhostChipStyle}">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Setter Property="Background" Value="{DynamicResource KrdsPrimarySubtleBrush}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource PolicePrimaryDarkBrush}" />
+                                                <Style.Triggers>
+                                                    <MultiDataTrigger>
+                                                        <MultiDataTrigger.Conditions>
+                                                            <Condition Binding="{Binding IsMultiView}" Value="False" />
+                                                            <Condition Binding="{Binding ActiveChannel.IsZoomed}" Value="True" />
+                                                        </MultiDataTrigger.Conditions>
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </MultiDataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Data="{StaticResource IconZoomIn}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                  Width="11" Height="11" Stretch="Uniform" VerticalAlignment="Center" />
+                                            <TextBlock Text="{Binding ActiveChannel.ZoomText}" FontSize="11" FontWeight="SemiBold" Margin="4,0,0,0" VerticalAlignment="Center" />
+                                            <TextBlock Text="✕" FontSize="10" Margin="6,0,0,0" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <ListBox ItemsSource="{Binding VideoTracks}" SelectedItem="{Binding SelectedVideoTrack, Mode=TwoWay}"
+                                             Background="Transparent" BorderThickness="0" Padding="0" Margin="0,0,6,0" VerticalAlignment="Center"
+                                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                             Visibility="{Binding CanSwitchVideoTrack, Converter={StaticResource BoolToVisibility}}">
+                                        <ListBox.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <StackPanel Orientation="Horizontal" />
+                                            </ItemsPanelTemplate>
+                                        </ListBox.ItemsPanel>
+                                        <ListBox.ItemContainerStyle>
+                                            <Style TargetType="ListBoxItem">
+                                                <Setter Property="Margin" Value="3,0,0,0" />
+                                                <Setter Property="Padding" Value="0" />
+                                                <Setter Property="Foreground" Value="{DynamicResource PoliceTextBrush}" />
+                                                <Setter Property="Template">
+                                                    <Setter.Value>
+                                                        <ControlTemplate TargetType="ListBoxItem">
+                                                            <Border x:Name="Bd" Background="Transparent"
+                                                                    BorderBrush="{DynamicResource PoliceBorderBrush}" BorderThickness="1"
+                                                                    CornerRadius="11" Padding="8,2">
+                                                                <ContentPresenter />
+                                                            </Border>
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                    <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource PoliceAccentBrush}" />
+                                                                </Trigger>
+                                                                <Trigger Property="IsSelected" Value="True">
+                                                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PolicePrimaryBrush}" />
+                                                                    <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource PolicePrimaryBrush}" />
+                                                                    <Setter Property="Foreground" Value="White" />
+                                                                </Trigger>
+                                                            </ControlTemplate.Triggers>
+                                                        </ControlTemplate>
+                                                    </Setter.Value>
+                                                </Setter>
+                                            </Style>
+                                        </ListBox.ItemContainerStyle>
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding DisplayName}" FontSize="11" />
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                    <Button Command="{Binding AutoSyncChannelsCommand}" Style="{StaticResource KrdsGhostChipStyle}" Height="24" MinHeight="24"
+                                            ToolTip="{DynamicResource L.TipAutoSyncChannels}" AutomationProperties.Name="{DynamicResource L.AutoSyncChannels}"
+                                            Visibility="{Binding HasExternalMultiChannel, Converter={StaticResource BoolToVisibility}}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Data="{StaticResource IconVolumeOn}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                  Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center" />
+                                            <TextBlock Text="{DynamicResource L.AutoSyncChannels}" Margin="5,0,0,0" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Command="{Binding AddChannelCommand}" Style="{StaticResource KrdsGhostChipStyle}" Height="24" MinHeight="24"
+                                            ToolTip="{DynamicResource L.TipAddChannel}" AutomationProperties.Name="{DynamicResource L.AddChannel}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Data="{StaticResource IconAddChannel}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                  Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center" />
+                                            <TextBlock Text="{DynamicResource L.AddChannel}" Margin="5,0,0,0" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                    <TextBlock Text="{Binding FrameText}" Style="{StaticResource PoliceMonoValueStyle}" FontSize="11.5"
+                                               Foreground="{DynamicResource PolicePrimaryDarkBrush}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                                </StackPanel>
+                            </Grid>
+                            <Border Margin="4,4,0,1" Padding="8,3" CornerRadius="6"
+                                    Background="{DynamicResource KrdsPrimarySubtleBrush}" BorderBrush="{DynamicResource PoliceBorderBrush}" BorderThickness="1"
+                                    Visibility="{Binding HasPairedChannelCandidates, Converter={StaticResource BoolToVisibility}}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{Binding PairedChannelBannerText}" FontSize="11.5"
+                                               Foreground="{DynamicResource PolicePrimaryDarkBrush}" VerticalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis" ToolTip="{Binding PairedChannelBannerText}" />
+                                    <Button Grid.Column="1" Content="{DynamicResource L.OpenPairedChannels}" Command="{Binding OpenPairedChannelsCommand}"
+                                            Style="{StaticResource PoliceChipButtonStyle}" FontSize="11" Padding="8,2" MinHeight="22" Margin="8,0,0,0" />
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <Grid Grid.Row="2" Background="Black">
+                        <ItemsControl x:Name="ChannelItems" ItemsSource="{Binding Channels}" Margin="2"
+                                      ScrollViewer.CanContentScroll="False">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <UniformGrid Columns="{Binding DataContext.ChannelColumns, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <!-- One channel. With a single channel the tile is just the picture (no header, no frame). -->
+                                    <Border Background="#080d14" CornerRadius="5" ClipToBounds="True"
+                                            PreviewMouseLeftButtonDown="ChannelTile_PreviewMouseLeftButtonDown">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Margin" Value="2" />
+                                                <Setter Property="BorderThickness" Value="2" />
+                                                <Setter Property="BorderBrush" Value="{DynamicResource PoliceBorderBrush}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource PolicePrimaryBrush}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding DataContext.IsMultiView, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Value="False">
+                                                        <Setter Property="Margin" Value="0" />
+                                                        <Setter Property="BorderThickness" Value="0" />
+                                                        <Setter Property="CornerRadius" Value="0" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <Grid>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="*" />
+                                            </Grid.RowDefinitions>
+
+                                            <Border Grid.Row="0" Height="24" Padding="6,0,4,0" Cursor="Hand"
+                                                    ToolTip="{DynamicResource L.TipChannelTile}"
+                                                    Visibility="{Binding DataContext.IsMultiView, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource BoolToVisibility}}">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Background" Value="{DynamicResource PoliceSurfaceBrush}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                                                <Setter Property="Background" Value="{DynamicResource KrdsPrimarySubtleBrush}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <Border CornerRadius="3" Padding="5,0" Margin="0,0,6,0" VerticalAlignment="Center">
+                                                            <Border.Style>
+                                                                <Style TargetType="Border">
+                                                                    <Setter Property="Background" Value="{DynamicResource KrdsBorderBrush}" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                                                            <Setter Property="Background" Value="{DynamicResource PolicePrimaryBrush}" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Border.Style>
+                                                            <TextBlock Text="{Binding Badge}" FontSize="10" FontWeight="Bold">
+                                                                <TextBlock.Style>
+                                                                    <Style TargetType="TextBlock">
+                                                                        <Setter Property="Foreground" Value="{DynamicResource PoliceTextBrush}" />
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                                                                <Setter Property="Foreground" Value="White" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </TextBlock.Style>
+                                                            </TextBlock>
+                                                        </Border>
+                                                        <TextBlock Text="{Binding ShortTitle}" FontSize="11.5" Foreground="{DynamicResource PoliceTextBrush}"
+                                                                   TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <Button Content="{DynamicResource L.Select}" Height="20" MinHeight="20" Padding="5,0"
+                                                                Style="{StaticResource KrdsGhostChipStyle}" FontSize="10.5"
+                                                                Command="{Binding DataContext.ActivateChannelCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                CommandParameter="{Binding}" />
+                                                        <Button Command="{Binding ResetZoomCommand, ElementName=TileZoom}" Height="20" MinHeight="20" Padding="5,0" Margin="4,0,0,0"
+                                                                Style="{StaticResource KrdsGhostChipStyle}" FontSize="10.5"
+                                                                Foreground="{DynamicResource PolicePrimaryDarkBrush}"
+                                                                ToolTip="{DynamicResource L.TipZoomReset}" AutomationProperties.Name="{DynamicResource L.MenuZoomReset}"
+                                                                Visibility="{Binding IsZoomed, Converter={StaticResource BoolToVisibility}}">
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <TextBlock Text="{Binding ZoomText}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                                <TextBlock Text="✕" FontSize="9" Margin="4,0,0,0" VerticalAlignment="Center" />
+                                                            </StackPanel>
+                                                        </Button>
+                                                        <StackPanel Orientation="Horizontal" Margin="4,0,0,0"
+                                                                    Visibility="{Binding IsExternalFile, Converter={StaticResource BoolToVisibility}}">
+                                                            <Button Content="−0.1s" Style="{StaticResource KrdsGhostChipStyle}" Height="20" MinHeight="20" Padding="4,0" FontSize="10.5"
+                                                                    Command="{Binding DataContext.AdjustChannelOffsetMinusCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                    CommandParameter="{Binding}" ToolTip="{DynamicResource L.TipChannelOffsetMinus}"
+                                                                    AutomationProperties.Name="{DynamicResource L.TipChannelOffsetMinus}" />
+                                                            <TextBlock Text="{Binding OffsetLabel}" FontSize="10.5" Margin="2,0" MinWidth="34" TextAlignment="Center"
+                                                                       Foreground="{DynamicResource PoliceSubTextBrush}" VerticalAlignment="Center" />
+                                                            <Button Content="+0.1s" Style="{StaticResource KrdsGhostChipStyle}" Height="20" MinHeight="20" Padding="4,0" FontSize="10.5"
+                                                                    Command="{Binding DataContext.AdjustChannelOffsetPlusCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                    CommandParameter="{Binding}" ToolTip="{DynamicResource L.TipChannelOffsetPlus}"
+                                                                    AutomationProperties.Name="{DynamicResource L.TipChannelOffsetPlus}" />
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+
+                                            <controls:ZoomPanVideoContainer x:Name="TileZoom" Grid.Row="1" Engine="{Binding Engine}"
+                                                                            Zoom="{Binding Zoom, Mode=OneWayToSource}">
+                                                <ContentControl Content="{Binding Surface}"
+                                                                HorizontalContentAlignment="Stretch"
+                                                                VerticalContentAlignment="Stretch" />
+                                            </controls:ZoomPanVideoContainer>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <!-- Empty Dropzone with KRDS 3-Step Beginner Onboarding & Interactive Tour -->
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                      Visibility="{Binding HasMedia, Converter={StaticResource InverseBoolToVisibility}}">
+                        <Grid VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="660" Margin="16">
+                            <Rectangle Stroke="#455568" StrokeThickness="1.5" StrokeDashArray="5 4" RadiusX="12" RadiusY="12" Fill="#0F151E" />
+                            <StackPanel Margin="24,20">
+                                <Border Width="48" Height="48" CornerRadius="12" Background="#1A2636" HorizontalAlignment="Center">
+                                    <Path Data="{StaticResource IconFilm}" Fill="#6A9BFF" Width="25" Height="25" Stretch="Uniform"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <TextBlock Text="{DynamicResource L.DropHint}" FontSize="18" FontWeight="SemiBold" Foreground="White"
+                                           HorizontalAlignment="Center" Margin="0,12,0,0" />
+                                <TextBlock Text="{DynamicResource L.DropSubHint}" Foreground="#B8C4D4" FontSize="13"
+                                           HorizontalAlignment="Center" Margin="0,4,0,0" />
+
+                                <UniformGrid Columns="3" Margin="0,14,0,0">
+                                    <Border Background="#16202D" BorderBrush="#263345" BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,0,4,0">
+                                        <StackPanel>
+                                            <TextBlock Text="{DynamicResource L.WelcomeStep1Title}" FontSize="12" FontWeight="Bold" Foreground="#7FB0FF" />
+                                            <TextBlock Text="{DynamicResource L.WelcomeStep1Desc}" FontSize="11" Foreground="#C4D0DF" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Background="#16202D" BorderBrush="#263345" BorderThickness="1" CornerRadius="8" Padding="10" Margin="2,0">
+                                        <StackPanel>
+                                            <TextBlock Text="{DynamicResource L.WelcomeStep2Title}" FontSize="12" FontWeight="Bold" Foreground="#7FB0FF" />
+                                            <TextBlock Text="{DynamicResource L.WelcomeStep2Desc}" FontSize="11" Foreground="#C4D0DF" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Background="#16202D" BorderBrush="#263345" BorderThickness="1" CornerRadius="8" Padding="10" Margin="4,0,0,0">
+                                        <StackPanel>
+                                            <TextBlock Text="{DynamicResource L.WelcomeStep3Title}" FontSize="12" FontWeight="Bold" Foreground="#7FB0FF" />
+                                            <TextBlock Text="{DynamicResource L.WelcomeStep3Desc}" FontSize="11" Foreground="#C4D0DF" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                        </StackPanel>
+                                    </Border>
+                                </UniformGrid>
+
+                                <WrapPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,16,0,0">
+                                    <Button Command="{Binding OpenCommand}" Style="{StaticResource PoliceAccentButtonStyle}"
+                                            Padding="18,0" MinHeight="38" Margin="4">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Data="{StaticResource IconFolderOpen}" Fill="White" Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center" />
+                                            <TextBlock Text="{DynamicResource L.Open}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Command="{Binding StartInteractiveTutorialCommand}" Style="{StaticResource PoliceSecondaryButtonStyle}"
+                                            Padding="14,0" MinHeight="38" Margin="4">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Data="{StaticResource IconPlay}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="13" Height="13" Stretch="Uniform" VerticalAlignment="Center" />
+                                            <TextBlock Text="{DynamicResource L.TutorialStartBtn}" Margin="6,0,0,0" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Command="{Binding RepairVideoCommand}" Style="{StaticResource PoliceToolButtonStyle}"
+                                            Padding="14,0" MinHeight="38" Margin="4">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Data="{StaticResource IconRepair}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="14" Height="14" Stretch="Uniform" VerticalAlignment="Center" />
+                                            <TextBlock Text="{DynamicResource L.RepairVideo}" Margin="6,0,0,0" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Command="{Binding BeginnerGuideCommand}" Style="{StaticResource PoliceToolButtonStyle}"
+                                            Padding="14,0" MinHeight="38" Margin="4">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Data="{StaticResource IconGuide}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="14" Height="14" Stretch="Uniform" VerticalAlignment="Center" />
+                                            <TextBlock Text="{DynamicResource L.BeginnerGuideBtn}" Margin="6,0,0,0" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                </WrapPanel>
+
+                                <Border Margin="0,18,0,0" Background="#141B24" BorderBrush="#263140" BorderThickness="1" CornerRadius="8" Padding="10"
+                                        MaxHeight="180" Visibility="{Binding HasRecentFiles, Converter={StaticResource BoolToVisibility}}">
+                                    <StackPanel>
+                                        <TextBlock Text="{DynamicResource L.RecentFiles}" FontSize="12" Foreground="#C8D3E0"
+                                                   FontWeight="SemiBold" Margin="2,0,0,6" />
+                                        <ScrollViewer MaxHeight="135" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                            <ItemsControl ItemsSource="{Binding RecentFiles}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Button Margin="0,2" Padding="8,5" HorizontalContentAlignment="Left" Click="OpenRecent_Click"
+                                                                ToolTip="{Binding Path}" Cursor="Hand">
+                                                            <Button.Template>
+                                                                <ControlTemplate TargetType="Button">
+                                                                    <Border x:Name="Bd" Background="#1B2430" BorderBrush="Transparent" BorderThickness="1" CornerRadius="5" Padding="{TemplateBinding Padding}">
+                                                                        <ContentPresenter />
+                                                                    </Border>
+                                                                    <ControlTemplate.Triggers>
+                                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                                            <Setter TargetName="Bd" Property="Background" Value="#253447" />
+                                                                        </Trigger>
+                                                                        <Trigger Property="IsKeyboardFocused" Value="True">
+                                                                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource PolicePrimaryBrush}" />
+                                                                        </Trigger>
+                                                                    </ControlTemplate.Triggers>
+                                                                </ControlTemplate>
+                                                            </Button.Template>
+                                                            <StackPanel>
+                                                                <TextBlock Text="{Binding FileName}" FontSize="12" Foreground="#F2F5F8" TextTrimming="CharacterEllipsis" />
+                                                                <TextBlock Text="{Binding Directory}" FontSize="10" Foreground="#8D9AAB" TextTrimming="CharacterEllipsis" />
+                                                            </StackPanel>
+                                                        </Button>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </ScrollViewer>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Grid>
+                        </ScrollViewer>
+
+                        <!-- Busy overlay -->
+                        <Border Background="#cc0d141f" Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}">
+                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Width="360">
+                                <TextBlock Text="{Binding BusyText}" Foreground="White" FontSize="15"
+                                           FontWeight="SemiBold" HorizontalAlignment="Center" />
+                                <ProgressBar Height="6" Margin="0,12,0,0" Minimum="0" Maximum="100" Value="{Binding BusyProgress, Mode=OneWay}"
+                                             IsIndeterminate="{Binding IsBusyIndeterminate, Mode=OneWay}" Foreground="{DynamicResource PolicePrimaryBrush}" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                    <!-- Viewer transport: timecode | step back · play controls · step forward | speed and volume -->
+                    <Border x:Name="ViewerTransport" Grid.Row="3" Background="{DynamicResource PoliceSurfaceBrush}"
+                            BorderBrush="{DynamicResource PoliceBorderBrush}" BorderThickness="0,1,0,0" Padding="6,4"
+                            Visibility="{Binding HasMedia, Converter={StaticResource BoolToVisibility}}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <DockPanel Grid.Column="0" LastChildFill="True">
+                                <Button DockPanel.Dock="Left" Command="{Binding JumpToTimeCommand}" Style="{StaticResource KrdsGhostButtonStyle}"
+                                        Height="32" MinHeight="32" Padding="6,0" HorizontalContentAlignment="Left"
+                                        ToolTip="{DynamicResource L.TipCurrentTime}" AutomationProperties.Name="{DynamicResource L.JumpToTime}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="{Binding CurrentTimeText}" FontFamily="{StaticResource PoliceMonoFontFamily}" FontSize="18"
+                                                   Foreground="{DynamicResource PoliceAccentBrush}" VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding DurationText, StringFormat='/ {0}'}" FontFamily="{StaticResource PoliceMonoFontFamily}" FontSize="11"
+                                                   Foreground="{DynamicResource PoliceSubTextBrush}" VerticalAlignment="Bottom" Margin="6,0,0,2" />
+                                    </StackPanel>
+                                </Button>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="4,0,4,0">
+                                    <Button Content="-5s" Command="{Binding SeekRelativeCommand}" CommandParameter="-5"
+                                            ToolTip="{DynamicResource L.TipSeekBack}" AutomationProperties.Name="-5s"
+                                            Style="{StaticResource KrdsGhostChipStyle}" MinWidth="34" />
+                                    <Button Content="-1s" Command="{Binding SeekRelativeCommand}" CommandParameter="-1"
+                                            ToolTip="{DynamicResource L.TipSeekBack}" AutomationProperties.Name="-1s"
+                                            Style="{StaticResource KrdsGhostChipStyle}" MinWidth="34" />
+                                </StackPanel>
+                            </DockPanel>
+
+                            <StackPanel x:Name="SeekButtonsArea" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Button Command="{Binding PrevKeyframeCommand}" Style="{StaticResource KrdsGhostIconButtonStyle}" Width="32"
+                                        ToolTip="{DynamicResource L.TipPrevKeyframe}" AutomationProperties.Name="{DynamicResource L.TipPrevKeyframe}">
+                                    <Path Data="{StaticResource IconPrevKeyframe}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          Width="15" Height="13" Stretch="Uniform" />
+                                </Button>
+                                <Button Command="{Binding PrevFrameCommand}" Style="{StaticResource KrdsGhostIconButtonStyle}" Width="32"
+                                        ToolTip="{DynamicResource L.TipPrevFrame}" AutomationProperties.Name="{DynamicResource L.TipPrevFrame}">
+                                    <Path Data="{StaticResource IconPrevFrame}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          Width="13" Height="13" Stretch="Uniform" />
+                                </Button>
+                                <Button Command="{Binding PlayPauseCommand}" Style="{StaticResource KrdsTransportPrimaryButtonStyle}"
+                                        AutomationProperties.Name="{Binding PlayPauseGlyph}"
+                                        ToolTip="{DynamicResource L.TipPlayPause}" Margin="6,0">
+                                    <Path Width="15" Height="15" Stretch="Uniform"
+                                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}">
+                                        <Path.Style>
+                                            <Style TargetType="Path">
+                                                <Setter Property="Data" Value="{StaticResource IconPlay}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsPlaying}" Value="True">
+                                                        <Setter Property="Data" Value="{StaticResource IconPause}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Path.Style>
+                                    </Path>
+                                </Button>
+                                <Button Command="{Binding StopCommand}" Style="{StaticResource KrdsGhostIconButtonStyle}" Width="32"
+                                        AutomationProperties.Name="⏹" ToolTip="{DynamicResource L.TipStop}">
+                                    <Path Data="{StaticResource IconStop}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          Width="12" Height="12" Stretch="Uniform" />
+                                </Button>
+                                <Button Command="{Binding NextFrameCommand}" Style="{StaticResource KrdsGhostIconButtonStyle}" Width="32"
+                                        ToolTip="{DynamicResource L.TipNextFrame}" AutomationProperties.Name="{DynamicResource L.TipNextFrame}">
+                                    <Path Data="{StaticResource IconNextFrame}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          Width="13" Height="13" Stretch="Uniform" />
+                                </Button>
+                                <Button Command="{Binding NextKeyframeCommand}" Style="{StaticResource KrdsGhostIconButtonStyle}" Width="32"
+                                        ToolTip="{DynamicResource L.TipNextKeyframe}" AutomationProperties.Name="{DynamicResource L.TipNextKeyframe}">
+                                    <Path Data="{StaticResource IconNextKeyframe}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          Width="15" Height="13" Stretch="Uniform" />
+                                </Button>
+                            </StackPanel>
+
+                            <DockPanel Grid.Column="2" LastChildFill="True">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <ComboBox Width="66" Height="28" ItemsSource="{Binding PlaybackRates}" SelectedItem="{Binding PlaybackRate, Mode=TwoWay}"
+                                              Foreground="{DynamicResource PoliceTextBrush}" VerticalAlignment="Center" Margin="0,0,4,0"
+                                              ToolTip="{DynamicResource L.TipSpeed}" AutomationProperties.Name="{DynamicResource L.Rate}">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding StringFormat={}{0:0.##}x}" Foreground="{DynamicResource PoliceTextBrush}" />
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                    <Button Command="{Binding ToggleMuteCommand}" Style="{StaticResource KrdsGhostIconButtonStyle}"
+                                            AutomationProperties.Name="{DynamicResource L.VolumeMuteTip}" ToolTip="{DynamicResource L.VolumeMuteTip}">
+                                        <Path Width="14" Height="14" Stretch="Uniform"
+                                              Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}">
+                                            <Path.Style>
+                                                <Style TargetType="Path">
+                                                    <Setter Property="Data" Value="{StaticResource IconVolumeOn}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsMuted}" Value="True">
+                                                            <Setter Property="Data" Value="{StaticResource IconVolumeMute}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Path.Style>
+                                        </Path>
+                                    </Button>
+                                    <Slider Width="76" Minimum="0" Maximum="100" Value="{Binding Volume, Mode=TwoWay}"
+                                            IsEnabled="{Binding HasMedia}" VerticalAlignment="Center" Margin="2,0,2,0"
+                                            AutomationProperties.Name="{DynamicResource L.VolumeMuteTip}"
+                                            ToolTip="{Binding VolumeText}" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="4,0,4,0">
+                                    <Button Content="+1s" Command="{Binding SeekRelativeCommand}" CommandParameter="1"
+                                            ToolTip="{DynamicResource L.TipSeekForward}" AutomationProperties.Name="+1s"
+                                            Style="{StaticResource KrdsGhostChipStyle}" MinWidth="34" />
+                                    <Button Content="+5s" Command="{Binding SeekRelativeCommand}" CommandParameter="5"
+                                            ToolTip="{DynamicResource L.TipSeekForward}" AutomationProperties.Name="+5s"
+                                            Style="{StaticResource KrdsGhostChipStyle}" MinWidth="34" />
+                                </StackPanel>
+                            </DockPanel>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <Border Background="{DynamicResource PoliceBackgroundBrush}" BorderBrush="{DynamicResource PoliceBorderBrush}"
+                    BorderThickness="1" CornerRadius="8" Padding="14,12" Width="320" Grid.Column="4" Margin="0,6,6,6" Visibility="{Binding IsColorPanelOpen, Converter={StaticResource BoolToVisibility}}"
+                    Effect="{StaticResource PoliceShadowEffect}">
+                <ScrollViewer x:Name="ColorPanelRegion" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel>
+                    <Grid>
+                        <TextBlock Text="{DynamicResource L.VideoAdjust}" FontSize="14" FontWeight="Bold"
+                                   Foreground="{DynamicResource PoliceAccentBrush}" VerticalAlignment="Center" />
+                        <Button Content="{DynamicResource L.ResetAll}" Command="{Binding ResetAllAdjustmentsCommand}"
+                                Style="{StaticResource PoliceChipButtonStyle}" HorizontalAlignment="Right" MinHeight="26" />
+                    </Grid>
+
+                    <CheckBox Content="{DynamicResource L.CompareOriginalColor}" IsChecked="{Binding IsComparingOriginal, Mode=TwoWay}" Margin="0,8,0,0" />
+                    <TextBlock Text="{DynamicResource L.TransformSection}" Style="{StaticResource PoliceLabelStyle}" FontSize="11"
+                               FontWeight="SemiBold" Margin="0,10,0,4" />
+                    <UniformGrid Columns="3">
+                        <Button Command="{Binding RotateClockwiseCommand}" Style="{StaticResource PoliceChipButtonStyle}" MinHeight="28">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Data="{StaticResource IconRotateCw}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      Width="13" Height="13" Stretch="Uniform" VerticalAlignment="Center" />
+                                <TextBlock Text="{DynamicResource L.Rotate90}" Margin="4,0,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding ToggleFlipHorizontalCommand}" MinHeight="28">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource PoliceChipButtonStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding FlipHorizontal}" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource KrdsPrimarySubtleBrush}" />
+                                            <Setter Property="BorderBrush" Value="{DynamicResource KrdsPrimaryBrush}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                            <StackPanel Orientation="Horizontal">
+                                <Path Data="{StaticResource IconFlipH}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      Width="13" Height="13" Stretch="Uniform" VerticalAlignment="Center" />
+                                <TextBlock Text="{DynamicResource L.FlipH}" Margin="4,0,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding ToggleFlipVerticalCommand}" MinHeight="28">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource PoliceChipButtonStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding FlipVertical}" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource KrdsPrimarySubtleBrush}" />
+                                            <Setter Property="BorderBrush" Value="{DynamicResource KrdsPrimaryBrush}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                            <StackPanel Orientation="Horizontal">
+                                <Path Data="{StaticResource IconFlipV}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      Width="13" Height="13" Stretch="Uniform" VerticalAlignment="Center" />
+                                <TextBlock Text="{DynamicResource L.FlipV}" Margin="4,0,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </UniformGrid>
+
+                    <TextBlock Text="{DynamicResource L.PresetSection}" Style="{StaticResource PoliceLabelStyle}" FontSize="11"
+                               FontWeight="SemiBold" Margin="0,10,0,4" />
+                    <UniformGrid Columns="4">
+                        <Button Content="{DynamicResource L.PresetDefault}" Command="{Binding ApplyColorPresetCommand}" CommandParameter="default"
+                                Style="{StaticResource PoliceChipButtonStyle}" FontSize="11" Padding="4,2" MinHeight="26" />
+                        <Button Content="{DynamicResource L.PresetNight}" Command="{Binding ApplyColorPresetCommand}" CommandParameter="night"
+                                Style="{StaticResource PoliceChipButtonStyle}" FontSize="11" Padding="4,2" MinHeight="26" />
+                        <Button Content="{DynamicResource L.PresetBacklight}" Command="{Binding ApplyColorPresetCommand}" CommandParameter="backlight"
+                                Style="{StaticResource PoliceChipButtonStyle}" FontSize="11" Padding="4,2" MinHeight="26" />
+                        <Button Content="{DynamicResource L.PresetPlate}" Command="{Binding ApplyColorPresetCommand}" CommandParameter="plate"
+                                Style="{StaticResource PoliceChipButtonStyle}" FontSize="11" Padding="4,2" MinHeight="26" />
+                    </UniformGrid>
+
+                    <Grid Margin="0,10,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="62" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="42" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Text="{DynamicResource L.Brightness}" Style="{StaticResource PoliceLabelStyle}" />
+                        <Slider x:Name="BrightnessSlider" Grid.Row="0" Grid.Column="1" Minimum="-100" Maximum="100" Value="{Binding Brightness, Mode=TwoWay}" Margin="6,2"
+                                AutomationProperties.Name="{DynamicResource L.Brightness}" />
+                        <TextBlock Grid.Row="0" Grid.Column="2" Text="{Binding Brightness, StringFormat={}{0:0}}" Style="{StaticResource PoliceMonoValueStyle}" TextAlignment="Right" />
+                        <TextBlock Grid.Row="1" Text="{DynamicResource L.Contrast}" Style="{StaticResource PoliceLabelStyle}" />
+                        <Slider Grid.Row="1" Grid.Column="1" Minimum="-100" Maximum="100" Value="{Binding Contrast, Mode=TwoWay}" Margin="6,2"
+                                AutomationProperties.Name="{DynamicResource L.Contrast}" />
+                        <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding Contrast, StringFormat={}{0:0}}" Style="{StaticResource PoliceMonoValueStyle}" TextAlignment="Right" />
+                        <TextBlock Grid.Row="2" Text="{DynamicResource L.Saturation}" Style="{StaticResource PoliceLabelStyle}" />
+                        <Slider Grid.Row="2" Grid.Column="1" Minimum="-100" Maximum="100" Value="{Binding Saturation, Mode=TwoWay}" Margin="6,2"
+                                AutomationProperties.Name="{DynamicResource L.Saturation}" />
+                        <TextBlock Grid.Row="2" Grid.Column="2" Text="{Binding Saturation, StringFormat={}{0:0}}" Style="{StaticResource PoliceMonoValueStyle}" TextAlignment="Right" />
+                        <TextBlock Visibility="{Binding IsExpertMode, Converter={StaticResource BoolToVisibility}}" Grid.Row="3" Text="{DynamicResource L.Hue}" Style="{StaticResource PoliceLabelStyle}" />
+                        <Slider Visibility="{Binding IsExpertMode, Converter={StaticResource BoolToVisibility}}" Grid.Row="3" Grid.Column="1" Minimum="-180" Maximum="180" Value="{Binding Hue, Mode=TwoWay}" Margin="6,2"
+                                AutomationProperties.Name="{DynamicResource L.Hue}" />
+                        <TextBlock Visibility="{Binding IsExpertMode, Converter={StaticResource BoolToVisibility}}" Grid.Row="3" Grid.Column="2" Text="{Binding Hue, StringFormat={}{0:0}}" Style="{StaticResource PoliceMonoValueStyle}" TextAlignment="Right" />
+                        <TextBlock Visibility="{Binding IsExpertMode, Converter={StaticResource BoolToVisibility}}" Grid.Row="4" Text="{DynamicResource L.Gamma}" Style="{StaticResource PoliceLabelStyle}" />
+                        <Slider Visibility="{Binding IsExpertMode, Converter={StaticResource BoolToVisibility}}" Grid.Row="4" Grid.Column="1" Minimum="10" Maximum="300" Value="{Binding Gamma, Mode=TwoWay}"
+                                IsEnabled="{Binding IsGammaSupported}" Margin="6,2"
+                                AutomationProperties.Name="{DynamicResource L.Gamma}" />
+                        <TextBlock Visibility="{Binding IsExpertMode, Converter={StaticResource BoolToVisibility}}" Grid.Row="4" Grid.Column="2" Text="{Binding Gamma, StringFormat={}{0:0}%}" Style="{StaticResource PoliceMonoValueStyle}" TextAlignment="Right" />
+                        <TextBlock Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="2" Text="{DynamicResource L.GammaVlcOnly}"
+                                   FontSize="10" Foreground="{DynamicResource PoliceSubTextBrush}" Margin="6,0,0,0"
+                                   Visibility="{Binding ShowGammaCompatibility, Converter={StaticResource BoolToVisibility}}" />
+                    </Grid>
+                    <StackPanel Visibility="{Binding IsExpertMode, Converter={StaticResource BoolToVisibility}}" Margin="0,12,0,0">
+                        <TextBlock Text="{DynamicResource L.WorkspaceHistory}" Style="{StaticResource PoliceLabelStyle}" />
+                        <ListBox x:Name="WorkspaceHistoryList" ItemsSource="{Binding WorkspaceHistory}" DisplayMemberPath="Display"
+                                 MaxHeight="110" AutomationProperties.Name="{DynamicResource L.WorkspaceHistory}"
+                                 MouseDoubleClick="WorkspaceHistory_DoubleClick" PreviewKeyDown="WorkspaceHistory_PreviewKeyDown" />
+                        <Button Content="{DynamicResource L.JumpToTime}" Click="WorkspaceHistory_JumpClick"
+                                Style="{StaticResource PoliceToolButtonStyle}" HorizontalAlignment="Right" />
+                    </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+
+            <Border Grid.Column="4" Width="320" Margin="0,6,6,6" Padding="14"
+                    Background="{DynamicResource PoliceBackgroundBrush}" BorderBrush="{DynamicResource PoliceBorderBrush}"
+                    BorderThickness="1" CornerRadius="8"
+                    Visibility="{Binding IsPlatePanelOpen, Converter={StaticResource BoolToVisibility}}">
+                <DockPanel x:Name="PlatePanelRegion">
+                    <StackPanel DockPanel.Dock="Top">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="{DynamicResource L.Close}" Click="ClosePlatePanel_Click"
+                                    Style="{StaticResource PoliceToolButtonStyle}" />
+                            <TextBlock Text="{DynamicResource L.PlateAiBtn}" VerticalAlignment="Center"
+                                       Style="{StaticResource PoliceSectionHeaderStyle}" />
+                        </DockPanel>
+                        <TextBlock Text="{Binding PlatePanelContext}" Margin="0,8,0,0" />
+                        <TextBlock Text="{Binding PlatePanelStatus}" Margin="0,4,0,8" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                        <Button x:Name="CopyPlateCandidateButton" Content="{DynamicResource L.PlateCopyText}"
+                                Style="{StaticResource PoliceSecondaryButtonStyle}" Click="CopyPlateCandidate_Click" Margin="0,0,6,4" />
+                        <Button Content="{DynamicResource L.PlateDetails}" Command="{Binding OpenDetailedPlateCommand}"
+                                Style="{StaticResource PoliceToolButtonStyle}" Margin="0,0,0,4" />
+                    </WrapPanel>
+                    <ListBox x:Name="PlateCandidatesList" ItemsSource="{Binding PlateCandidates}"
+                             DisplayMemberPath="DisplayTitle" IsSynchronizedWithCurrentItem="True" PreviewKeyDown="PlateCandidates_PreviewKeyDown"
+                             AutomationProperties.Name="{DynamicResource L.PlateAiBtn}" />
+                </DockPanel>
+            </Border>
+            <GridSplitter Grid.Column="2" Width="5" HorizontalAlignment="Center" VerticalAlignment="Stretch"
+                          Background="Transparent" ShowsPreview="True"
+                          Visibility="{Binding IsMetadataDrawerOpen, Converter={StaticResource BoolToVisibility}}" />
+
+            <!-- Tabbed Analysis Inspector Drawer (Metadata + Bookmarks & Speed Estimator) -->
+            <Border Grid.Column="3" Width="360" MinWidth="320" MaxWidth="540" Margin="0,6,6,6"
+                    Background="{DynamicResource PoliceBackgroundBrush}"
+                    BorderBrush="{DynamicResource PoliceBorderBrush}" BorderThickness="1" CornerRadius="8" ClipToBounds="True"
+                    Visibility="{Binding IsMetadataDrawerOpen, Converter={StaticResource BoolToVisibility}}">
+                <TabControl x:Name="InspectorTabs" SelectedIndex="{Binding InspectorTabIndex, Mode=TwoWay}"
+                            Background="{DynamicResource PoliceBackgroundBrush}"
+                            BorderThickness="0">
+                    <TabItem Header="{DynamicResource L.Metadata}">
+                        <views:MetadataView DataContext="{Binding MetadataVm}" />
+                    </TabItem>
+                    <TabItem Header="{DynamicResource L.SpeedMeasurement}">
+                        <Grid Background="{DynamicResource PoliceBackgroundBrush}">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+
+                            <!-- Interval & Speed Estimator -->
+                            <Border Grid.Row="0" Style="{StaticResource PoliceCardStyle}" Margin="12,12,12,8">
+                                <StackPanel>
+                                    <Grid>
+                                        <TextBlock Text="{DynamicResource L.SpeedMeasurement}" FontWeight="Bold" FontSize="13"
+                                                   Foreground="{DynamicResource PoliceTextBrush}" />
+                                        <TextBlock Text="{Binding LoopDeltaText}" Style="{StaticResource PoliceMonoValueStyle}"
+                                                   Foreground="{DynamicResource PolicePrimaryDarkBrush}" HorizontalAlignment="Right"
+                                                   Visibility="{Binding HasLoopRange, Converter={StaticResource BoolToVisibility}}" />
+                                    </Grid>
+                                    <Grid Margin="0,8,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="110" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="{DynamicResource L.DistanceMeters}" Style="{StaticResource PoliceLabelStyle}" FontSize="12" />
+                                        <TextBox Grid.Column="1" Text="{Binding MeasurementDistanceMetersText, UpdateSourceTrigger=PropertyChanged}"
+                                                 FontFamily="{StaticResource PoliceMonoFontFamily}" FontSize="12" Padding="6,4"
+                                                 Background="{DynamicResource PoliceSurfaceBrush}" Foreground="{DynamicResource PoliceTextBrush}"
+                                                 BorderBrush="{DynamicResource PoliceBorderBrush}" BorderThickness="1" />
+                                    </Grid>
+                                    <Grid Margin="0,8,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="110" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="{DynamicResource L.EstimatedSpeed}" Style="{StaticResource PoliceLabelStyle}" FontSize="12" />
+                                        <TextBlock Grid.Column="1" Text="{Binding EstimatedSpeedText}" Style="{StaticResource PoliceMonoValueStyle}"
+                                                   FontWeight="Bold" Foreground="{DynamicResource PoliceAccentBrush}" TextWrapping="Wrap" />
+                                    </Grid>
+                                    <TextBlock Text="{DynamicResource L.VfrWarning}" FontSize="11" Margin="0,6,0,0"
+                                               Foreground="{DynamicResource KrdsWarningTextBrush}" TextWrapping="Wrap"
+                                               Visibility="{Binding IsVfrMedia, Converter={StaticResource BoolToVisibility}}" />
+                                    <Expander Header="{DynamicResource L.KstCalibrateHeader}" IsExpanded="False" Margin="0,8,0,0"
+                                              Foreground="{DynamicResource PoliceTextBrush}" FontSize="11.5">
+                                        <StackPanel Margin="0,6,0,0">
+                                            <TextBlock Text="{Binding FileStartKstSummary}" FontSize="11"
+                                                       Foreground="{DynamicResource PoliceSubTextBrush}" TextWrapping="Wrap" Margin="0,0,0,6" />
+                                            <TextBox Text="{Binding RealKstInputText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                     FontFamily="{StaticResource PoliceMonoFontFamily}" FontSize="11.5" Padding="6,4"
+                                                     ToolTip="{DynamicResource L.TipKstInput}"
+                                                     Background="{DynamicResource PoliceSurfaceBrush}" Foreground="{DynamicResource PoliceTextBrush}"
+                                                     BorderBrush="{DynamicResource PoliceBorderBrush}" BorderThickness="1" />
+                                            <WrapPanel Margin="0,6,0,0">
+                                                <Button Content="{DynamicResource L.KstApplyCurrent}" Command="{Binding ApplyRealKstReferenceCommand}"
+                                                        Style="{StaticResource PoliceChipButtonStyle}" MinHeight="24" FontSize="11" Padding="7,2" Margin="0,0,4,4" />
+                                                <Button Content="{DynamicResource L.KstAutoOsd}" Command="{Binding AutoDetectOsdKstCommand}"
+                                                        Style="{StaticResource PoliceChipButtonStyle}" MinHeight="24" FontSize="11" Padding="7,2" Margin="0,0,4,4" />
+                                                <Button Content="{DynamicResource L.KstClear}" Command="{Binding ClearRealKstReferenceCommand}"
+                                                        Style="{StaticResource PoliceChipButtonStyle}" MinHeight="24" FontSize="11" Padding="7,2" Margin="0,0,0,4" />
+                                            </WrapPanel>
+                                        </StackPanel>
+                                    </Expander>
+                                </StackPanel>
+                            </Border>
+
+
+                        </Grid>
+                    </TabItem>
+                </TabControl>
+            </Border>
+        </Grid>
+
+        <!-- ================= TIMELINE: one toolbar (range | whole-file scrub bar | zoom) + tracks ================= -->
+        <Border x:Name="TransportPanel" Grid.Row="2" Background="{DynamicResource PoliceBackgroundBrush}" Margin="6,0,6,6"
+                BorderBrush="{DynamicResource PoliceBorderBrush}" BorderThickness="1" CornerRadius="6" ClipToBounds="True">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <Border Grid.Row="0" Background="{DynamicResource PoliceSurfaceBrush}" BorderBrush="{DynamicResource PoliceBorderBrush}"
+                        BorderThickness="0,0,0,1" Padding="6,2">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel x:Name="LoopControlArea" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Content="{DynamicResource L.SetA}" AutomationProperties.Name="{DynamicResource L.SetA}"
+                                    ToolTip="{DynamicResource L.TipSetA}"
+                                    Command="{Binding SetLoopACommand}" Style="{StaticResource KrdsGhostChipStyle}" />
+                            <Button Content="{DynamicResource L.SetB}" AutomationProperties.Name="{DynamicResource L.SetB}"
+                                    ToolTip="{DynamicResource L.TipSetB}"
+                                    Command="{Binding SetLoopBCommand}" Style="{StaticResource KrdsGhostChipStyle}" />
+                            <Button AutomationProperties.Name="{DynamicResource L.ToggleAbLoop}" ToolTip="{DynamicResource L.TipToggleLoop}"
+                                    Command="{Binding ToggleAbLoopCommand}">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource KrdsGhostChipStyle}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsAbLoopEnabled}" Value="True">
+                                                <Setter Property="Background" Value="{DynamicResource KrdsPrimarySubtleBrush}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource PolicePrimaryDarkBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="{StaticResource IconLoop}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center" />
+                                    <TextBlock Text="{DynamicResource L.ToggleAbLoop}" Margin="5,0,0,0" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <Button Content="{DynamicResource L.ClearAbLoop}" AutomationProperties.Name="{DynamicResource L.ClearAbLoop}"
+                                    ToolTip="{DynamicResource L.TipClearLoop}"
+                                    Command="{Binding ClearLoopCommand}" Style="{StaticResource KrdsGhostChipStyle}" />
+                            <Button Content="{DynamicResource L.SaveSegment}" Command="{Binding SaveSegmentCommand}"
+                                    ToolTip="{DynamicResource L.TipSaveSegment}" AutomationProperties.Name="{DynamicResource L.SaveSegment}"
+                                    Style="{StaticResource KrdsGhostChipStyle}" FontWeight="SemiBold"
+                                    Foreground="{DynamicResource PolicePrimaryDarkBrush}" />
+                            <TextBlock Text="{Binding LoopText}" Style="{StaticResource PoliceMonoValueStyle}" FontSize="11"
+                                       Foreground="{DynamicResource PoliceAccentBrush}" Margin="6,0,0,0" VerticalAlignment="Center"
+                                       Visibility="{Binding HasLoopRange, Converter={StaticResource BoolToVisibility}}" />
+                            <TextBlock Text="{Binding LoopDeltaText}" Style="{StaticResource PoliceMonoValueStyle}" FontSize="11"
+                                       Foreground="{DynamicResource PoliceSubTextBrush}" Margin="6,0,0,0" VerticalAlignment="Center"
+                                       Visibility="{Binding HasLoopRange, Converter={StaticResource BoolToVisibility}}" />
+                        </StackPanel>
+
+                        <!-- Whole-file overview / scrub bar with keyframes, bookmarks and the A-B range drawn on top. -->
+                        <Grid Grid.Column="1" Margin="10,0" VerticalAlignment="Center">
+                            <Slider x:Name="TimelineSlider"
+                                    AutomationProperties.AutomationId="TimelineSlider"
+                                    AutomationProperties.Name="{DynamicResource L.TimelineHint}"
+                                    IsEnabled="{Binding HasMedia}"
+                                    Minimum="0" Maximum="{Binding TimelineMaximumSeconds}"
+                                    Value="{Binding PositionSeconds, Mode=TwoWay}"
+                                    VerticalAlignment="Center"
+                                    IsMoveToPointEnabled="True"
+                                    ToolTip="{DynamicResource L.TimelineHint}" />
+                            <Canvas x:Name="TimelineOverlay" IsHitTestVisible="False" ClipToBounds="True"
+                                    Width="{Binding ActualWidth, ElementName=TimelineSlider}"
+                                    Height="{Binding ActualHeight, ElementName=TimelineSlider}" />
+                        </Grid>
+
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Click="TimelineZoomOut_Click" Style="{StaticResource KrdsGhostIconButtonStyle}" Width="26" Height="26" MinHeight="26"
+                                    IsEnabled="{Binding HasMedia}" ToolTip="{DynamicResource L.TimelineZoomOutTip}"
+                                    AutomationProperties.Name="{DynamicResource L.TimelineZoomOutTip}">
+                                <Path Data="{StaticResource IconZoomOut}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      Width="13" Height="13" Stretch="Uniform" />
+                            </Button>
+                            <Slider x:Name="TimelineZoomSlider" Width="90" Minimum="0" Maximum="1" Value="0" VerticalAlignment="Center" Margin="2,0"
+                                    IsEnabled="{Binding HasMedia}" ValueChanged="TimelineZoomSlider_ValueChanged"
+                                    AutomationProperties.Name="{DynamicResource L.TimelineZoom}" ToolTip="{DynamicResource L.TimelineZoomTip}" />
+                            <Button Click="TimelineZoomIn_Click" Style="{StaticResource KrdsGhostIconButtonStyle}" Width="26" Height="26" MinHeight="26"
+                                    IsEnabled="{Binding HasMedia}" ToolTip="{DynamicResource L.TimelineZoomInTip}"
+                                    AutomationProperties.Name="{DynamicResource L.TimelineZoomInTip}">
+                                <Path Data="{StaticResource IconZoomIn}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      Width="13" Height="13" Stretch="Uniform" />
+                            </Button>
+                            <TextBlock x:Name="TimelineZoomText" Text="1×" Style="{StaticResource PoliceMonoValueStyle}" FontSize="11"
+                                       MinWidth="30" TextAlignment="Right" VerticalAlignment="Center" />
+                            <Button Click="TimelineFit_Click" Style="{StaticResource KrdsGhostIconButtonStyle}" Width="26" Height="26" MinHeight="26"
+                                    Margin="4,0,0,0" IsEnabled="{Binding HasMedia}" ToolTip="{DynamicResource L.TimelineFitTip}"
+                                    AutomationProperties.Name="{DynamicResource L.TimelineFit}">
+                                <Path Data="{StaticResource IconFitWidth}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      Width="14" Height="14" Stretch="Uniform" />
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- Tracks: ruler, markers (bookmarks + loud sounds), video thumbnails, sound graph -->
+                <controls:TimelineTracksControl x:Name="TimelineTracks" Grid.Row="1"
+                                                AutomationProperties.AutomationId="TimelineTracks"
+                                                AutomationProperties.Name="{DynamicResource L.TimelineTracksHint}" />
+            </Grid>
+        </Border>
+        <!-- ================= STATUS BAR ================= -->
+        <Border x:Name="StatusBar" Grid.Row="3" Background="{DynamicResource PoliceSurfaceBrush}"
+                BorderBrush="{DynamicResource PoliceBorderBrush}" BorderThickness="0,1,0,0" Padding="12,3">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid Grid.Column="0" Margin="0,0,12,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="●" Foreground="{DynamicResource PoliceSuccessBrush}" VerticalAlignment="Center" FontSize="9" />
+                    <TextBlock Grid.Column="1" Text="{Binding StatusMessage}" Style="{StaticResource PoliceLabelStyle}" FontSize="11.5"
+                               Foreground="{DynamicResource PoliceSubTextBrush}" Margin="6,0,0,0" TextTrimming="CharacterEllipsis" />
+                </Grid>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" Background="Transparent">
+                    <StackPanel.ToolTip>
+                        <TextBlock>
+                            <Run Text="{DynamicResource L.Hardware}" /><Run Text=": " /><Run Text="{Binding HardwareInfo, Mode=OneWay}" />
+                        </TextBlock>
+                    </StackPanel.ToolTip>
+                    <TextBlock Text="{Binding EngineShortText}" Foreground="{DynamicResource PolicePrimaryDarkBrush}"
+                               FontSize="11" FontWeight="Bold" VerticalAlignment="Center" />
+                    <TextBlock Text=" · " Foreground="{DynamicResource PoliceSubTextBrush}" FontSize="11" VerticalAlignment="Center" />
+                    <TextBlock Text="{DynamicResource L.Offline}" Foreground="{DynamicResource PoliceSubTextBrush}" FontSize="11" VerticalAlignment="Center" />
+                    <TextBlock Text=" · " Foreground="{DynamicResource PoliceSubTextBrush}" FontSize="11" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding ArchitectureText}" Foreground="{DynamicResource PoliceSubTextBrush}" FontSize="11" VerticalAlignment="Center" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- ================= CAPTURE OPTIONS POPUP ================= -->
+        <Popup x:Name="CaptureOptionsPopup" PlacementTarget="{Binding ElementName=CaptureOptionsButton}" Placement="Bottom"
+               StaysOpen="False" AllowsTransparency="True"
+               IsOpen="{Binding IsCaptureOptionsOpen, Mode=TwoWay}">
+            <Border Background="{DynamicResource PoliceBackgroundBrush}" BorderBrush="{DynamicResource PoliceBorderBrush}"
+                    BorderThickness="1" CornerRadius="8" Padding="14,12" Width="320"
+                    Effect="{StaticResource PoliceShadowEffect}">
+                <StackPanel>
+                    <TextBlock Text="{DynamicResource L.CaptureSettings}" FontSize="13" FontWeight="Bold"
+                               Foreground="{DynamicResource PoliceAccentBrush}" />
+                    <Grid Margin="0,10,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="96" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource L.CaptureFormat}" Style="{StaticResource PoliceLabelStyle}" FontSize="12" Margin="0,4" />
+                        <ComboBox Grid.Row="0" Grid.Column="1" ItemsSource="{Binding CaptureFormats}" SelectedItem="{Binding CaptureFormat, Mode=TwoWay}"
+                                  Foreground="{DynamicResource PoliceTextBrush}" Margin="0,4">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Converter={StaticResource CaptureFormatDisplay}}" Foreground="{DynamicResource PoliceTextBrush}" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource L.CaptureMode}" Style="{StaticResource PoliceLabelStyle}" FontSize="12" Margin="0,4" />
+                        <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding CaptureModes}" SelectedItem="{Binding CaptureMode, Mode=TwoWay}"
+                                  Foreground="{DynamicResource PoliceTextBrush}" Margin="0,4">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Foreground="{DynamicResource PoliceTextBrush}">
+                                        <TextBlock.Text>
+                                            <MultiBinding Converter="{StaticResource CaptureModeDisplay}">
+                                                <Binding />
+                                                <Binding Source="{x:Static services:LanguageManager.Instance}" Path="CurrentCultureName" />
+                                            </MultiBinding>
+                                        </TextBlock.Text>
+                                    </TextBlock>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource L.MultiChannelScope}" Style="{StaticResource PoliceLabelStyle}" FontSize="12" Margin="0,4"
+                                   Visibility="{Binding IsMultiView, Converter={StaticResource BoolToVisibility}}" />
+                        <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding MultiChannelCaptureScopes}" SelectedItem="{Binding MultiChannelCaptureScope, Mode=TwoWay}"
+                                  Foreground="{DynamicResource PoliceTextBrush}" Margin="0,4"
+                                  Visibility="{Binding IsMultiView, Converter={StaticResource BoolToVisibility}}">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Converter={StaticResource MultiChannelScopeDisplay}}" Foreground="{DynamicResource PoliceTextBrush}" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                    </Grid>
+                    <CheckBox IsChecked="{Binding CaptureIncludeInfoBar, Mode=TwoWay}" Margin="0,10,0,0"
+                              Foreground="{DynamicResource PoliceTextBrush}" FontSize="12">
+                        <TextBlock Text="{DynamicResource L.CaptureIncludeInfoBar}" TextWrapping="Wrap" />
+                    </CheckBox>
+                    <CheckBox IsChecked="{Binding CaptureWithRedaction, Mode=TwoWay}" Margin="0,8,0,0"
+                              Foreground="{DynamicResource PoliceTextBrush}" FontSize="12">
+                        <TextBlock Text="{DynamicResource L.CaptureAskRedaction}" TextWrapping="Wrap" />
+                    </CheckBox>
+                    <CheckBox IsChecked="{Binding ExportWriteIntegrityFile, Mode=TwoWay}" Margin="0,8,0,0"
+                              Foreground="{DynamicResource PoliceTextBrush}" FontSize="12">
+                        <TextBlock Text="{DynamicResource L.ExportWriteIntegrity}" TextWrapping="Wrap" />
+                    </CheckBox>
+                    <Separator Margin="0,10,0,8" />
+                    <Button Command="{Binding CopyFrameToClipboardCommand}" Style="{StaticResource PoliceToolButtonStyle}"
+                            FontSize="11.5" Padding="6,4" Margin="0,0,0,6" ToolTip="{DynamicResource L.TipCopyFrame}">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Data="{StaticResource IconClipboard}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  Width="13" Height="13" Stretch="Uniform" VerticalAlignment="Center" />
+                            <TextBlock Text="{DynamicResource L.CopyToClipboard}" Margin="6,0,0,0" VerticalAlignment="Center" />
+                            <TextBlock Text="Ctrl+C" Margin="8,0,0,0" VerticalAlignment="Center" Opacity="0.65" />
+                        </StackPanel>
+                    </Button>
+                    <UniformGrid Columns="2">
+                        <Button Content="{DynamicResource L.CaptureRedactedPhoto}" Command="{Binding CaptureWithRedactionCommand}"
+                                Style="{StaticResource PoliceSecondaryButtonStyle}" FontSize="11.5" Padding="6,4" Margin="0,0,3,0" />
+                        <Button Content="{DynamicResource L.SaveRedactedSegment}" Command="{Binding SaveRedactedSegmentCommand}"
+                                Style="{StaticResource PoliceSecondaryButtonStyle}" FontSize="11.5" Padding="6,4" Margin="3,0,0,0" />
+                    </UniformGrid>
+                </StackPanel>
+            </Border>
+        </Popup>
+
+
+    </Grid>
+</Window>

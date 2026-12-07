@@ -1,0 +1,84 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Platform Condition="'$(Platform)' == ''">x64</Platform>
+    <Platforms>x86;x64</Platforms>
+    <PlatformTarget>$(Platform)</PlatformTarget>
+    <RuntimeIdentifiers>win-x86;win-x64</RuntimeIdentifiers>
+    <SelfContained>false</SelfContained>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <AssemblyName>FreedomToVideo</AssemblyName>
+    <RootNamespace>FreedomToVideo</RootNamespace>
+    <StartupObject>FreedomToVideo.App</StartupObject>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <SatelliteResourceLanguages>ko-KR;en-US</SatelliteResourceLanguages>
+    <PublishSingleFile>false</PublishSingleFile>
+    <PublishTrimmed>false</PublishTrimmed>
+    <PublishReadyToRun>false</PublishReadyToRun>
+    <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
+    <DebugSymbols Condition="'$(Configuration)' == 'Release'">false</DebugSymbols>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="FlyleafLib" Version="3.11.13" />
+    <PackageReference Include="LibVLCSharp" Version="3.10.2" />
+    <PackageReference Include="LibVLCSharp.WPF" Version="3.10.2" />
+    <PackageReference Include="VideoLAN.LibVLC.Windows" Version="3.0.24" GeneratePathProperty="true" ExcludeAssets="all" />
+    <PackageReference Include="MediaInfo.Wrapper.Core" Version="26.10.0" />
+    <PackageReference Include="MaterialDesignThemes" Version="5.4.0" />
+    <PackageReference Include="MaterialDesignColors" Version="5.4.0" />
+    <PackageReference Include="PDFsharp" Version="6.2.4" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime.DirectML" Version="1.20.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ForensicSuiteRunner" />
+    <Resource Include="Assets\app.ico" />
+    <Resource Include="Assets\Fonts\*.otf" />
+    <None Include="Assets\Fonts\PretendardGOV-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Resources\Strings.ko-KR.xaml" CopyToOutputDirectory="Never" />
+    <None Update="Resources\Strings.en-US.xaml" CopyToOutputDirectory="Never" />
+    <None Include="licenses\**\*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!--
+    Native runtime layout (both architectures are produced by the release build):
+      <output>\runtime\native\{x64|x86}\ffmpeg\
+      <output>\runtime\native\{x64|x86}\libvlc\
+      <output>\runtime\native\{x64|x86}\mediainfo\
+    Nothing is ever downloaded at application runtime.
+  -->
+  <ItemGroup>
+    <BundledNativeFiles Include="$(MSBuildThisFileDirectory)..\..\third_party\native\$(Platform)\**\*" />
+    <BundledModelFiles Include="$(MSBuildThisFileDirectory)..\..\third_party\native\models\**\*" />
+  </ItemGroup>
+
+  <Target Name="CopyBundledNativeRuntime" AfterTargets="Build" Condition="'@(BundledNativeFiles)' != '' Or '@(BundledModelFiles)' != ''">
+    <Copy SourceFiles="@(BundledNativeFiles)"
+          DestinationFiles="@(BundledNativeFiles->'$(OutDir)runtime\native\$(Platform)\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(BundledModelFiles)"
+          DestinationFiles="@(BundledModelFiles->'$(OutDir)runtime\models\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+  </Target>
+
+  <Target Name="CopyNativeRuntimeToPublish" AfterTargets="Publish"
+          Condition="Exists('$(MSBuildThisFileDirectory)..\..\third_party\native\$(Platform)') and '$(Platform)' != 'AnyCPU'">
+    <ItemGroup>
+      <BundledPublishNativeFiles Include="$(MSBuildThisFileDirectory)..\..\third_party\native\$(Platform)\**\*" />
+      <BundledPublishModelFiles Include="$(MSBuildThisFileDirectory)..\..\third_party\native\models\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(BundledPublishNativeFiles)"
+          DestinationFiles="@(BundledPublishNativeFiles->'$(PublishDir)runtime\native\$(Platform)\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(BundledPublishModelFiles)"
+          DestinationFiles="@(BundledPublishModelFiles->'$(PublishDir)runtime\models\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+  </Target>
+
+</Project>

@@ -1,0 +1,56 @@
+<Window x:Class="FreedomToVideo.Views.AutomaticPersonRedactionWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{DynamicResource L.AutoPersonBlur}" SizeToContent="Height" Width="740" MinWidth="520"
+        ResizeMode="CanResize" WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource PoliceBackgroundBrush}"
+        Foreground="{DynamicResource PoliceTextBrush}"
+        FontFamily="{StaticResource PoliceFontFamily}" PreviewKeyDown="Review_PreviewKeyDown">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel Margin="20">
+        <TextBlock Text="{DynamicResource L.AutoPersonBlur}" Style="{StaticResource PoliceSectionHeaderStyle}" />
+        <TextBlock x:Name="ScopeText" TextWrapping="Wrap" Margin="0,8,0,10" />
+        <CheckBox x:Name="SelectedRangeOnly" Visibility="Collapsed" Margin="0,0,0,6" />
+        <CheckBox x:Name="StripAudio" Content="{DynamicResource L.AutoBlurStripAudio}" Margin="0,0,0,12" />
+        <StackPanel x:Name="ReviewPanel" Visibility="Collapsed">
+            <Viewbox Height="276" Stretch="Uniform" Margin="0,0,0,6">
+                <Grid x:Name="ReviewStage" Width="640" Height="360" Background="Black">
+                    <MediaElement x:Name="PreviewVideo" LoadedBehavior="Manual" UnloadedBehavior="Manual"
+                                  MediaOpened="PreviewOpened" MediaEnded="PreviewEnded" MediaFailed="PreviewFailed" />
+                    <Image x:Name="ReviewStill" Visibility="Collapsed" />
+                    <Canvas x:Name="MaskOverlay" IsHitTestVisible="False" />
+                </Grid>
+            </Viewbox>
+            <Slider x:Name="ReviewTimeline" AutomationProperties.Name="가림 결과 재생 위치"
+                    Minimum="0" SmallChange="0.04" LargeChange="1" IsMoveToPointEnabled="True" ValueChanged="ReviewTimelineChanged" />
+            <WrapPanel Margin="0,6,0,6">
+                <Button x:Name="TogglePlayback" Content="재생" Click="Play_Click" Style="{StaticResource PoliceToolButtonStyle}" Margin="0,0,6,4" />
+                <Button Content="이전 프레임 (E)" Click="PreviousFrame_Click" Style="{StaticResource PoliceToolButtonStyle}" Margin="0,0,6,4" />
+                <Button Content="다음 프레임 (F)" Click="NextFrame_Click" Style="{StaticResource PoliceToolButtonStyle}" Margin="0,0,6,4" />
+                <Button x:Name="MarkStart" Content="시작 지정 (A)" Click="Start_Click" Style="{StaticResource PoliceToolButtonStyle}" Margin="0,0,6,4" />
+                <Button x:Name="MarkEnd" Content="끝 지정 (B)" Click="End_Click" Style="{StaticResource PoliceToolButtonStyle}" Margin="0,0,6,4" />
+                <Button x:Name="AddCorrection" Content="가림 영역 추가" Click="AddCorrection_Click"
+                        Style="{StaticResource PoliceSecondaryButtonStyle}" Margin="0,0,6,4" />
+            </WrapPanel>
+            <TextBlock x:Name="ReviewRange" />
+            <DockPanel Margin="0,4,0,8">
+                <Button DockPanel.Dock="Right" Content="선택 삭제" Click="RemoveCorrection_Click" Style="{StaticResource PoliceToolButtonStyle}" />
+                <ListBox x:Name="Corrections" MaxHeight="86" AutomationProperties.Name="추가 가림 영역"
+                         PreviewKeyDown="Corrections_PreviewKeyDown" />
+            </DockPanel>
+        </StackPanel>
+        <ProgressBar x:Name="Progress" Height="6" Visibility="Collapsed" Margin="0,0,0,8" />
+        <TextBlock x:Name="Status" TextWrapping="Wrap" Margin="0,0,0,10" />
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button x:Name="Review" Content="{DynamicResource L.AutoBlurReview}" Visibility="Collapsed"
+                    Style="{StaticResource PoliceAccentButtonStyle}" Click="Review_Click" Margin="0,0,8,0" />
+            <Button x:Name="Find" Content="자동 찾기" Click="Find_Click"
+                    Style="{StaticResource PoliceAccentButtonStyle}" Margin="0,0,8,0" />
+            <Button x:Name="Save" Content="{DynamicResource L.AutoBlurChoosePath}" Visibility="Collapsed"
+                    Style="{StaticResource PoliceAccentButtonStyle}" Click="Save_Click" Margin="0,0,8,0" />
+            <Button x:Name="Cancel" Content="{DynamicResource L.Cancel}" Style="{StaticResource PoliceToolButtonStyle}"
+                    Click="Cancel_Click" />
+        </StackPanel>
+    </StackPanel>
+    </ScrollViewer>
+</Window>

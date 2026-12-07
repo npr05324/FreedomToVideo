@@ -1,0 +1,522 @@
+using System.Runtime.InteropServices;
+using System.Windows;
+using Microsoft.ML.OnnxRuntime;
+
+namespace FreedomToVideo.AI;
+
+public enum AiAccelerationMode
+{
+    Auto = 0,
+    PreferNpu = 1,
+    PreferGpu = 2,
+    CpuOnly = 3
+}
+
+public sealed record GpuAdapterInfo(
+    int DeviceId,
+    string Description,
+    uint VendorId,
+    long DedicatedVideoMemoryMb);
+
+public sealed class HardwareProbeSnapshot
+{
+    public IReadOnlyList<GpuAdapterInfo> Gpus { get; init; } = Array.Empty<GpuAdapterInfo>();
+    public IReadOnlyList<string> Npus { get; init; } = Array.Empty<string>();
+    public GpuAdapterInfo? BestGpu { get; init; }
+    public bool HasNpu => Npus.Count > 0;
+    public int OsBuild { get; init; }
+    public bool SupportsDirectMl => Environment.Is64BitProcess && OsBuild >= 18362 && (BestGpu is not null || HasNpu);
+
+    public string DeviceSummaryText
+    {
+        get
+        {
+            var parts = new List<string>();
+            if (HasNpu) parts.Add($"NPU: {string.Join(", ", Npus)}");
+            if (Gpus.Count > 0) parts.Add($"GPU: {string.Join(", ", Gpus.Select(g => g.Description))}");
+            if (parts.Count == 0) parts.Add("CPU 전용 환경 (별도 GPU/NPU 미감지)");
+            return string.Join("  |  ", parts);
+        }
+    }
+}
+
+/// <summary>
+/// Manages offline ONNX Runtime DirectML GPU / Windows 11 MCDM NPU hardware acceleration
+/// with guaranteed zero-crash CPU fallback across Windows 10/11 (x64 &amp; x86).
+/// </summary>
+public sealed class AiAcceleratorService
+{
+    public static AiAcceleratorService Instance { get; } = new();
+
+    private readonly object _probeLock = new();
+    private HardwareProbeSnapshot? _hardware;
+    private int _dmlPreloadAttempted;
+    private volatile bool _dmlRuntimeFailed;
+    private string _activeSummary = "CPU (초기화 대기)";
+    private volatile AiAccelerationMode _mode = AiAccelerationMode.Auto;
+
+    private AiAcceleratorService() { }
+
+    public AiAccelerationMode Mode
+    {
+        get => _mode;
+        set => _mode = value;
+    }
+
+    public string ActiveSummary => _activeSummary;
+
+    public bool IsDirectMlRuntimeFailed => _dmlRuntimeFailed;
+
+    public void ResetRuntimeFailureFlag()
+    {
+        _dmlRuntimeFailed = false;
+        _activeSummary = "CPU (재초기화 대기)";
+    }
+
+    public HardwareProbeSnapshot GetHardwareSnapshot()
+    {
+        if (_hardware is not null) return _hardware;
+        lock (_probeLock)
+        {
+            if (_hardware is not null) return _hardware;
+            _hardware = ProbeHardware();
+            return _hardware;
+        }
+    }
+
+    public InferenceSession CreateSession(
+        string modelPath,
+        bool allowHardwareAcceleration,
+        out string activeProvider,
+        out bool usingDirectMl)
+    {
+        HardwareProbeSnapshot hw = GetHardwareSnapshot();
+
+        bool allowDml = allowHardwareAcceleration
+                        && !_dmlRuntimeFailed
+                        && _mode != AiAccelerationMode.CpuOnly
+                        && Environment.Is64BitProcess
+                        && hw.OsBuild >= 18362;
+
+        if (allowDml)
+        {
+            EnsureDirectMlPreloaded();
+
+            // 1) Try MCDM NPU (e.g., Intel AI Boost / AMD XDNA / Qualcomm Hexagon) when requested or detected
+            if ((_mode == AiAccelerationMode.PreferNpu) || (_mode == AiAccelerationMode.Auto && hw.HasNpu))
+            {
+                try
+                {
+                    using SessionOptions npuOpts = BuildDirectMlOptions();
+                    npuOpts.AppendExecutionProvider("DML", new Dictionary<string, string> { ["device_filter"] = "npu" });
+                    var npuSession = new InferenceSession(modelPath, npuOpts);
+                    string npuName = hw.Npus.FirstOrDefault() ?? "MCDM NPU";
+                    activeProvider = $"DirectML NPU ({npuName})";
+                    _activeSummary = activeProvider;
+                    usingDirectMl = true;
+                    Services.AppLog.Info($"AI session [DirectML NPU]: {System.IO.Path.GetFileName(modelPath)} on {npuName}");
+                    return npuSession;
+                }
+                catch (Exception ex)
+                {
+                    Services.AppLog.Info($"DirectML NPU EP unavailable for {System.IO.Path.GetFileName(modelPath)} ({ex.Message}); trying GPU/CPU.");
+                }
+            }
+
+            // 2) Try best hardware DXGI GPU (dedicated VRAM GPU preferred, then integrated iGPU)
+            if (hw.BestGpu is { } gpu && _mode != AiAccelerationMode.CpuOnly)
+            {
+                try
+                {
+                    using SessionOptions gpuOpts = BuildDirectMlOptions();
+                    gpuOpts.AppendExecutionProvider_DML(gpu.DeviceId);
+                    var gpuSession = new InferenceSession(modelPath, gpuOpts);
+                    activeProvider = $"DirectML GPU ({gpu.Description})";
+                    _activeSummary = activeProvider;
+                    usingDirectMl = true;
+                    Services.AppLog.Info($"AI session [DirectML GPU #{gpu.DeviceId}]: {System.IO.Path.GetFileName(modelPath)} on {gpu.Description}");
+                    return gpuSession;
+                }
+                catch (Exception ex)
+                {
+                    Services.AppLog.Warn($"DirectML GPU #{gpu.DeviceId} init failed ({ex.Message}); falling back to CPU.");
+                }
+            }
+        }
+
+        using SessionOptions cpuOpts = BuildCpuOptions();
+        InferenceSession cpu = new(modelPath, cpuOpts);
+        activeProvider = !Environment.Is64BitProcess && _mode == AiAccelerationMode.Auto
+            ? "CPU (32비트 x86 안정 모드)"
+            : "CPU (ONNX Runtime)";
+        if (_activeSummary == "CPU (초기화 대기)") _activeSummary = activeProvider;
+        usingDirectMl = false;
+        Services.AppLog.Info($"AI session [{activeProvider}]: {System.IO.Path.GetFileName(modelPath)}");
+        return cpu;
+    }
+
+    public InferenceSession CreateCpuFallbackSession(string modelPath, string reason, out string activeProvider)
+    {
+        _dmlRuntimeFailed = true;
+        Services.AppLog.Warn($"Switching AI model {System.IO.Path.GetFileName(modelPath)} to CPU fallback: {reason}");
+        activeProvider = "CPU (DirectML 예외 자동 폴백)";
+        _activeSummary = activeProvider;
+        using SessionOptions cpuOpts = BuildCpuOptions();
+        return new InferenceSession(modelPath, cpuOpts);
+    }
+
+    private static SessionOptions BuildCpuOptions() => new()
+    {
+        GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL,
+        IntraOpNumThreads = Math.Clamp(Environment.ProcessorCount / 2, 1, 4),
+        InterOpNumThreads = 1
+    };
+
+    private static SessionOptions BuildDirectMlOptions() => new()
+    {
+        EnableMemoryPattern = false,
+        ExecutionMode = ExecutionMode.ORT_SEQUENTIAL,
+        GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL
+    };
+
+    private void EnsureDirectMlPreloaded()
+    {
+        if (Interlocked.Exchange(ref _dmlPreloadAttempted, 1) != 0) return;
+        try
+        {
+            // Load Windows inbox DirectML.dll from System32 (GPL-3.0 Section 1 System Library); never bundle proprietary DirectML.dll.
+            NativeLibrary.TryLoad("DirectML.dll", typeof(AiAcceleratorService).Assembly, DllImportSearchPath.System32, out _);
+        }
+        catch (Exception ex)
+        {
+            Services.AppLog.Warn("DirectML.dll System32 preload notice: " + ex.Message);
+        }
+    }
+
+    private static HardwareProbeSnapshot ProbeHardware()
+    {
+        int osBuild = Environment.OSVersion.Version.Build;
+        var gpus = new List<GpuAdapterInfo>();
+        var npus = new List<string>();
+
+        if (osBuild >= 18362)
+        {
+            TryEnumerateDxgiGpus(gpus);
+            TryEnumerateComputeAcceleratorNpus(npus);
+        }
+
+        GpuAdapterInfo? bestGpu = gpus
+            .OrderByDescending(g => g.DedicatedVideoMemoryMb >= 512 ? 1 : 0)
+            .ThenByDescending(g => g.DedicatedVideoMemoryMb)
+            .ThenBy(g => g.DeviceId)
+            .FirstOrDefault();
+
+        return new HardwareProbeSnapshot
+        {
+            Gpus = gpus,
+            Npus = npus,
+            BestGpu = bestGpu,
+            OsBuild = osBuild
+        };
+    }
+
+    private static void TryEnumerateDxgiGpus(List<GpuAdapterInfo> output)
+    {
+        try
+        {
+            Guid iid = new("770aae78-f26f-4dba-a829-253c83d1b387"); // IDXGIFactory1
+            int hr = CreateDXGIFactory1(ref iid, out object? factoryObj);
+            if (hr < 0 || factoryObj is not IDXGIFactory1 factory) return;
+
+            try
+            {
+                for (uint i = 0; i < 16; i++)
+                {
+                    int enumHr = factory.EnumAdapters1(i, out IDXGIAdapter1? adapter);
+                    if (enumHr != 0 || adapter is null) break;
+                    try
+                    {
+                        if (adapter.GetDesc1(out DXGI_ADAPTER_DESC1 desc) == 0)
+                        {
+                            const uint DxgiAdapterFlagSoftware = 2;
+                            if ((desc.Flags & DxgiAdapterFlagSoftware) != 0) continue;
+                            string name = (desc.Description ?? string.Empty).Trim();
+                            if (string.IsNullOrWhiteSpace(name)) continue;
+                            long vramMb = (long)(desc.DedicatedVideoMemory.ToUInt64() / (1024UL * 1024UL));
+                            output.Add(new GpuAdapterInfo((int)i, name, desc.VendorId, vramMb));
+                        }
+                    }
+                    finally
+                    {
+                        Marshal.ReleaseComObject(adapter);
+                    }
+                }
+            }
+            finally
+            {
+                Marshal.ReleaseComObject(factory);
+            }
+        }
+        catch (Exception ex)
+        {
+            Services.AppLog.Warn("DXGI GPU enumeration skipped: " + ex.Message);
+        }
+    }
+
+    private static void TryEnumerateComputeAcceleratorNpus(List<string> output)
+    {
+        // GUID_DEVCLASS_COMPUTEACCELERATOR: covers Intel AI Boost, AMD IPU/XDNA, Qualcomm Hexagon NPU
+        Guid computeAccClass = new("f01a9d53-3ff6-48d2-9f97-c8a7004be10c");
+        IntPtr devInfo = IntPtr.Zero;
+        try
+        {
+            devInfo = SetupDiGetClassDevsW(ref computeAccClass, null, IntPtr.Zero, DIGCF_PRESENT);
+            if (devInfo == IntPtr.Zero || devInfo == new IntPtr(-1)) return;
+
+            var devData = new SP_DEVINFO_DATA { cbSize = (uint)Marshal.SizeOf<SP_DEVINFO_DATA>() };
+            var buf = new char[256];
+            for (uint i = 0; SetupDiEnumDeviceInfo(devInfo, i, ref devData); i++)
+            {
+                string? name = ReadDeviceProperty(devInfo, ref devData, SPDRP_FRIENDLYNAME, buf)
+                               ?? ReadDeviceProperty(devInfo, ref devData, SPDRP_DEVICEDESC, buf);
+                if (!string.IsNullOrWhiteSpace(name) && !output.Contains(name, StringComparer.OrdinalIgnoreCase))
+                    output.Add(name);
+            }
+        }
+        catch (Exception ex)
+        {
+            Services.AppLog.Warn("NPU SetupAPI probe skipped: " + ex.Message);
+        }
+        finally
+        {
+            if (devInfo != IntPtr.Zero && devInfo != new IntPtr(-1))
+                SetupDiDestroyDeviceInfoList(devInfo);
+        }
+    }
+
+    private static string? ReadDeviceProperty(IntPtr devInfo, ref SP_DEVINFO_DATA devData, uint prop, char[] buf)
+    {
+        if (!SetupDiGetDeviceRegistryPropertyW(devInfo, ref devData, prop, out _, buf, (uint)(buf.Length * 2), out uint reqBytes) || reqBytes < 2)
+            return null;
+        int chars = Math.Clamp((int)(reqBytes / 2) - 1, 0, buf.Length);
+        string val = new string(buf, 0, chars).TrimEnd('\0', ' ');
+        return string.IsNullOrWhiteSpace(val) ? null : val;
+    }
+
+    // ---------------- P/Invoke & COM Definitions ----------------
+    [DllImport("dxgi.dll", ExactSpelling = true)]
+    private static extern int CreateDXGIFactory1(ref Guid riid, [MarshalAs(UnmanagedType.IUnknown)] out object? ppFactory);
+
+    [ComImport, Guid("770aae78-f26f-4dba-a829-253c83d1b387"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IDXGIFactory1
+    {
+        // IDXGIObject
+        [PreserveSig] int SetPrivateData(ref Guid Name, uint DataSize, IntPtr pData);
+        [PreserveSig] int SetPrivateDataInterface(ref Guid Name, IntPtr pUnknown);
+        [PreserveSig] int GetPrivateData(ref Guid Name, ref uint pDataSize, IntPtr pData);
+        [PreserveSig] int GetParent(ref Guid riid, out IntPtr ppParent);
+        // IDXGIFactory
+        [PreserveSig] int EnumAdapters(uint Adapter, out IntPtr ppAdapter);
+        [PreserveSig] int MakeWindowAssociation(IntPtr WindowHandle, uint Flags);
+        [PreserveSig] int GetWindowAssociation(out IntPtr pWindowHandle);
+        [PreserveSig] int CreateSwapChain(IntPtr pDevice, IntPtr pDesc, out IntPtr ppSwapChain);
+        [PreserveSig] int CreateSoftwareAdapter(IntPtr Module, out IntPtr ppAdapter);
+        // IDXGIFactory1
+        [PreserveSig] int EnumAdapters1(uint Adapter, [MarshalAs(UnmanagedType.Interface)] out IDXGIAdapter1? ppAdapter);
+        [PreserveSig] [return: MarshalAs(UnmanagedType.Bool)] bool IsCurrent();
+    }
+
+    [ComImport, Guid("29038f61-3839-4626-91fd-086879011a05"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IDXGIAdapter1
+    {
+        // IDXGIObject
+        [PreserveSig] int SetPrivateData(ref Guid Name, uint DataSize, IntPtr pData);
+        [PreserveSig] int SetPrivateDataInterface(ref Guid Name, IntPtr pUnknown);
+        [PreserveSig] int GetPrivateData(ref Guid Name, ref uint pDataSize, IntPtr pData);
+        [PreserveSig] int GetParent(ref Guid riid, out IntPtr ppParent);
+        // IDXGIAdapter
+        [PreserveSig] int EnumOutputs(uint Output, out IntPtr ppOutput);
+        [PreserveSig] int GetDesc(IntPtr pDesc);
+        [PreserveSig] int CheckInterfaceSupport(ref Guid InterfaceName, out long pUMDVersion);
+        // IDXGIAdapter1
+        [PreserveSig] int GetDesc1(out DXGI_ADAPTER_DESC1 pDesc);
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct DXGI_ADAPTER_DESC1
+    {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
+        public string Description;
+        public uint VendorId;
+        public uint DeviceId;
+        public uint SubSysId;
+        public uint Revision;
+        public UIntPtr DedicatedVideoMemory;
+        public UIntPtr DedicatedSystemMemory;
+        public UIntPtr SharedSystemMemory;
+        public uint LuidLowPart;
+        public int LuidHighPart;
+        public uint Flags;
+    }
+
+    private const uint DIGCF_PRESENT = 0x00000002;
+    private const uint SPDRP_DEVICEDESC = 0x00000000;
+    private const uint SPDRP_FRIENDLYNAME = 0x0000000C;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SP_DEVINFO_DATA
+    {
+        public uint cbSize;
+        public Guid ClassGuid;
+        public uint DevInst;
+        public IntPtr Reserved;
+    }
+
+    [DllImport("setupapi.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr SetupDiGetClassDevsW(ref Guid ClassGuid, string? Enumerator, IntPtr hwndParent, uint Flags);
+
+    [DllImport("setupapi.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetupDiEnumDeviceInfo(IntPtr DeviceInfoSet, uint MemberIndex, ref SP_DEVINFO_DATA DeviceInfoData);
+
+    [DllImport("setupapi.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetupDiGetDeviceRegistryPropertyW(
+        IntPtr DeviceInfoSet,
+        ref SP_DEVINFO_DATA DeviceInfoData,
+        uint Property,
+        out uint PropertyRegDataType,
+        [Out] char[] PropertyBuffer,
+        uint PropertyBufferSize,
+        out uint RequiredSize);
+
+    [DllImport("setupapi.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetupDiDestroyDeviceInfoList(IntPtr DeviceInfoSet);
+}
+
+/// <summary>
+/// Serialized, zero-crash ONNX session wrapper shared by hardware-accelerated detectors/SR.
+/// Automatically falls back to CPU if DirectML throws during inference.
+/// </summary>
+public sealed class ManagedOnnxSession : IDisposable
+{
+    private readonly Func<string> _modelPathProvider;
+    private readonly bool _allowHardwareAcceleration;
+    private readonly object _sessionLock = new();
+    private readonly object _runLock = new();
+    private volatile InferenceSession? _session;
+    private bool _initAttempted;
+    private volatile bool _usingDirectMl;
+    private volatile bool _disposed;
+
+    public ManagedOnnxSession(Func<string> modelPathProvider, string defaultInputName, bool allowHardwareAcceleration = true)
+    {
+        _modelPathProvider = modelPathProvider;
+        InputName = defaultInputName;
+        _allowHardwareAcceleration = allowHardwareAcceleration;
+    }
+
+    public string InputName { get; private set; }
+    public string ActiveProvider { get; private set; } = "대기 중";
+    public bool UsingDirectMl => _usingDirectMl;
+    public bool IsModelFilePresent => System.IO.File.Exists(_modelPathProvider());
+
+    public bool EnsureReady() => GetOrCreateSession() is not null;
+
+    public void ResetSession()
+    {
+        lock (_runLock)
+        {
+            lock (_sessionLock)
+            {
+                _session?.Dispose();
+                _session = null;
+                _initAttempted = false;
+                _usingDirectMl = false;
+            }
+        }
+    }
+
+    public TResult Run<TResult>(
+        Func<string, NamedOnnxValue> inputFactory,
+        Func<IDisposableReadOnlyCollection<DisposableNamedOnnxValue>, TResult> outputParser)
+    {
+        lock (_runLock)
+        {
+            if (_disposed) throw new ObjectDisposedException(nameof(ManagedOnnxSession));
+            InferenceSession session = GetOrCreateSession()
+                ?? throw new InvalidOperationException("ONNX model session is unavailable.");
+            try
+            {
+                using IDisposableReadOnlyCollection<DisposableNamedOnnxValue> results =
+                    session.Run(new[] { inputFactory(InputName) });
+                return outputParser(results);
+            }
+            catch (Exception ex) when (_usingDirectMl && !_disposed)
+            {
+                string path = _modelPathProvider();
+                lock (_sessionLock)
+                {
+                    _session?.Dispose();
+                    _session = null;
+                    _initAttempted = false;
+                    _usingDirectMl = false;
+                    _session = AiAcceleratorService.Instance.CreateCpuFallbackSession(path, ex.Message, out string provider);
+                    ActiveProvider = provider;
+                    InputName = _session.InputMetadata.Keys.FirstOrDefault() ?? InputName;
+                    session = _session;
+                }
+                using IDisposableReadOnlyCollection<DisposableNamedOnnxValue> retryResults =
+                    session.Run(new[] { inputFactory(InputName) });
+                return outputParser(retryResults);
+            }
+        }
+    }
+
+    private InferenceSession? GetOrCreateSession()
+    {
+        if (_disposed) return null;
+        if (_session is not null) return _session;
+        lock (_sessionLock)
+        {
+            if (_disposed || _session is not null) return _session;
+            if (_initAttempted) return null;
+            _initAttempted = true;
+            string modelPath = _modelPathProvider();
+            if (!System.IO.File.Exists(modelPath)) return null;
+            try
+            {
+                _session = AiAcceleratorService.Instance.CreateSession(
+                    modelPath,
+                    _allowHardwareAcceleration,
+                    out string provider,
+                    out bool usedDml);
+                _usingDirectMl = usedDml;
+                ActiveProvider = provider;
+                InputName = _session.InputMetadata.Keys.FirstOrDefault() ?? InputName;
+                return _session;
+            }
+            catch (Exception ex)
+            {
+                Services.AppLog.Warn($"Failed to init ONNX model {System.IO.Path.GetFileName(modelPath)}: {ex.Message}");
+                _session = null;
+                return null;
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        lock (_runLock)
+        {
+            lock (_sessionLock)
+            {
+                if (_disposed) return;
+                _disposed = true;
+                _session?.Dispose();
+                _session = null;
+            }
+        }
+    }
+}

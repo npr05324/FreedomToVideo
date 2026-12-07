@@ -1,0 +1,552 @@
+<Window x:Class="FreedomToVideo.Views.ForensicWorkbenchWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{DynamicResource L.ForensicWorkbenchTitle}"
+        Width="1180" Height="700"
+        MinWidth="940" MinHeight="580"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="CanResizeWithGrip"
+        ShowInTaskbar="False"
+        Background="{DynamicResource PoliceBackgroundBrush}"
+        FontFamily="{StaticResource PoliceFontFamily}"
+        Foreground="{DynamicResource PoliceTextBrush}">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Header + Reference Disclaimer + Analysis Range -->
+        <Border Grid.Row="0" Background="{DynamicResource KrdsPrimarySubtleBrush}"
+                BorderBrush="{DynamicResource PoliceBorderBrush}" BorderThickness="0,0,0,1" Padding="18,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Width="36" Height="36" CornerRadius="8" Background="{DynamicResource PolicePrimaryBrush}">
+                        <Path Data="{StaticResource IconForensic}" Width="19" Height="19" Stretch="Uniform"
+                              Fill="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{DynamicResource L.ForensicWorkbenchTitle}" FontSize="17" FontWeight="Bold" />
+                            <Border Background="{DynamicResource KrdsWarningSubtleBrush}" BorderBrush="{DynamicResource KrdsWarningBorderBrush}" BorderThickness="1" CornerRadius="4"
+                                    Padding="7,2" Margin="10,0,0,0" VerticalAlignment="Center">
+                                <TextBlock Text="{DynamicResource L.ForensicBadgeNotice}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource KrdsWarningTextBrush}" />
+                            </Border>
+                        </StackPanel>
+                        <TextBlock x:Name="RangeSummaryText" FontSize="12" Foreground="{DynamicResource PolicePrimaryDarkBrush}" Margin="0,2,0,0" />
+                    </StackPanel>
+                </StackPanel>
+
+            </Grid>
+        </Border>
+
+        <!-- Main 6-Tab Simple Workbench -->
+        <TabControl x:Name="MainTabs" Grid.Row="1" Margin="12" Background="{DynamicResource PoliceBackgroundBrush}"
+                    Foreground="{DynamicResource PoliceTextBrush}" BorderBrush="{DynamicResource PoliceBorderBrush}">
+
+            <!-- TAB 1: Violation Assist (3 simple sub-modes via RadioButton) -->
+            <TabItem Header="{DynamicResource L.TabViolationAssist}">
+                <Grid Margin="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="360" />
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Left: Interactive Frame Stage + Vector Chart -->
+                    <Grid Grid.Column="0" Margin="0,0,12,0">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="140" />
+                        </Grid.RowDefinitions>
+
+                        <Border Grid.Row="0" Background="#0F151E" BorderBrush="{DynamicResource PoliceBorderBrush}" BorderThickness="1" CornerRadius="8">
+                            <Viewbox Stretch="Uniform" Margin="6">
+                                <Grid x:Name="ViolStage" Cursor="Cross"
+                                      MouseLeftButtonDown="ViolStage_MouseDown"
+                                      MouseMove="ViolStage_MouseMove"
+                                      MouseLeftButtonUp="ViolStage_MouseUp">
+                                    <Image x:Name="ViolFrameImage" Stretch="None" />
+                                    <Canvas x:Name="ViolOverlayCanvas" IsHitTestVisible="False" />
+                                </Grid>
+                            </Viewbox>
+                        </Border>
+
+                        <Border Grid.Row="1" Style="{StaticResource PoliceCardStyle}" Padding="10" Margin="0,8,0,0">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+                                <TextBlock x:Name="ViolChartTitleText" Text="시계열 신호 그래프 (분석 실행 후 표시)"
+                                           Style="{StaticResource PoliceLabelStyle}" FontSize="11.5" Margin="0,0,0,4" />
+                                <Canvas x:Name="ViolChartCanvas" Grid.Row="1" ClipToBounds="True" SizeChanged="ViolChartCanvas_SizeChanged" />
+                            </Grid>
+                        </Border>
+                    </Grid>
+
+                    <!-- Right: Simple 3-Step Panel -->
+                    <Border Grid.Column="1" Style="{StaticResource PoliceCardStyle}" Padding="14">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <TextBlock Text="1단계 · 위반 유형 선택 (12대 중과실 보조)" Style="{StaticResource PoliceSectionHeaderStyle}" Margin="0,0,0,6" />
+                                <TextBlock Text="주요 유형 빠른 선택" FontSize="11.5" Foreground="{DynamicResource PoliceSubTextBrush}" Margin="0,0,0,4" />
+                                <WrapPanel Margin="0,0,0,8">
+                                    <Button x:Name="ChipSignal" Content="신호위반" Tag="TrafficLightRedSync"
+                                            Style="{StaticResource PoliceChipButtonStyle}" Margin="0,0,4,4" Click="QuickPreset_Click" />
+                                    <Button x:Name="ChipCenterLine" Content="중앙선 침범" Tag="CenterLineCrossing"
+                                            Style="{StaticResource PoliceChipButtonStyle}" Margin="0,0,4,4" Click="QuickPreset_Click" />
+                                    <Button x:Name="ChipCrosswalk" Content="횡단보도 보행자" Tag="CrosswalkPedestrian"
+                                            Style="{StaticResource PoliceChipButtonStyle}" Margin="0,0,4,4" Click="QuickPreset_Click" />
+                                    <Button x:Name="ChipLamp" Content="깜빡이·제동등" Tag="TurnSignalAndBrake"
+                                            Style="{StaticResource PoliceChipButtonStyle}" Margin="0,0,4,4" Click="QuickPreset_Click" />
+                                </WrapPanel>
+                                <ComboBox x:Name="MajorPresetCombo" SelectedIndex="0" Margin="0,0,0,8"
+                                          Foreground="{DynamicResource PoliceTextBrush}" SelectionChanged="MajorPresetCombo_Changed">
+                                    <ComboBoxItem Content="방향지시등(깜빡이) · 제동등 점등 분석" Tag="TurnSignalAndBrake" />
+                                    <ComboBoxItem Content="[12대 중과실 #2] 중앙선 침범 (유턴·역주행)" Tag="CenterLineCrossing" />
+                                    <ComboBoxItem Content="[12대 중과실 #9] 보도(인도) 침범" Tag="SidewalkIntrusion" />
+                                    <ComboBoxItem Content="[12대 중과실 #4] 앞지르기·실선 끼어들기" Tag="OverTakingSolidLine" />
+                                    <ComboBoxItem Content="[12대 중과실 #1] 신호위반 (적색 등화 동기)" Tag="TrafficLightRedSync" />
+                                    <ComboBoxItem Content="[12대 중과실 #5] 철길건널목·정지선 일시정지" Tag="RailroadOrFullStop" />
+                                    <ComboBoxItem Content="[12대 중과실 #6] 횡단보도 보행자 보호 (AI)" Tag="CrosswalkPedestrian" />
+                                    <ComboBoxItem Content="[12대 중과실 #11] 어린이보호구역 보행자 (AI)" Tag="SchoolZonePedestrian" />
+                                    <ComboBoxItem Content="[12대 중과실 #10] 승객 추락방지 (개문발차)" Tag="OpenDoorDeparture" />
+                                    <ComboBoxItem Content="[12대 중과실 #12] 화물 추락방지 (낙하물 이탈)" Tag="CargoDropOff" />
+                                    <ComboBoxItem Content="[간접 정황] 반복 사행(지그재그) 주행 참고" Tag="WeavingBehavior" />
+                                </ComboBox>
+                                <Button x:Name="SuggestAiCandidatesButton" Content="후보 찾기"
+                                        Style="{StaticResource PoliceToolButtonStyle}" FontSize="11.5" Margin="0,0,0,10"
+                                        Click="SuggestAiCandidates_Click" />
+
+                                <!-- Group A: Single ROI drag (Lamp / Crosswalk / Cargo / Weaving) -->
+                                <StackPanel x:Name="PrimaryRoiPanel">
+                                    <TextBlock x:Name="PrimaryRoiGuideText" Text="2단계 · 왼쪽 화면에서 차량 램프 영역을 드래그해 지정하세요."
+                                               TextWrapping="Wrap" Style="{StaticResource PoliceLabelStyle}" Margin="0,0,0,6" />
+                                    <TextBlock x:Name="PrimaryRoiStatusText" Text="지정 영역: 미지정" Style="{StaticResource PoliceMonoValueStyle}" Margin="0,0,0,8" />
+                                    <StackPanel x:Name="SecondaryDoorPanel" Visibility="Collapsed" Margin="0,0,0,8">
+                                        <Button x:Name="PickDoorBtn" Content="도어 영역 지정 전환 (차량 영역 지정 후)"
+                                                Style="{StaticResource PoliceToolButtonStyle}" Click="PickDoorRoi_Click" Margin="0,0,0,4" />
+                                        <TextBlock x:Name="DoorRoiStatusText" Text="도어 영역: 미지정" Style="{StaticResource PoliceMonoValueStyle}" />
+                                    </StackPanel>
+                                </StackPanel>
+
+                                <!-- Group B: Reference Line + Vehicle Box (Centerline / Sidewalk / Overtake / FullStop) -->
+                                <StackPanel x:Name="LineControlsPanel" Visibility="Collapsed">
+                                    <TextBlock x:Name="LineGuideText" Text="2단계 · 기준선(자동 또는 2점)과 차량 영역을 드래그로 지정하세요."
+                                               TextWrapping="Wrap" Style="{StaticResource PoliceLabelStyle}" Margin="0,0,0,8" />
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                        <Button Content="황색선 자동 찾기" Style="{StaticResource PoliceToolButtonStyle}" Click="AutoYellowLine_Click" />
+                                        <Button x:Name="PickLineBtn" Content="2점 직접 긋기" Style="{StaticResource PoliceToolButtonStyle}" Margin="6,0,0,0" Click="StartPickLine_Click" />
+                                    </StackPanel>
+                                    <TextBlock x:Name="LineGeometryStatusText" Text="기준선: 미지정" Style="{StaticResource PoliceMonoValueStyle}" Margin="0,0,0,4" />
+                                    <TextBlock x:Name="VehicleRoiStatusText" Text="차량 영역: 화면을 드래그해 지정" Style="{StaticResource PoliceMonoValueStyle}" Margin="0,0,0,8" />
+                                </StackPanel>
+
+                                <!-- Group C: Traffic Light Sync -->
+                                <StackPanel x:Name="SignalControlsPanel" Visibility="Collapsed">
+                                    <TextBlock Text="2단계 · 왼쪽 화면에서 신호등 영역을 드래그해 지정하세요." TextWrapping="Wrap"
+                                               Style="{StaticResource PoliceLabelStyle}" Margin="0,0,0,6" />
+                                    <TextBlock x:Name="SignalRoiStatusText" Text="신호등 영역: 미지정" Style="{StaticResource PoliceMonoValueStyle}" Margin="0,0,0,8" />
+                                    <TextBlock Text="정지선 통과 시각(초, 선택 입력)" Style="{StaticResource PoliceLabelStyle}" Margin="0,0,0,4" />
+                                    <TextBox x:Name="StopLineTimeTextBox" Margin="0,0,0,8" Padding="6,4"
+                                             Background="{DynamicResource PoliceSurfaceBrush}" Foreground="{DynamicResource PoliceTextBrush}" />
+                                </StackPanel>
+
+                                <Border x:Name="ViolReadinessBorder" Background="{DynamicResource PoliceSurfaceBrush}" CornerRadius="6"
+                                        BorderBrush="{DynamicResource PoliceBorderBrush}" BorderThickness="1" Padding="8,6" Margin="0,4,0,8">
+                                    <TextBlock x:Name="ViolReadinessText" Text="○ 준비 필요: 왼쪽 화면에서 분석할 영역을 지정해 주세요."
+                                               FontSize="11.5" FontWeight="SemiBold" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource KrdsWarningTextBrush}" />
+                                </Border>
+
+                                <Button x:Name="RunViolationButton" Content="분석 실행"
+                                        Style="{StaticResource PoliceAccentButtonStyle}" Margin="0,0,0,0" Click="RunViolation_Click" />
+
+                                <StackPanel x:Name="ViolProgressPanel" Visibility="Collapsed" Margin="0,8,0,0">
+                                    <ProgressBar Height="4" IsIndeterminate="True" Foreground="{DynamicResource PolicePrimaryBrush}" />
+                                    <Grid Margin="0,6,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="선택 구간의 프레임을 분석 중입니다..." FontSize="11.5"
+                                                   Foreground="{DynamicResource PoliceSubTextBrush}" VerticalAlignment="Center" />
+                                        <Button Grid.Column="1" Content="작업 중지" Style="{StaticResource PoliceChipButtonStyle}"
+                                                Padding="8,2" Margin="0" Click="CancelActiveWork_Click" />
+                                    </Grid>
+                                </StackPanel>
+
+                                <!-- Result Summary -->
+                                <Border Background="{DynamicResource PoliceSurfaceBrush}" CornerRadius="6" Padding="10" Margin="0,12,0,0"
+                                        BorderBrush="{DynamicResource PoliceBorderBrush}" BorderThickness="1">
+                                    <StackPanel>
+                                        <Grid Margin="0,0,0,4">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="분석 참고 요약" FontWeight="Bold" FontSize="12" VerticalAlignment="Center" />
+                                            <Border x:Name="ViolResultBadge" Grid.Column="1" Visibility="Collapsed"
+                                                    CornerRadius="4" Padding="6,2" Background="{DynamicResource KrdsPrimarySubtleBrush}">
+                                                <TextBlock x:Name="ViolResultBadgeText" FontSize="11" FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource PolicePrimaryDarkBrush}" />
+                                            </Border>
+                                        </Grid>
+                                        <TextBlock x:Name="ViolResultSummaryText" Text="분석을 실행하면 이 곳에 정량 참고 수치가 표시됩니다."
+                                                   TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource PoliceTextBrush}" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <!-- TAB 2: Homography Speed & Distance -->
+            <TabItem Header="{DynamicResource L.TabSpeedMeasurement}">
+                <Grid Margin="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="360" />
+                    </Grid.ColumnDefinitions>
+
+                    <Grid Grid.Column="0" Margin="0,0,12,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="2*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Background="#0F151E" BorderBrush="{DynamicResource PoliceBorderBrush}" BorderThickness="1" CornerRadius="8">
+                            <Viewbox Stretch="Uniform" Margin="6">
+                                <Grid x:Name="HomogStage" Cursor="Cross" MouseLeftButtonDown="HomogStage_MouseDown">
+                                    <Image x:Name="HomogFrameImage" Stretch="Fill" />
+                                    <Canvas x:Name="HomogOverlayCanvas" IsHitTestVisible="False" />
+                                </Grid>
+                            </Viewbox>
+                        </Border>
+                        <Border Grid.Column="1" Background="#0F151E" BorderBrush="{DynamicResource PoliceBorderBrush}" BorderThickness="1" CornerRadius="8" Margin="8,0,0,0">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+                                <TextBlock Text="위에서 내려다본 도로 (항공뷰 미리보기)" Foreground="White" FontSize="11.5" Margin="8,6" />
+                                <Image Grid.Row="1" x:Name="BirdEyeImage" Stretch="Uniform" Margin="6" />
+                            </Grid>
+                        </Border>
+                    </Grid>
+
+                    <Border Grid.Column="1" Style="{StaticResource PoliceCardStyle}" Padding="14">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <TextBlock Text="1단계 · 실제 도로 크기와 기준 4점 맞추기" Style="{StaticResource PoliceSectionHeaderStyle}" Margin="0,0,0,6" />
+                                <ComboBox x:Name="RoadPresetCombo" SelectedIndex="0" Margin="0,0,0,6"
+                                          Foreground="{DynamicResource PoliceTextBrush}" SelectionChanged="RoadPreset_Changed">
+                                    <ComboBoxItem Content="한국 점선 1주기 (폭 3.25m × 길이 8.0m)" Tag="3.25,8.0" />
+                                    <ComboBoxItem Content="횡단보도 표준 (폭 3.25m × 길이 4.0m)" Tag="3.25,4.0" />
+                                    <ComboBoxItem Content="차량 전장 기준 (폭 1.85m × 길이 4.7m)" Tag="1.85,4.7" />
+                                </ComboBox>
+                                <Grid Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Margin="0,0,4,0">
+                                        <TextBlock Text="가로 폭(m)" FontSize="11" Style="{StaticResource PoliceLabelStyle}" />
+                                        <TextBox x:Name="WorldWidthBox" Text="3.25" Padding="5,3" Background="{DynamicResource PoliceSurfaceBrush}" Foreground="{DynamicResource PoliceTextBrush}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Margin="4,0,0,0">
+                                        <TextBlock Text="세로 길이(m)" FontSize="11" Style="{StaticResource PoliceLabelStyle}" />
+                                        <TextBox x:Name="WorldLengthBox" Text="8.0" Padding="5,3" Background="{DynamicResource PoliceSurfaceBrush}" Foreground="{DynamicResource PoliceTextBrush}" />
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock Text="제한속도 기준 (12대 중과실 +20km/h 참고)" FontSize="11" Style="{StaticResource PoliceLabelStyle}" Margin="0,0,0,4" />
+                                <ComboBox x:Name="SpeedLimitCombo" SelectedIndex="0" Margin="0,0,0,10"
+                                          Foreground="{DynamicResource PoliceTextBrush}" SelectionChanged="SpeedLimit_Changed">
+                                    <ComboBoxItem Content="제한속도 미지정" Tag="0" />
+                                    <ComboBoxItem Content="어린이보호구역 (30 km/h · +20 = 50초과)" Tag="30" />
+                                    <ComboBoxItem Content="일반 시내도로 (50 km/h · +20 = 70초과)" Tag="50" />
+                                    <ComboBoxItem Content="간선도로 (60 km/h · +20 = 80초과)" Tag="60" />
+                                    <ComboBoxItem Content="자동차전용도로 (80 km/h · +20 = 100초과)" Tag="80" />
+                                    <ComboBoxItem Content="고속도로 (100 km/h · +20 = 120초과)" Tag="100" />
+                                </ComboBox>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                    <Button x:Name="Pick4PtsButton" Content="도로 모서리 4점 찍기 (시계방향)"
+                                            Style="{StaticResource PoliceSecondaryButtonStyle}" FontSize="11.5" Click="Pick4Pts_Click" />
+                                </StackPanel>
+                                <TextBlock x:Name="HomogCalibStatusText" Text="기준 4점: 아직 지정 안 됨 (0/4)"
+                                           Style="{StaticResource PoliceMonoValueStyle}" TextWrapping="Wrap" Margin="0,0,0,12" />
+
+                                <TextBlock Text="2단계 · 프레임 이동 후 바퀴 바닥 위치 추가" Style="{StaticResource PoliceSectionHeaderStyle}" Margin="0,0,0,6" />
+                                <Slider x:Name="HomogFrameSlider" Minimum="0" Maximum="0" Value="0" ValueChanged="HomogFrameSlider_ValueChanged" />
+                                <TextBlock x:Name="HomogFrameTimeText" Text="시각: -" Style="{StaticResource PoliceMonoValueStyle}" Margin="0,2,0,8" />
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                    <Button x:Name="PickVehiclePtButton" Content="바퀴 바닥 위치 찍기" Style="{StaticResource PoliceToolButtonStyle}" Click="PickVehiclePt_Click" />
+                                    <Button Content="초기화" Style="{StaticResource PoliceToolButtonStyle}" Margin="6,0,0,0" Click="ClearTrajectory_Click" />
+                                </StackPanel>
+                                <TextBlock x:Name="TrajectoryCountText" Text="기록된 접지점: 0점 (최소 2점 필요)" Style="{StaticResource PoliceLabelStyle}" Margin="0,0,0,10" />
+
+                                <Border Background="{DynamicResource PoliceSurfaceBrush}" CornerRadius="6" Padding="10"
+                                        BorderBrush="{DynamicResource PoliceBorderBrush}" BorderThickness="1">
+                                    <TextBlock x:Name="HomogResultText" Text="도로 4점과 2개 이상 시각의 차량 위치를 찍으면 속도·거리(±오차 범위)가 계산됩니다."
+                                               TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource PoliceTextBrush}" />
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <!-- TAB 3: Audio Forensics -->
+            <TabItem Header="{DynamicResource L.TabAudioForensics}">
+                <Grid Margin="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="360" />
+                    </Grid.ColumnDefinitions>
+                    <Border Grid.Column="0" Style="{StaticResource PoliceCardStyle}" Padding="12" Margin="0,0,12,0">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Text="구간 오디오 파형 및 충격·경적·마찰음 피크 마커" Style="{StaticResource PoliceSectionHeaderStyle}" Margin="0,0,0,8" />
+                            <Canvas x:Name="AudioChartCanvas" Grid.Row="1" ClipToBounds="True" SizeChanged="AudioChartCanvas_SizeChanged" />
+                        </Grid>
+                    </Border>
+                    <Border Grid.Column="1" Style="{StaticResource PoliceCardStyle}" Padding="14">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <StackPanel Grid.Row="0">
+                                <Button x:Name="RunAudioButton" Content="선택 구간 오디오 파형·피크 분석"
+                                        Style="{StaticResource PoliceAccentButtonStyle}" Click="RunAudioAnalysis_Click" />
+                                <ProgressBar x:Name="AudioProgressBar" Height="4" IsIndeterminate="True" Visibility="Collapsed"
+                                             Margin="0,6,0,0" Foreground="{DynamicResource PolicePrimaryBrush}" />
+                            </StackPanel>
+                            <TextBlock x:Name="AudioSummaryText" Grid.Row="1" Text="충격음(40~300Hz), 경적(350~650Hz), 타이어 마찰(1~3kHz) 피크를 탐색합니다."
+                                       TextWrapping="Wrap" FontSize="12" Margin="0,10,0,8" />
+                            <ListBox x:Name="AudioPeaksList" Grid.Row="2" Background="Transparent" BorderBrush="{DynamicResource PoliceBorderBrush}"
+                                     Foreground="{DynamicResource PoliceTextBrush}">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Margin="2,4">
+                                            <TextBlock Text="{Binding Kind}" FontWeight="Bold" Foreground="{DynamicResource PolicePrimaryDarkBrush}" />
+                                            <TextBlock FontSize="11.5" Foreground="{DynamicResource PoliceTextBrush}">
+                                                <Run Text="{Binding TimestampSec, StringFormat={}{0:0.00}초}" />
+                                                <Run Text=" · " />
+                                                <Run Text="{Binding Detail}" />
+                                            </TextBlock>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <!-- TAB 4: Temporal Integrity Diagnostics -->
+            <TabItem Header="{DynamicResource L.TabIntegrity}">
+                <Grid Margin="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="340" />
+                    </Grid.ColumnDefinitions>
+                    <Border Grid.Column="0" Style="{StaticResource PoliceCardStyle}" Padding="12" Margin="0,0,12,0">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Text="패킷 PTS 불연속 · GOP 이상 · AI 편집·합성 점검 결과" Style="{StaticResource PoliceSectionHeaderStyle}" Margin="0,0,0,8" />
+                            <ListView x:Name="IntegrityFindingsList" Grid.Row="1" Background="Transparent" BorderBrush="{DynamicResource PoliceBorderBrush}"
+                                      Foreground="{DynamicResource PoliceTextBrush}">
+                                <ListView.View>
+                                    <GridView ColumnHeaderContainerStyle="{StaticResource KrdsColumnHeaderStyle}">
+                                        <GridViewColumn Header="시각(초)" Width="80" DisplayMemberBinding="{Binding TimestampSec, StringFormat={}{0:0.00}s}" />
+                                        <GridViewColumn Header="유형" Width="125" DisplayMemberBinding="{Binding Category}" />
+                                        <GridViewColumn Header="수준" Width="65" DisplayMemberBinding="{Binding Severity}" />
+                                        <GridViewColumn Header="세부 참고 내용" Width="380" DisplayMemberBinding="{Binding Detail}" />
+                                    </GridView>
+                                </ListView.View>
+                            </ListView>
+                        </Grid>
+                    </Border>
+                    <Border Grid.Column="1" Style="{StaticResource PoliceCardStyle}" Padding="14">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <TextBlock Text="무결성 · AI 편집·합성 검토" Style="{StaticResource PoliceSectionHeaderStyle}" Margin="0,0,0,8" />
+                                <TextBlock Text="패킷 간격·프레임 유사도와 C2PA 인증서·AI 도구 메타·주파수/노이즈/얼굴경계 신호를 오프라인으로 교차 점검합니다."
+                                           TextWrapping="Wrap" Style="{StaticResource PoliceLabelStyle}" Margin="0,0,0,12" />
+                                <Button x:Name="RunIntegrityButton" Content="무결성 통합 점검"
+                                        Style="{StaticResource PoliceAccentButtonStyle}" Click="RunIntegrityCheck_Click" />
+                                <Expander Header="상세 옵션" Margin="0,6,0,0">
+                                    <Button x:Name="RunAiOnlyButton" Content="AI 편집 흔적만 점검"
+                                            Style="{StaticResource PoliceToolButtonStyle}" Margin="0,6,0,0" Click="RunAiCheckOnly_Click" />
+                                </Expander>
+                                <ProgressBar x:Name="IntegrityProgressBar" Height="4" IsIndeterminate="True" Visibility="Collapsed"
+                                             Margin="0,6,0,0" Foreground="{DynamicResource PolicePrimaryBrush}" />
+                                <Border Background="{DynamicResource PoliceSurfaceBrush}" CornerRadius="6" Padding="10" Margin="0,12,0,0"
+                                        BorderBrush="{DynamicResource PoliceBorderBrush}" BorderThickness="1">
+                                    <StackPanel>
+                                        <Border x:Name="IntegrityResultBadge" Visibility="Collapsed" CornerRadius="4" Padding="6,2"
+                                                HorizontalAlignment="Left" Margin="0,0,0,6" Background="{DynamicResource KrdsPrimarySubtleBrush}">
+                                            <TextBlock x:Name="IntegrityResultBadgeText" FontSize="11" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource PolicePrimaryDarkBrush}" />
+                                        </Border>
+                                        <TextBlock x:Name="IntegritySummaryText" Text="시간축 점검 대기 중" TextWrapping="Wrap" FontSize="12" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Background="{DynamicResource PoliceSurfaceBrush}" CornerRadius="6" Padding="10" Margin="0,8,0,0"
+                                        BorderBrush="{DynamicResource PoliceBorderBrush}" BorderThickness="1">
+                                    <StackPanel>
+                                        <TextBlock Text="AI 생성·편집 오프라인 판별" FontWeight="SemiBold" FontSize="12"
+                                                   Foreground="{DynamicResource PolicePrimaryDarkBrush}" Margin="0,0,0,4" />
+                                        <Border x:Name="AiResultBadge" Visibility="Collapsed" CornerRadius="4" Padding="6,2"
+                                                HorizontalAlignment="Left" Margin="0,0,0,6" Background="{DynamicResource KrdsPrimarySubtleBrush}">
+                                            <TextBlock x:Name="AiResultBadgeText" FontSize="11" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource PolicePrimaryDarkBrush}" />
+                                        </Border>
+                                        <TextBlock x:Name="AiSummaryText" Text="점검 대기 중 (C2PA·메타·주파수·노이즈·얼굴경계)"
+                                                   TextWrapping="Wrap" FontSize="12" />
+                                        <TextBlock Text="※ Google SynthID(비공개 온라인 워터마크)는 로컬 복호화가 공개되지 않아 C2PA·메타데이터·신호 포렌식 4단계로 참고 판별합니다."
+                                                   TextWrapping="Wrap" FontSize="10.5" Margin="0,6,0,0"
+                                                   Foreground="{DynamicResource PoliceSubTextBrush}" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <!-- TAB 5: Privacy Redaction Export -->
+            <TabItem Header="{DynamicResource L.TabRedaction}">
+                <Grid Margin="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="340" />
+                    </Grid.ColumnDefinitions>
+                    <Border Grid.Column="0" Background="#0F151E" BorderBrush="{DynamicResource PoliceBorderBrush}" BorderThickness="1" CornerRadius="8" Margin="0,0,12,0">
+                        <Viewbox Stretch="Uniform" Margin="6">
+                            <Grid x:Name="RedactStage" Cursor="Cross"
+                                  MouseLeftButtonDown="RedactStage_MouseDown"
+                                  MouseMove="RedactStage_MouseMove"
+                                  MouseLeftButtonUp="RedactStage_MouseUp">
+                                <Image x:Name="RedactFrameImage" Stretch="None" />
+                                <Canvas x:Name="RedactOverlayCanvas" IsHitTestVisible="False" />
+                            </Grid>
+                        </Viewbox>
+                    </Border>
+                    <Border Grid.Column="1" Style="{StaticResource PoliceCardStyle}" Padding="14">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <StackPanel Grid.Row="0">
+                                <TextBlock Text="비가역 비식별화 (AI 복원 불가)" Style="{StaticResource PoliceSectionHeaderStyle}" Margin="0,0,0,6" />
+                                <TextBlock Text="얼굴(YuNet)·번호판 자동 찾기 또는 화면 드래그로 영역을 추가한 뒤 AI 복원이 불가능한 사본을 저장하세요."
+                                           TextWrapping="Wrap" Style="{StaticResource PoliceLabelStyle}" Margin="0,0,0,8" />
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                    <Button x:Name="AutoDetectRedactButton" Content="얼굴·번호판 자동 추가" Style="{StaticResource PoliceSecondaryButtonStyle}" Click="AutoDetectRedact_Click" />
+                                    <Button Content="모두 비우기" Style="{StaticResource PoliceToolButtonStyle}" Margin="6,0,0,0" Click="ClearRedact_Click" />
+                                </StackPanel>
+                                <ComboBox x:Name="RedactStyleCombo" SelectedIndex="0" Margin="0,0,0,6"
+                                          Foreground="{DynamicResource PoliceTextBrush}" SelectionChanged="RedactStyle_Changed">
+                                    <ComboBoxItem Content="AI 복원 불가 블러 (엔트로피 소거 · 권장)" Tag="IrreversibleBlur" />
+                                    <ComboBoxItem Content="비가역 난수 모자이크 (격자 색상 교란)" Tag="IrreversibleMosaic" />
+                                    <ComboBoxItem Content="완전 단색 가림 (영구 마스킹)" Tag="SolidMask" />
+                                </ComboBox>
+                                <CheckBox x:Name="ChkRedactTrackMotion" Content="A-B 구간 내 움직임 자동 추적 (차량·인물 따라가기)"
+                                          Margin="0,0,0,8" Foreground="{DynamicResource PoliceTextBrush}"
+                                          Checked="RedactStyle_Changed" Unchecked="RedactStyle_Changed" />
+                            </StackPanel>
+                            <ListBox x:Name="RedactList" Grid.Row="1" Background="Transparent" BorderBrush="{DynamicResource PoliceBorderBrush}"
+                                     Foreground="{DynamicResource PoliceTextBrush}" Margin="0,0,0,10">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding DisplayTitle}" Margin="2,3" Foreground="{DynamicResource PoliceTextBrush}" />
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <StackPanel Grid.Row="2">
+                                <Button Content="비식별화 이미지(PNG) 저장" Style="{StaticResource PoliceSecondaryButtonStyle}" Click="SaveRedactedImage_Click" Margin="0,0,0,6" />
+                                <Button x:Name="ExportRedactedMp4Button" Content="A-B 구간 비식별화 영상(MP4) 반출" Style="{StaticResource PoliceAccentButtonStyle}" Click="ExportRedactedMp4_Click" />
+                                <ProgressBar x:Name="RedactProgressBar" Height="4" IsIndeterminate="True" Visibility="Collapsed"
+                                             Margin="0,6,0,0" Foreground="{DynamicResource PolicePrimaryBrush}" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <!-- TAB 6: Reference Material PDF -->
+            <TabItem Header="{DynamicResource L.TabReferencePdf}">
+                <ScrollViewer Style="{StaticResource PoliceScrollViewerStyle}" Padding="10">
+                <Border Style="{StaticResource PoliceCardStyle}" Padding="20" MaxWidth="760" HorizontalAlignment="Center" VerticalAlignment="Top">
+                    <StackPanel>
+                        <TextBlock Text="영상 검토 참고자료 PDF 생성 (비공식 · 공문서/감정서 아님)" Style="{StaticResource PoliceSectionHeaderStyle}" FontSize="16" Margin="0,0,0,6" />
+                        <Border Background="{DynamicResource KrdsWarningSubtleBrush}" BorderBrush="{DynamicResource KrdsWarningBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,12">
+                            <TextBlock Text="생성되는 PDF의 표지 및 모든 페이지 하단에 '공문서·감정서가 아닌 영상 검토용 참고자료' 안내가 자동 표기됩니다."
+                                       TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource KrdsWarningTextBrush}" />
+                        </Border>
+                        <TextBlock Text="포함할 항목 선택" Style="{StaticResource PoliceLabelStyle}" FontWeight="Bold" Margin="0,0,0,6" />
+                        <UniformGrid Columns="2" Margin="0,0,0,12">
+                            <CheckBox x:Name="ChkPdfMeta" Content="영상 파일 정보 · SHA-256 해시" IsChecked="True" Margin="0,4" Foreground="{DynamicResource PoliceTextBrush}" />
+                            <CheckBox x:Name="ChkPdfBookmarks" Content="북마크 시점 및 메모 목록" IsChecked="True" Margin="0,4" Foreground="{DynamicResource PoliceTextBrush}" />
+                            <CheckBox x:Name="ChkPdfViolation" Content="위반 보조 분석 요약 (실행 시)" IsChecked="True" Margin="0,4" Foreground="{DynamicResource PoliceTextBrush}" />
+                            <CheckBox x:Name="ChkPdfSpeed" Content="호모그래피 속도·거리 계측 (실행 시)" IsChecked="True" Margin="0,4" Foreground="{DynamicResource PoliceTextBrush}" />
+                            <CheckBox x:Name="ChkPdfAudio" Content="음향 충격·경적 피크 (실행 시)" IsChecked="True" Margin="0,4" Foreground="{DynamicResource PoliceTextBrush}" />
+                            <CheckBox x:Name="ChkPdfIntegrity" Content="영상 무결성 점검 결과 (실행 시)" IsChecked="True" Margin="0,4" Foreground="{DynamicResource PoliceTextBrush}" />
+                            <CheckBox x:Name="ChkPdfRefs" Content="적용 알고리즘 학술 참고문헌" IsChecked="True" Margin="0,4" Foreground="{DynamicResource PoliceTextBrush}" />
+                        </UniformGrid>
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="사건/관리번호 (선택)" Style="{StaticResource PoliceLabelStyle}" Margin="0,0,0,4" />
+                                <TextBox x:Name="PdfCaseNumberBox" Padding="8,5"
+                                         Background="{DynamicResource PoliceSurfaceBrush}" Foreground="{DynamicResource PoliceTextBrush}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="검토자명/소속 (선택)" Style="{StaticResource PoliceLabelStyle}" Margin="0,0,0,4" />
+                                <TextBox x:Name="PdfReviewerBox" Padding="8,5"
+                                         Background="{DynamicResource PoliceSurfaceBrush}" Foreground="{DynamicResource PoliceTextBrush}" />
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock Text="검토자 참고 메모 (선택)" Style="{StaticResource PoliceLabelStyle}" Margin="0,0,0,4" />
+                        <TextBox x:Name="PdfNoteBox" Height="76" AcceptsReturn="True" TextWrapping="Wrap" Padding="8" Margin="0,0,0,14"
+                                 Background="{DynamicResource PoliceSurfaceBrush}" Foreground="{DynamicResource PoliceTextBrush}" />
+                        <Button Content="참고자료 PDF 저장" Style="{StaticResource PoliceAccentButtonStyle}" Padding="16,8"
+                                HorizontalAlignment="Left" Click="ExportReferencePdf_Click" />
+                    </StackPanel>
+                </Border>
+                </ScrollViewer>
+            </TabItem>
+        </TabControl>
+
+        <!-- Footer -->
+        <Border Grid.Row="2" Background="{DynamicResource PoliceBackgroundBrush}"
+                BorderBrush="{DynamicResource PoliceBorderBrush}" BorderThickness="0,1,0,0" Padding="16,10">
+            <Grid>
+                <TextBlock Text="{DynamicResource L.ForensicReferenceFooter}" FontSize="11.5"
+                           Foreground="{DynamicResource PoliceSubTextBrush}" VerticalAlignment="Center" />
+                <Button Content="{DynamicResource L.CloseWindow}" Style="{StaticResource PoliceToolButtonStyle}"
+                        HorizontalAlignment="Right" Click="Close_Click" />
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

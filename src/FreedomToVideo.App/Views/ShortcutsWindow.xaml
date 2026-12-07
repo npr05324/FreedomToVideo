@@ -1,0 +1,52 @@
+<Window x:Class="FreedomToVideo.Views.ShortcutsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{DynamicResource L.ShortcutsTitle}"
+        Width="760" Height="640"
+        MinWidth="560" MinHeight="480"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        Background="{DynamicResource PoliceBackgroundBrush}"
+        FontFamily="{StaticResource PoliceFontFamily}"
+        Foreground="{DynamicResource PoliceTextBrush}">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Background="{DynamicResource KrdsPrimarySubtleBrush}"
+                BorderBrush="{DynamicResource PoliceBorderBrush}" BorderThickness="0,0,0,1" Padding="24,18">
+            <StackPanel Orientation="Horizontal">
+                <Border Width="40" Height="40" CornerRadius="8" Background="{DynamicResource PolicePrimaryBrush}">
+                    <Path Data="{StaticResource IconKeyboard}" Width="22" Height="22" Stretch="Uniform"
+                          Fill="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                    <TextBlock Text="{DynamicResource L.ShortcutsTitle}" FontSize="21" FontWeight="Bold" />
+                    <TextBlock Text="{DynamicResource L.ShortcutsIntro}" Style="{StaticResource PoliceLabelStyle}"
+                               MaxWidth="600" Margin="0,4,0,0" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                      Padding="24,18">
+            <Border Style="{StaticResource PoliceCardStyle}" Padding="22,18">
+                <StackPanel>
+                    <TextBlock Text="{DynamicResource L.WorkspaceFocusHelp}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                    <TextBlock Text="{DynamicResource L.ShortcutsBody}"
+                               FontFamily="{StaticResource PoliceMonoFontFamily}"
+                               FontSize="14" LineHeight="25" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+        </ScrollViewer>
+
+        <Border Grid.Row="2" Background="{DynamicResource PoliceBackgroundBrush}"
+                BorderBrush="{DynamicResource PoliceBorderBrush}" BorderThickness="0,1,0,0" Padding="18,12">
+            <Button Content="{DynamicResource L.ShortcutsClose}" Style="{StaticResource PoliceAccentButtonStyle}"
+                    MinWidth="96" HorizontalAlignment="Right" Click="Close_Click" />
+        </Border>
+    </Grid>
+</Window>

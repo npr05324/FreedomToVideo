@@ -1,0 +1,63 @@
+<Window x:Class="FreedomToVideo.Views.PreprocessWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{DynamicResource L.PreprocessTitle}"
+        Width="660" Height="600" MinWidth="540" MinHeight="480"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="CanResizeWithGrip"
+        Background="{DynamicResource PoliceBackgroundBrush}"
+        FontFamily="{StaticResource PoliceFontFamily}"
+        Foreground="{DynamicResource PoliceTextBrush}">
+    <Grid Margin="24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Orientation="Horizontal">
+            <Border Width="40" Height="40" CornerRadius="8" Background="{DynamicResource PolicePrimaryBrush}" VerticalAlignment="Top">
+                <Path Data="{StaticResource IconWrench}" Width="20" Height="20" Stretch="Uniform"
+                      Fill="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <StackPanel Margin="12,0,0,0">
+                <TextBlock Text="{DynamicResource L.PreprocessTitle}" FontSize="19" FontWeight="Bold" Foreground="{DynamicResource PoliceTextBrush}" />
+                <TextBlock x:Name="FileNameText" FontSize="11" Foreground="{DynamicResource PoliceSubTextBrush}" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+        </StackPanel>
+
+        <Border Grid.Row="1" Margin="0,18,0,0" Style="{StaticResource PoliceCardStyle}">
+            <StackPanel>
+                <TextBlock Text="{DynamicResource L.PreprocessDetected}" FontWeight="SemiBold" Foreground="{DynamicResource PoliceDangerBrush}" />
+                <TextBlock Text="{DynamicResource L.PreprocessMessage}" Style="{StaticResource PoliceLabelStyle}" Margin="0,6,0,0" />
+                <TextBlock x:Name="FormatText" Style="{StaticResource PoliceMonoValueStyle}" Margin="0,8,0,0" TextWrapping="Wrap" />
+            </StackPanel>
+        </Border>
+
+        <StackPanel Grid.Row="2" Margin="0,20,0,0">
+            <TextBlock x:Name="StatusText" Text="{DynamicResource L.FormatProbing}" FontSize="13" />
+            <ProgressBar x:Name="Progress" Height="8" Margin="0,12,0,0" Minimum="0" Maximum="100"
+                         Foreground="{DynamicResource PolicePrimaryBrush}" Background="{DynamicResource PoliceSurfaceBrush}" />
+            <TextBlock x:Name="DetailText" Style="{StaticResource PoliceLabelStyle}" Margin="0,8,0,0" />
+            <Border x:Name="ResultCard" Visibility="Collapsed" Margin="0,18,0,0" Style="{StaticResource PoliceCardStyle}">
+                <StackPanel>
+                    <TextBlock Text="{DynamicResource L.PreprocessComplete}" Foreground="{DynamicResource PoliceSuccessBrush}" FontWeight="Bold" />
+                    <TextBlock x:Name="OutputText" Style="{StaticResource PoliceMonoValueStyle}" Margin="0,6,0,0" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+
+        <Grid Grid.Row="3" Margin="0,18,0,0">
+            <Button x:Name="SaveCopyButton" Content="{DynamicResource L.PreprocessSaveCopy}"
+                    Style="{StaticResource PoliceSecondaryButtonStyle}" HorizontalAlignment="Left"
+                    Click="SaveCopy_Click" IsEnabled="False" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button x:Name="CancelButton" Content="{DynamicResource L.Cancel}"
+                        Style="{StaticResource PoliceToolButtonStyle}" Click="Cancel_Click" Margin="0,0,8,0" />
+                <Button x:Name="OpenButton" Content="{DynamicResource L.PreprocessUseTemp}"
+                        Style="{StaticResource PoliceAccentButtonStyle}" Click="Open_Click" IsEnabled="False" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>

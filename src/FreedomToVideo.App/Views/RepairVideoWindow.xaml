@@ -1,0 +1,80 @@
+<Window x:Class="FreedomToVideo.Views.RepairVideoWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{DynamicResource L.RepairTitle}"
+        Width="660" Height="560"
+        MinWidth="560" MinHeight="480"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="CanResizeWithGrip"
+        ShowInTaskbar="False"
+        Background="{DynamicResource PoliceBackgroundBrush}"
+        FontFamily="{StaticResource PoliceFontFamily}"
+        Foreground="{DynamicResource PoliceTextBrush}"
+        Closing="Window_Closing">
+    <Grid Margin="22">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Orientation="Horizontal">
+            <Border Width="42" Height="42" CornerRadius="8" Background="{DynamicResource PolicePrimaryBrush}">
+                <Path Data="{StaticResource IconRepair}" Width="21" Height="21" Stretch="Uniform"
+                      Fill="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                <TextBlock Text="{DynamicResource L.RepairTitle}" FontSize="19" FontWeight="Bold" />
+                <TextBlock x:Name="SourcePathText" FontSize="11.5" Foreground="{DynamicResource PoliceSubTextBrush}"
+                           TextTrimming="CharacterEllipsis" MaxWidth="540" Margin="0,2,0,0" />
+            </StackPanel>
+        </StackPanel>
+
+        <Border Grid.Row="1" Margin="0,14,0,0" Style="{StaticResource PoliceCardStyle}" Padding="14">
+            <StackPanel>
+                <TextBlock Text="{DynamicResource L.RepairIntro}" Style="{StaticResource PoliceValueStyle}" TextWrapping="Wrap" />
+                <Grid Margin="0,10,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="StatusText" Text="{DynamicResource L.RepairReady}" FontWeight="SemiBold"
+                               Foreground="{DynamicResource PolicePrimaryDarkBrush}" VerticalAlignment="Center" />
+                    <Button x:Name="StartButton" Grid.Column="1" Content="{DynamicResource L.RepairStart}"
+                            Style="{StaticResource PoliceAccentButtonStyle}" Click="Start_Click" />
+                </Grid>
+                <ProgressBar x:Name="Progress" Height="8" Margin="0,10,0,0" Minimum="0" Maximum="100"
+                             Foreground="{DynamicResource PolicePrimaryBrush}" Background="{DynamicResource PoliceSurfaceBrush}" />
+                <TextBlock x:Name="DetailText" Style="{StaticResource PoliceLabelStyle}" Margin="0,6,0,0" TextWrapping="Wrap" />
+            </StackPanel>
+        </Border>
+
+        <Border Grid.Row="2" Margin="0,12,0,0" Style="{StaticResource PoliceCardStyle}" Padding="14">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <TextBlock x:Name="SummaryHeader" Grid.Row="0" Text="{DynamicResource L.RepairLogHeader}"
+                           Style="{StaticResource PoliceSectionHeaderStyle}" />
+                <TextBox x:Name="ReportBox" Grid.Row="1" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+                         VerticalScrollBarVisibility="Auto" FontFamily="{StaticResource PoliceMonoFontFamily}"
+                         FontSize="11.5" Background="{DynamicResource PoliceSurfaceBrush}"
+                         Foreground="{DynamicResource PoliceTextBrush}" BorderBrush="{DynamicResource PoliceBorderBrush}"
+                         Padding="8" />
+            </Grid>
+        </Border>
+
+        <Grid Grid.Row="3" Margin="0,14,0,0">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                <Button x:Name="SaveCopyButton" Content="{DynamicResource L.RepairSaveCopy}"
+                        Style="{StaticResource PoliceSecondaryButtonStyle}" IsEnabled="False" Click="SaveCopy_Click" />
+                <Button x:Name="OpenRepairedButton" Content="{DynamicResource L.RepairOpenNow}"
+                        Style="{StaticResource PoliceAccentButtonStyle}" IsEnabled="False" Margin="8,0,0,0" Click="OpenRepaired_Click" />
+            </StackPanel>
+            <Button x:Name="CloseButton" Content="{DynamicResource L.CloseWindow}"
+                    Style="{StaticResource PoliceToolButtonStyle}" HorizontalAlignment="Right" Click="Close_Click" />
+        </Grid>
+    </Grid>
+</Window>

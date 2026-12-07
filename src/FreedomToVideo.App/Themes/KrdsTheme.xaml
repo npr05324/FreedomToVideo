@@ -1,0 +1,539 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:controls="clr-namespace:FreedomToVideo.Controls">
+
+    <!-- =====================================================================
+         KRDS (Korea Design System) — Standard Style tokens
+         Source: https://www.krds.go.kr/ (Government Blue #256EF4, Pretendard GOV)
+         Magic-number contrast: primary-50 on gray-0 = WCAG 2.1 AA (>= 4.5:1)
+         ===================================================================== -->
+    <Color x:Key="KrdsPrimary5">#ECF2FE</Color>
+    <Color x:Key="KrdsPrimary10">#D8E5FD</Color>
+    <Color x:Key="KrdsPrimary20">#B1CEFB</Color>
+    <Color x:Key="KrdsPrimary40">#4C87F6</Color>
+    <Color x:Key="KrdsPrimary50">#256EF4</Color>
+    <Color x:Key="KrdsPrimary60">#0B50D0</Color>
+    <Color x:Key="KrdsPrimary70">#083891</Color>
+    <Color x:Key="KrdsGray0">#FFFFFF</Color>
+    <Color x:Key="KrdsGray5">#F4F5F6</Color>
+    <Color x:Key="KrdsGray10">#E6E8EA</Color>
+    <Color x:Key="KrdsGray20">#CDD1D5</Color>
+    <Color x:Key="KrdsGray30">#B1B8BE</Color>
+    <Color x:Key="KrdsGray60">#58616A</Color>
+    <Color x:Key="KrdsGray70">#464C53</Color>
+    <Color x:Key="KrdsGray80">#33383D</Color>
+    <Color x:Key="KrdsGray90">#1E2124</Color>
+    <Color x:Key="KrdsNavy">#346FB2</Color>
+    <Color x:Key="KrdsPoint">#D63D4A</Color>
+    <Color x:Key="KrdsDanger">#DE3412</Color>
+    <Color x:Key="KrdsWarning">#FFB114</Color>
+    <Color x:Key="KrdsWarningText">#9E6A00</Color>
+    <Color x:Key="KrdsSuccess">#228738</Color>
+    <Color x:Key="KrdsInformation">#0B78CB</Color>
+
+    <SolidColorBrush x:Key="KrdsPrimaryBrush" Color="{StaticResource KrdsPrimary50}" />
+    <SolidColorBrush x:Key="KrdsPrimaryHoverBrush" Color="{StaticResource KrdsPrimary60}" />
+    <SolidColorBrush x:Key="KrdsPrimaryPressedBrush" Color="{StaticResource KrdsPrimary70}" />
+    <SolidColorBrush x:Key="KrdsPrimarySubtleBrush" Color="{StaticResource KrdsPrimary5}" />
+    <SolidColorBrush x:Key="KrdsCanvasBrush" Color="{StaticResource KrdsGray0}" />
+    <SolidColorBrush x:Key="KrdsSurfaceBrush" Color="{StaticResource KrdsGray5}" />
+    <SolidColorBrush x:Key="KrdsHairlineBrush" Color="{StaticResource KrdsGray10}" />
+    <SolidColorBrush x:Key="KrdsBorderBrush" Color="{StaticResource KrdsGray20}" />
+    <SolidColorBrush x:Key="KrdsBorderStrongBrush" Color="{StaticResource KrdsGray60}" />
+    <SolidColorBrush x:Key="KrdsTextBrush" Color="{StaticResource KrdsGray90}" />
+    <SolidColorBrush x:Key="KrdsBodyBrush" Color="{StaticResource KrdsGray70}" />
+    <SolidColorBrush x:Key="KrdsMutedBrush" Color="{StaticResource KrdsGray60}" />
+    <SolidColorBrush x:Key="KrdsDisabledBrush" Color="{StaticResource KrdsGray20}" />
+    <SolidColorBrush x:Key="KrdsOnPrimaryBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="KrdsDisabledBgBrush" Color="#F4F5F6" />
+    <SolidColorBrush x:Key="KrdsDisabledBorderBrush" Color="#E6E8EA" />
+    <SolidColorBrush x:Key="KrdsDisabledTextBrush" Color="#9AA2AC" />
+    <SolidColorBrush x:Key="KrdsDangerBrush" Color="{StaticResource KrdsDanger}" />
+    <SolidColorBrush x:Key="KrdsWarningBrush" Color="{StaticResource KrdsWarning}" />
+    <SolidColorBrush x:Key="KrdsWarningTextBrush" Color="{StaticResource KrdsWarningText}" />
+    <SolidColorBrush x:Key="KrdsSuccessBrush" Color="{StaticResource KrdsSuccess}" />
+    <SolidColorBrush x:Key="KrdsSuccessSubtleBrush" Color="#ECFDF3" />
+    <SolidColorBrush x:Key="KrdsWarningSubtleBrush" Color="#FFF4E5" />
+    <SolidColorBrush x:Key="KrdsWarningBorderBrush" Color="#E09020" />
+    <SolidColorBrush x:Key="KrdsDangerSubtleBrush" Color="#FEF2F2" />
+    <SolidColorBrush x:Key="KrdsInformationBrush" Color="{StaticResource KrdsInformation}" />
+    <SolidColorBrush x:Key="KrdsNavyBrush" Color="{StaticResource KrdsNavy}" />
+    <SolidColorBrush x:Key="KrdsPointBrush" Color="{StaticResource KrdsPoint}" />
+    <SolidColorBrush x:Key="KrdsFocusBrush" Color="{StaticResource KrdsPrimary50}" />
+    <SolidColorBrush x:Key="KrdsOverlayBrush" Color="#66000000" />
+    <SolidColorBrush x:Key="KrdsOnVideoBrush" Color="#F2FFFFFF" />
+    <SolidColorBrush x:Key="KrdsTimelineKeyframeBrush" Color="#B0D97706" />
+    <SolidColorBrush x:Key="KrdsTimelineLoopActiveBrush" Color="#44256EF4" />
+    <SolidColorBrush x:Key="KrdsTimelineLoopInactiveBrush" Color="#24256EF4" />
+    <SolidColorBrush x:Key="KrdsTimelineMarkerABrush" Color="#228738" />
+    <SolidColorBrush x:Key="KrdsTimelineMarkerBBrush" Color="#D97706" />
+    <SolidColorBrush x:Key="KrdsTimelineBookmarkBrush" Color="#256EF4" />
+    <SolidColorBrush x:Key="KrdsTimelineLabelBgBrush" Color="#EBF4F5F6" />
+
+    <!-- Legacy keys used by the existing views; now mapped to KRDS tokens. -->
+    <SolidColorBrush x:Key="PolicePrimaryBrush" Color="{StaticResource KrdsPrimary50}" />
+    <SolidColorBrush x:Key="PolicePrimaryDarkBrush" Color="{StaticResource KrdsPrimary60}" />
+    <SolidColorBrush x:Key="PolicePrimaryLightBrush" Color="{StaticResource KrdsPrimary40}" />
+    <SolidColorBrush x:Key="PoliceAccentBrush" Color="{StaticResource KrdsPrimary60}" />
+    <SolidColorBrush x:Key="PoliceDangerBrush" Color="{StaticResource KrdsDanger}" />
+    <SolidColorBrush x:Key="PoliceDangerDarkBrush" Color="#AB2B36" />
+    <SolidColorBrush x:Key="PoliceSecondaryBrush" Color="{StaticResource KrdsNavy}" />
+    <SolidColorBrush x:Key="PoliceSecondaryLightBrush" Color="{StaticResource KrdsPrimary40}" />
+    <SolidColorBrush x:Key="PoliceBackgroundBrush" Color="{StaticResource KrdsGray0}" />
+    <SolidColorBrush x:Key="PoliceSurfaceBrush" Color="{StaticResource KrdsGray5}" />
+    <SolidColorBrush x:Key="PoliceSurfaceAltBrush" Color="{StaticResource KrdsPrimary5}" />
+    <SolidColorBrush x:Key="PoliceBorderBrush" Color="{StaticResource KrdsGray20}" />
+    <SolidColorBrush x:Key="PoliceTextBrush" Color="{StaticResource KrdsGray90}" />
+    <SolidColorBrush x:Key="PoliceSubTextBrush" Color="{StaticResource KrdsGray70}" />
+    <SolidColorBrush x:Key="PoliceSuccessBrush" Color="{StaticResource KrdsSuccess}" />
+    <SolidColorBrush x:Key="PoliceOverlayBrush" Color="#F2FFFFFF" />
+    <SolidColorBrush x:Key="PoliceHoverBrush" Color="{StaticResource KrdsPrimary5}" />
+    <SolidColorBrush x:Key="PoliceSubtleBrush" Color="{StaticResource KrdsGray5}" />
+
+    <!-- MaterialDesign bridge (light theme) -->
+    <SolidColorBrush x:Key="PrimaryHueMidBrush" Color="{StaticResource KrdsPrimary50}" />
+    <SolidColorBrush x:Key="PrimaryHueDarkBrush" Color="{StaticResource KrdsPrimary60}" />
+    <SolidColorBrush x:Key="PrimaryHueLightBrush" Color="{StaticResource KrdsPrimary5}" />
+    <SolidColorBrush x:Key="PrimaryMidBrush" Color="{StaticResource KrdsPrimary50}" />
+    <SolidColorBrush x:Key="SecondaryHueMidBrush" Color="{StaticResource KrdsPrimary50}" />
+    <SolidColorBrush x:Key="SecondaryHueDarkBrush" Color="{StaticResource KrdsPrimary60}" />
+    <SolidColorBrush x:Key="SecondaryHueLightBrush" Color="{StaticResource KrdsPrimary5}" />
+    <SolidColorBrush x:Key="SecondaryMidBrush" Color="{StaticResource KrdsPrimary50}" />
+    <SolidColorBrush x:Key="SecondaryHueMidForegroundBrush" Color="White" />
+    <SolidColorBrush x:Key="MaterialDesignPaper" Color="{StaticResource KrdsGray0}" />
+    <SolidColorBrush x:Key="MaterialDesignCardBackground" Color="{StaticResource KrdsGray0}" />
+    <SolidColorBrush x:Key="MaterialDesignBackground" Color="{StaticResource KrdsGray0}" />
+    <SolidColorBrush x:Key="MaterialDesignBody" Color="{StaticResource KrdsGray90}" />
+    <SolidColorBrush x:Key="MaterialDesignBodyLight" Color="{StaticResource KrdsGray70}" />
+    <SolidColorBrush x:Key="MaterialDesignDivider" Color="{StaticResource KrdsGray10}" />
+    <SolidColorBrush x:Key="MaterialDesignToolBarBackground" Color="{StaticResource KrdsGray0}" />
+    <SolidColorBrush x:Key="MaterialDesign.Brush.Primary" Color="{StaticResource KrdsPrimary50}" />
+    <SolidColorBrush x:Key="MaterialDesign.Brush.Secondary" Color="{StaticResource KrdsPrimary50}" />
+    <SolidColorBrush x:Key="MaterialDesign.Brush.Background" Color="{StaticResource KrdsGray0}" />
+    <SolidColorBrush x:Key="MaterialDesign.Brush.Surface" Color="{StaticResource KrdsGray0}" />
+    <SolidColorBrush x:Key="MaterialDesign.Brush.OnBackground" Color="{StaticResource KrdsGray90}" />
+    <SolidColorBrush x:Key="MaterialDesign.Brush.OnSurface" Color="{StaticResource KrdsGray90}" />
+    <SolidColorBrush x:Key="MaterialDesign.Brush.Outline" Color="{StaticResource KrdsGray20}" />
+    <SolidColorBrush x:Key="MaterialDesign.Brush.Foreground" Color="{StaticResource KrdsGray90}" />
+    <SolidColorBrush x:Key="MaterialDesign.Brush.ForegroundLight" Color="{StaticResource KrdsGray70}" />
+    <SolidColorBrush x:Key="MaterialDesign.Brush.ComboBox.DropDown.Background" Color="{StaticResource KrdsGray0}" />
+
+    <!-- ============================ Typography ============================ -->
+    <FontFamily x:Key="KrdsFontFamily">pack://application:,,,/FreedomToVideo;component/Assets/Fonts/#Pretendard GOV</FontFamily>
+    <FontFamily x:Key="PoliceFontFamily">pack://application:,,,/FreedomToVideo;component/Assets/Fonts/#Pretendard GOV</FontFamily>
+    <FontFamily x:Key="PoliceMonoFontFamily">Consolas, Malgun Gothic, Courier New</FontFamily>
+    <DropShadowEffect x:Key="PoliceShadowEffect" BlurRadius="18" ShadowDepth="2" Opacity="0.16" Color="#000000" />
+    <DropShadowEffect x:Key="KrdsModalShadow" BlurRadius="18" ShadowDepth="4" Opacity="0.18" Color="#000000" />
+
+    <!-- Material controls whose templates carry their own text/background colors. -->
+    <Style TargetType="TabItem">
+        <Setter Property="Foreground" Value="{DynamicResource PoliceSubTextBrush}" />
+        <Setter Property="FontFamily" Value="{StaticResource PoliceFontFamily}" />
+        <Setter Property="FontSize" Value="15" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TabItem">
+                    <Border x:Name="Bd" Background="Transparent" BorderBrush="Transparent"
+                            BorderThickness="0,0,0,3" Padding="16,10" Margin="4,0">
+                        <ContentPresenter ContentSource="Header" RecognizesAccessKey="True"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource PolicePrimaryBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource PolicePrimaryDarkBrush}" />
+                            <Setter Property="FontWeight" Value="SemiBold" />
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PoliceSurfaceBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.45" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style TargetType="ListViewItem">
+        <Setter Property="Foreground" Value="{DynamicResource PoliceTextBrush}" />
+    </Style>
+    <Style x:Key="KrdsColumnHeaderStyle" TargetType="GridViewColumnHeader">
+        <Setter Property="Foreground" Value="{DynamicResource PoliceSubTextBrush}" />
+        <Setter Property="Background" Value="{DynamicResource PoliceSurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource PoliceBorderBrush}" />
+        <Setter Property="Padding" Value="8,6" />
+        <Setter Property="HorizontalContentAlignment" Value="Left" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="GridViewColumnHeader">
+                    <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="0,0,0,1" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalAlignment="Center" />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style TargetType="ComboBoxItem" BasedOn="{StaticResource MaterialDesignComboBoxItemStyle}">
+        <Setter Property="Foreground" Value="{DynamicResource PoliceTextBrush}" />
+        <Setter Property="Background" Value="{DynamicResource PoliceBackgroundBrush}" />
+    </Style>
+
+    <Style x:Key="PoliceSectionHeaderStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource PoliceFontFamily}" />
+        <Setter Property="FontSize" Value="15" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="Foreground" Value="{DynamicResource PoliceTextBrush}" />
+        <Setter Property="Margin" Value="0,12,0,6" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <Style x:Key="PoliceLabelStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource PoliceFontFamily}" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="Foreground" Value="{DynamicResource PoliceSubTextBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <Style x:Key="PoliceValueStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource PoliceFontFamily}" />
+        <Setter Property="FontSize" Value="15" />
+        <Setter Property="Foreground" Value="{DynamicResource PoliceTextBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <Style x:Key="PoliceMonoValueStyle" TargetType="TextBlock" BasedOn="{StaticResource PoliceValueStyle}">
+        <Setter Property="FontFamily" Value="{StaticResource PoliceMonoFontFamily}" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Foreground" Value="{DynamicResource PoliceSubTextBrush}" />
+    </Style>
+
+    <!-- ============================ Card ============================ -->
+    <Style x:Key="PoliceCardStyle" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource KrdsCanvasBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource KrdsBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Padding" Value="12" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+    </Style>
+
+    <!-- ============================ Buttons ============================ -->
+    <Style x:Key="PoliceToolButtonStyle" TargetType="Button">
+        <Setter Property="FontFamily" Value="{StaticResource PoliceFontFamily}" />
+        <Setter Property="FontSize" Value="15" />
+        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="Foreground" Value="{DynamicResource KrdsTextBrush}" />
+        <Setter Property="Background" Value="{DynamicResource KrdsCanvasBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource KrdsBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Padding" Value="12,6" />
+        <Setter Property="Margin" Value="2,0" />
+        <Setter Property="MinHeight" Value="40" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bd"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="6"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalAlignment="Center"
+                                          RecognizesAccessKey="True" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource KrdsSurfaceBrush}" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource KrdsPrimaryBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource KrdsPrimaryHoverBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource KrdsPrimarySubtleBrush}" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource KrdsPrimaryHoverBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource KrdsPrimaryPressedBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource KrdsPrimaryBrush}" />
+                            <Setter TargetName="Bd" Property="BorderThickness" Value="2" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource KrdsDisabledBgBrush}" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource KrdsDisabledBorderBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource KrdsDisabledTextBrush}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="PoliceAccentButtonStyle" TargetType="Button" BasedOn="{StaticResource PoliceToolButtonStyle}">
+        <Setter Property="Background" Value="{DynamicResource KrdsPrimaryBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource KrdsPrimaryBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource KrdsOnPrimaryBrush}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="MinHeight" Value="40" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bd"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="6"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource KrdsPrimaryHoverBrush}" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource KrdsPrimaryHoverBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource KrdsPrimaryPressedBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource KrdsPrimaryPressedBrush}" />
+                            <Setter TargetName="Bd" Property="BorderThickness" Value="2" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource KrdsDisabledBgBrush}" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource KrdsDisabledBorderBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource KrdsDisabledTextBrush}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="PoliceSecondaryButtonStyle" TargetType="Button" BasedOn="{StaticResource PoliceToolButtonStyle}">
+        <Setter Property="BorderBrush" Value="{DynamicResource KrdsPrimaryBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource KrdsPrimaryHoverBrush}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Background" Value="{DynamicResource KrdsCanvasBrush}" />
+    </Style>
+
+    <Style x:Key="PoliceDangerButtonStyle" TargetType="Button" BasedOn="{StaticResource PoliceToolButtonStyle}">
+        <Setter Property="Background" Value="{DynamicResource KrdsDangerBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource KrdsDangerBrush}" />
+        <Setter Property="Foreground" Value="White" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <Style x:Key="PoliceChipButtonStyle" TargetType="Button" BasedOn="{StaticResource PoliceToolButtonStyle}">
+        <Setter Property="Padding" Value="9,3" />
+        <Setter Property="Margin" Value="2,0" />
+        <Setter Property="MinWidth" Value="36" />
+        <Setter Property="MinHeight" Value="28" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Background" Value="{DynamicResource KrdsCanvasBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource KrdsBorderBrush}" />
+    </Style>
+
+    <Style x:Key="KrdsCompactToolButtonStyle" TargetType="Button" BasedOn="{StaticResource PoliceToolButtonStyle}">
+        <Setter Property="MinHeight" Value="32" />
+        <Setter Property="Height" Value="32" />
+        <Setter Property="Padding" Value="10,0" />
+        <Setter Property="FontSize" Value="13" />
+    </Style>
+
+    <Style x:Key="KrdsCompactAccentButtonStyle" TargetType="Button" BasedOn="{StaticResource PoliceAccentButtonStyle}">
+        <Setter Property="MinHeight" Value="32" />
+        <Setter Property="Height" Value="32" />
+        <Setter Property="Padding" Value="12,0" />
+        <Setter Property="FontSize" Value="13" />
+    </Style>
+
+    <Style x:Key="KrdsTileChipButtonStyle" TargetType="Button" BasedOn="{StaticResource PoliceChipButtonStyle}">
+        <Setter Property="MinHeight" Value="22" />
+        <Setter Property="Height" Value="22" />
+        <Setter Property="MinWidth" Value="28" />
+        <Setter Property="Padding" Value="6,0" />
+        <Setter Property="FontSize" Value="11" />
+    </Style>
+
+    <!-- Ghost (borderless) buttons: editor-style toolbars where only hover / focus / "on" states draw a background. -->
+    <Style x:Key="KrdsGhostButtonStyle" TargetType="Button">
+        <Setter Property="FontFamily" Value="{StaticResource PoliceFontFamily}" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Foreground" Value="{DynamicResource KrdsTextBrush}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Padding" Value="8,0" />
+        <Setter Property="Margin" Value="1,0" />
+        <Setter Property="Height" Value="30" />
+        <Setter Property="MinHeight" Value="30" />
+        <Setter Property="MinWidth" Value="30" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="5" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" RecognizesAccessKey="True" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PoliceHoverBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource KrdsPrimarySubtleBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource KrdsPrimaryBrush}" />
+                            <Setter TargetName="Bd" Property="BorderThickness" Value="2" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Foreground" Value="{DynamicResource KrdsDisabledTextBrush}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="KrdsGhostIconButtonStyle" TargetType="Button" BasedOn="{StaticResource KrdsGhostButtonStyle}">
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Width" Value="30" />
+    </Style>
+
+    <Style x:Key="KrdsGhostChipStyle" TargetType="Button" BasedOn="{StaticResource KrdsGhostButtonStyle}">
+        <Setter Property="Height" Value="26" />
+        <Setter Property="MinHeight" Value="26" />
+        <Setter Property="MinWidth" Value="26" />
+        <Setter Property="Padding" Value="7,0" />
+        <Setter Property="FontSize" Value="12" />
+    </Style>
+
+    <!-- Label inside a toolbar button: hidden when the window is too narrow for text labels. -->
+    <Style x:Key="KrdsToolbarLabelStyle" TargetType="TextBlock">
+        <Setter Property="Margin" Value="6,0,0,0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=Window}}" Value="IconOnly">
+                <Setter Property="Visibility" Value="Collapsed" />
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="KrdsTransportPrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource PoliceAccentButtonStyle}">
+        <Setter Property="MinHeight" Value="34" />
+        <Setter Property="Height" Value="34" />
+        <Setter Property="MinWidth" Value="42" />
+        <Setter Property="Padding" Value="10,0" />
+    </Style>
+
+    <Style x:Key="PoliceFabStyle" TargetType="Button">
+        <Setter Property="Width" Value="56" />
+        <Setter Property="Height" Value="56" />
+        <Setter Property="Foreground" Value="White" />
+        <Setter Property="Background" Value="{DynamicResource KrdsPrimaryBrush}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Grid>
+                        <Ellipse x:Name="Shadow" Fill="#22000000" Margin="2,3,0,0" />
+                        <Ellipse x:Name="Bd" Fill="{TemplateBinding Background}" />
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Fill" Value="{DynamicResource KrdsPrimaryHoverBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Bd" Property="Fill" Value="{DynamicResource KrdsPrimaryPressedBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Bd" Property="Stroke" Value="{DynamicResource KrdsPrimaryPressedBrush}" />
+                            <Setter TargetName="Bd" Property="StrokeThickness" Value="3" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.4" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- KRDS switch: 40x24, on = primary-50, off = gray-30 -->
+    <Style x:Key="PoliceEngineToggleStyle" TargetType="ToggleButton">
+        <Setter Property="Width" Value="40" />
+        <Setter Property="Height" Value="24" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToggleButton">
+                    <Border x:Name="Track" Width="40" Height="24" CornerRadius="12"
+                            Background="{DynamicResource KrdsBorderBrush}" BorderThickness="0">
+                        <Grid>
+                            <Ellipse x:Name="Thumb" Width="18" Height="18" Fill="White"
+                                     HorizontalAlignment="Left" Margin="3,0,0,0" />
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Track" Property="Background" Value="{DynamicResource KrdsPrimaryBrush}" />
+                            <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right" />
+                            <Setter TargetName="Thumb" Property="Margin" Value="0,0,3,0" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource KrdsPrimaryBrush}" />
+                            <Setter TargetName="Track" Property="BorderThickness" Value="2" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ============================ Scroll ============================ -->
+    <Style x:Key="PoliceScrollViewerStyle" TargetType="ScrollViewer">
+        <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+        <Setter Property="HorizontalScrollBarVisibility" Value="Disabled" />
+        <Setter Property="PanningMode" Value="VerticalOnly" />
+        <Setter Property="Background" Value="{DynamicResource KrdsCanvasBrush}" />
+    </Style>
+
+    <!-- ============================ PIP (legacy) ============================ -->
+    <Style x:Key="PipContainerStyle" TargetType="Border">
+        <Setter Property="BorderBrush" Value="{DynamicResource KrdsPrimaryBrush}" />
+        <Setter Property="BorderThickness" Value="2" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Background" Value="Black" />
+    </Style>
+
+    <!-- ============================ Video zoom container ============================ -->
+    <Style TargetType="{x:Type controls:ZoomPanVideoContainer}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type controls:ZoomPanVideoContainer}">
+                    <Grid x:Name="PART_Root" ClipToBounds="True" Background="Black">
+                        <ContentPresenter x:Name="PART_Presenter"
+                                          Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          HorizontalAlignment="Stretch"
+                                          VerticalAlignment="Stretch"
+                                          RenderTransformOrigin="0,0" />
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+</ResourceDictionary>

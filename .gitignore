@@ -1,0 +1,63 @@
+# Build outputs
+bin/
+obj/
+artifacts/
+.scratch/
+.tools/
+
+# IDE
+.vs/
+*.user
+*.suo
+
+# Logs
+*.log
+logs/
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+*.local.json
+*.local.config
+*.pfx
+*.p12
+*.pem
+*.key
+credentials.json
+secrets.json
+id_rsa*
+id_ed25519*
+
+# User media, captures and analysis data
+*.mp4
+*.mkv
+*.avi
+*.mov
+*.webm
+*.wmv
+*.ftvproj
+*.parquet
+
+# OS
+Thumbs.db
+desktop.ini
+
+# External binaries (DLL/EXE/ONNX/NuGet) are NOT stored in Git.
+# Download them with:  .\build\Get-Dependencies.ps1   (hashes: build/dependencies.lock.json)
+third_party/*
+!third_party/README.md
+
+# Local-only folders (not for the public repository)
+release-archive/
+/design-mockups/
+/HANDOVER.md
+/docs/AI-HANDOVER.json
+/docs/SEEK-TEST-RESULT.txt
+/docs/SEEK-TEST.md
+/docs/TEST-REPORT.md
+/docs/UI-REVIEW.md
+/docs/screenshots/
+/tests/korean_plates/images/
+/tests/korean_plates/manifest.json
+/tests/korean_plates/LICENSE_NOTICE.txt

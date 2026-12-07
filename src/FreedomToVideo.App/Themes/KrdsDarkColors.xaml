@@ -1,0 +1,92 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- KRDS "선명하게(어두운 배경)"에 대응하는 다크 토큰.
+         KrdsTheme.xaml의 라이트 토큰 뒤에 병합되며, DynamicResource 참조가
+         이 사전의 브러시로 다시 해석됩니다. -->
+
+    <SolidColorBrush x:Key="KrdsPrimaryBrush" Color="#3574F0" />
+    <SolidColorBrush x:Key="KrdsPrimaryHoverBrush" Color="#568CF5" />
+    <SolidColorBrush x:Key="KrdsPrimaryPressedBrush" Color="#77A3F8" />
+    <SolidColorBrush x:Key="KrdsPrimarySubtleBrush" Color="#1B2A44" />
+    <SolidColorBrush x:Key="KrdsCanvasBrush" Color="#141619" />
+    <SolidColorBrush x:Key="KrdsSurfaceBrush" Color="#1C1F23" />
+    <SolidColorBrush x:Key="KrdsHairlineBrush" Color="#2A2E34" />
+    <SolidColorBrush x:Key="KrdsBorderBrush" Color="#33383F" />
+    <SolidColorBrush x:Key="KrdsBorderStrongBrush" Color="#8A949E" />
+    <SolidColorBrush x:Key="KrdsTextBrush" Color="#F2F5F8" />
+    <SolidColorBrush x:Key="KrdsBodyBrush" Color="#C7CDD3" />
+    <SolidColorBrush x:Key="KrdsMutedBrush" Color="#98A2AE" />
+    <SolidColorBrush x:Key="KrdsDisabledBrush" Color="#283039" />
+    <SolidColorBrush x:Key="KrdsOnPrimaryBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="KrdsDisabledBgBrush" Color="#1B2026" />
+    <SolidColorBrush x:Key="KrdsDisabledBorderBrush" Color="#283039" />
+    <SolidColorBrush x:Key="KrdsDisabledTextBrush" Color="#5A6572" />
+    <SolidColorBrush x:Key="KrdsDangerBrush" Color="#FF6B5A" />
+    <SolidColorBrush x:Key="KrdsWarningBrush" Color="#FFC857" />
+    <SolidColorBrush x:Key="KrdsWarningTextBrush" Color="#FFC857" />
+    <SolidColorBrush x:Key="KrdsSuccessBrush" Color="#4CCB7A" />
+    <SolidColorBrush x:Key="KrdsSuccessSubtleBrush" Color="#132B1E" />
+    <SolidColorBrush x:Key="KrdsWarningSubtleBrush" Color="#2E2210" />
+    <SolidColorBrush x:Key="KrdsWarningBorderBrush" Color="#C48A22" />
+    <SolidColorBrush x:Key="KrdsDangerSubtleBrush" Color="#331817" />
+    <SolidColorBrush x:Key="KrdsInformationBrush" Color="#5CB8FF" />
+    <SolidColorBrush x:Key="KrdsNavyBrush" Color="#8AB2FF" />
+    <SolidColorBrush x:Key="KrdsPointBrush" Color="#FF7A86" />
+    <SolidColorBrush x:Key="KrdsFocusBrush" Color="#8AB2FF" />
+    <SolidColorBrush x:Key="KrdsOverlayBrush" Color="#CC000000" />
+    <SolidColorBrush x:Key="KrdsOnVideoBrush" Color="#F2FFFFFF" />
+    <SolidColorBrush x:Key="KrdsTimelineKeyframeBrush" Color="#99FFCB05" />
+    <SolidColorBrush x:Key="KrdsTimelineLoopActiveBrush" Color="#55FFCB05" />
+    <SolidColorBrush x:Key="KrdsTimelineLoopInactiveBrush" Color="#2EFFCB05" />
+    <SolidColorBrush x:Key="KrdsTimelineMarkerABrush" Color="#4CCB7A" />
+    <SolidColorBrush x:Key="KrdsTimelineMarkerBBrush" Color="#FFCB05" />
+    <SolidColorBrush x:Key="KrdsTimelineBookmarkBrush" Color="#5CB8FF" />
+    <SolidColorBrush x:Key="KrdsTimelineLabelBgBrush" Color="#D90D141F" />
+
+    <SolidColorBrush x:Key="PolicePrimaryBrush" Color="#4C87F6" />
+    <SolidColorBrush x:Key="PolicePrimaryDarkBrush" Color="#8AB2FF" />
+    <SolidColorBrush x:Key="PolicePrimaryLightBrush" Color="#6A9BFF" />
+    <SolidColorBrush x:Key="PoliceAccentBrush" Color="#8AB2FF" />
+    <SolidColorBrush x:Key="PoliceDangerBrush" Color="#FF6B5A" />
+    <SolidColorBrush x:Key="PoliceDangerDarkBrush" Color="#FF9A8F" />
+    <SolidColorBrush x:Key="PoliceSecondaryBrush" Color="#8AB2FF" />
+    <SolidColorBrush x:Key="PoliceSecondaryLightBrush" Color="#6A9BFF" />
+    <SolidColorBrush x:Key="PoliceBackgroundBrush" Color="#141619" />
+    <SolidColorBrush x:Key="PoliceSurfaceBrush" Color="#1C1F23" />
+    <SolidColorBrush x:Key="PoliceSurfaceAltBrush" Color="#1B2A44" />
+    <SolidColorBrush x:Key="PoliceBorderBrush" Color="#33383F" />
+    <SolidColorBrush x:Key="PoliceTextBrush" Color="#F2F5F8" />
+    <SolidColorBrush x:Key="PoliceSubTextBrush" Color="#C7CDD3" />
+    <SolidColorBrush x:Key="PoliceSuccessBrush" Color="#4CCB7A" />
+    <SolidColorBrush x:Key="PoliceOverlayBrush" Color="#E61B1F24" />
+    <SolidColorBrush x:Key="PoliceHoverBrush" Color="#262B32" />
+    <SolidColorBrush x:Key="PoliceSubtleBrush" Color="#1C1F23" />
+
+    <SolidColorBrush x:Key="PrimaryHueMidBrush" Color="#4C87F6" />
+    <SolidColorBrush x:Key="PrimaryHueDarkBrush" Color="#6A9BFF" />
+    <SolidColorBrush x:Key="PrimaryHueLightBrush" Color="#1B2A44" />
+    <SolidColorBrush x:Key="PrimaryMidBrush" Color="#4C87F6" />
+    <SolidColorBrush x:Key="SecondaryHueMidBrush" Color="#4C87F6" />
+    <SolidColorBrush x:Key="SecondaryHueDarkBrush" Color="#6A9BFF" />
+    <SolidColorBrush x:Key="SecondaryHueLightBrush" Color="#1B2A44" />
+    <SolidColorBrush x:Key="SecondaryMidBrush" Color="#4C87F6" />
+    <SolidColorBrush x:Key="SecondaryHueMidForegroundBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="MaterialDesignPaper" Color="#1C1F23" />
+    <SolidColorBrush x:Key="MaterialDesignCardBackground" Color="#1C1F23" />
+    <SolidColorBrush x:Key="MaterialDesignBackground" Color="#141619" />
+    <SolidColorBrush x:Key="MaterialDesignBody" Color="#F2F5F8" />
+    <SolidColorBrush x:Key="MaterialDesignBodyLight" Color="#C7CDD3" />
+    <SolidColorBrush x:Key="MaterialDesignDivider" Color="#2C343C" />
+    <SolidColorBrush x:Key="MaterialDesignToolBarBackground" Color="#1F252B" />
+    <SolidColorBrush x:Key="MaterialDesign.Brush.Primary" Color="#4C87F6" />
+    <SolidColorBrush x:Key="MaterialDesign.Brush.Secondary" Color="#4C87F6" />
+    <SolidColorBrush x:Key="MaterialDesign.Brush.Background" Color="#161A1F" />
+    <SolidColorBrush x:Key="MaterialDesign.Brush.Surface" Color="#1F252B" />
+    <SolidColorBrush x:Key="MaterialDesign.Brush.OnBackground" Color="#F2F5F8" />
+    <SolidColorBrush x:Key="MaterialDesign.Brush.OnSurface" Color="#F2F5F8" />
+    <SolidColorBrush x:Key="MaterialDesign.Brush.Outline" Color="#3A434D" />
+    <SolidColorBrush x:Key="MaterialDesign.Brush.Foreground" Color="#F2F5F8" />
+    <SolidColorBrush x:Key="MaterialDesign.Brush.ForegroundLight" Color="#C7CDD3" />
+    <SolidColorBrush x:Key="MaterialDesign.Brush.ComboBox.DropDown.Background" Color="#1F252B" />
+</ResourceDictionary>
