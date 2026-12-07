@@ -462,9 +462,7 @@ public static class MultiChannelHelper
                 fc.Append($"{curLabel}split=2{baseLbl}{cropLbl};");
                 if (gridRedactions[i].Style is RedactionStyle.IrreversibleMosaic or RedactionStyle.Mosaic)
                 {
-                    int tinyW = Math.Clamp(bw / 10, 2, 12);
-                    int tinyH = Math.Clamp(bh / 8, 2, 12);
-                    fc.Append($"{cropLbl}crop={bw}:{bh}:{bx}:{by},scale={tinyW}:{tinyH}:flags=area,noise=alls=24:allf=u,scale={bw}:{bh}:flags=neighbor{blurLbl};");
+                    fc.Append(cropLbl).Append(PrivacyRedactionService.BuildMosaicFilter(bx, by, bw, bh)).Append(blurLbl).Append(';');
                 }
                 else
                 {

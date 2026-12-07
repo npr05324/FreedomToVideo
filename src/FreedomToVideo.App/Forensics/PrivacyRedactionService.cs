@@ -216,9 +216,7 @@ public static class PrivacyRedactionService
 
                 if (regions[i].Style is RedactionStyle.IrreversibleMosaic or RedactionStyle.Mosaic)
                 {
-                    int tinyW = Math.Clamp(bw / 10, 2, 12);
-                    int tinyH = Math.Clamp(bh / 8, 2, 12);
-                    fc.Append($"{cropLbl}crop={bw}:{bh}:{bx}:{by},scale={tinyW}:{tinyH}:flags=area,noise=alls=24:allf=u,scale={bw}:{bh}:flags=neighbor{blurLbl};");
+                    fc.Append(cropLbl).Append(BuildMosaicFilter(bx, by, bw, bh)).Append(blurLbl).Append(';');
                 }
                 else
                 {
@@ -547,6 +545,15 @@ public static class PrivacyRedactionService
         }
     }
 
+    internal static string BuildMosaicFilter(int x, int y, int width, int height)
+    {
+        int tilesAcross = Math.Clamp(width / 10, 2, 12);
+        int tilesDown = Math.Clamp(height / 8, 2, 12);
+        // Overwrite the crop before adding noise so no tile encodes an original stroke.
+        return $"crop={width}:{height}:{x}:{y},drawbox=color=0x707070:t=fill," +
+               $"scale={tilesAcross}:{tilesDown}:flags=area,noise=alls=32:allf=u,scale={width}:{height}:flags=neighbor";
+    }
+
     private static void ApplyIrreversibleMosaicRegion(byte[] bgra, int stride, int x0, int y0, int x1, int y1)
     {
         int block = Math.Clamp(Math.Min(x1 - x0, y1 - y0) / 4, 8, 22);
@@ -556,28 +563,7 @@ public static class PrivacyRedactionService
             for (int bx = x0; bx < x1; bx += block)
             {
                 int bxEnd = Math.Min(x1, bx + block);
-                long sb = 0, sg = 0, sr = 0, cnt = 0;
-                for (int y = by; y < byEnd; y++)
-                {
-                    int row = y * stride;
-                    for (int x = bx; x < bxEnd; x++)
-                    {
-                        int i = row + x * 4;
-                        sb += bgra[i];
-                        sg += bgra[i + 1];
-                        sr += bgra[i + 2];
-                        cnt++;
-                    }
-                }
-                if (cnt == 0) continue;
-
-                // Cryptographic color jitter per block prevents Depix/HMM inverse lookup
-                int nb = RandomNumberGenerator.GetInt32(-28, 29);
-                int ng = RandomNumberGenerator.GetInt32(-28, 29);
-                int nr = RandomNumberGenerator.GetInt32(-28, 29);
-                byte ab = (byte)Math.Clamp((int)(sb / cnt) + nb, 0, 255);
-                byte ag = (byte)Math.Clamp((int)(sg / cnt) + ng, 0, 255);
-                byte ar = (byte)Math.Clamp((int)(sr / cnt) + nr, 0, 255);
+                byte shade = (byte)RandomNumberGenerator.GetInt32(80, 145);
 
                 for (int y = by; y < byEnd; y++)
                 {
@@ -585,9 +571,10 @@ public static class PrivacyRedactionService
                     for (int x = bx; x < bxEnd; x++)
                     {
                         int i = row + x * 4;
-                        bgra[i] = ab;
-                        bgra[i + 1] = ag;
-                        bgra[i + 2] = ar;
+                        bgra[i] = shade;
+                        bgra[i + 1] = shade;
+                        bgra[i + 2] = shade;
+                        bgra[i + 3] = 255;
                     }
                 }
             }
