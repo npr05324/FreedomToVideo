@@ -199,7 +199,6 @@
     <sys:String x:Key="L.ViewLicense">View license</sys:String>
     <sys:String x:Key="L.CloseWindow">Close</sys:String>
     <sys:String x:Key="L.AuthorName">Hyunwoo Kim</sys:String>
-    <sys:String x:Key="L.AuthorOrg">Personal project (not affiliated with any agency)</sys:String>
     <sys:String x:Key="L.AuthorRole">Developer</sys:String>
 
     <!-- Zoom -->

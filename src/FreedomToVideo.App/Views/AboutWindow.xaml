@@ -1,6 +1,7 @@
 <Window x:Class="FreedomToVideo.Views.AboutWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:services="clr-namespace:FreedomToVideo.Services"
         Title="{DynamicResource L.AboutTitle}"
         Width="900" Height="680"
         MinWidth="740" MinHeight="560"
@@ -68,7 +69,7 @@
                                 <TextBlock Grid.Row="4" Grid.Column="0" Text="{DynamicResource L.Author}" Style="{StaticResource PoliceLabelStyle}" Margin="0,4" />
                                 <TextBlock Grid.Row="4" Grid.Column="1" Text="{DynamicResource L.AuthorName}" Style="{StaticResource PoliceValueStyle}" Margin="0,4" />
                                 <TextBlock Grid.Row="5" Grid.Column="0" Text="{DynamicResource L.Organization}" Style="{StaticResource PoliceLabelStyle}" Margin="0,4" />
-                                <TextBlock Grid.Row="5" Grid.Column="1" Text="{DynamicResource L.AuthorOrg}" Style="{StaticResource PoliceValueStyle}" Margin="0,4" TextWrapping="Wrap" />
+                                <TextBlock Grid.Row="5" Grid.Column="1" Text="{x:Static services:AppPaths.AuthorOrganization}" Style="{StaticResource PoliceValueStyle}" Margin="0,4" TextWrapping="Wrap" />
                                 <TextBlock Grid.Row="6" Grid.Column="0" Text="{DynamicResource L.Email}" Style="{StaticResource PoliceLabelStyle}" Margin="0,4" />
                                 <StackPanel Grid.Row="6" Grid.Column="1" Orientation="Horizontal" Margin="0,4">
                                     <Button x:Name="EmailLink" Style="{StaticResource PoliceChipButtonStyle}"

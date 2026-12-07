@@ -199,7 +199,6 @@
     <sys:String x:Key="L.ViewLicense">라이선스 전문 보기</sys:String>
     <sys:String x:Key="L.CloseWindow">닫기</sys:String>
     <sys:String x:Key="L.AuthorName">김현우</sys:String>
-    <sys:String x:Key="L.AuthorOrg">개인 프로젝트 (소속 기관과 무관)</sys:String>
     <sys:String x:Key="L.AuthorRole">개발자</sys:String>
 
     <!-- Zoom -->
