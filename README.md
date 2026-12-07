@@ -2,6 +2,7 @@
 
 > 교통 관련 영상을 위한 고성능 영상 시청·분석 툴
 > **김현우** · 개인 프로젝트 (소속 기관과 무관)
+> npr05324@police.go.kr
 
 **License: GNU General Public License v3.0 (GPL-3.0)**
 
@@ -351,6 +352,7 @@ docs/                               아키텍처, 인터페이스 및 Windows �
 
 - **본 소프트웨어**: GNU General Public License v3.0 (GPL-3.0). 전문은 [`LICENSE`](LICENSE).
 - **제작자**: **김현우** (개인 프로젝트)
+- **이메일**: npr05324@police.go.kr
 - FFmpeg(GPL), LibVLC(LGPL-2.1+), FlyleafLib(LGPL-3.0+), MediaInfo(BSD-2),
   MaterialDesignInXAML(MIT), PDFsharp(MIT) 등을 사용합니다.
   전체 고지는 [`src/FreedomToVideo.App/licenses/THIRD-PARTY-NOTICES.md`](src/FreedomToVideo.App/licenses/THIRD-PARTY-NOTICES.md)를 참고하세요.

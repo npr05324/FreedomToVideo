@@ -14,6 +14,7 @@ public static class AppPaths
     public const string ProductName = "영상에 자유를";
     public const string Version = "1.0.0";
     public const string AuthorName = "김현우";
+    public const string AuthorEmail = "npr05324@police.go.kr";
     public const string AuthorOrganization = "개인 프로젝트 (소속 기관과 무관)";
 
     public static string BaseDirectory => AppContext.BaseDirectory;

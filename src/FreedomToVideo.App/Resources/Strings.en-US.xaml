@@ -581,4 +581,7 @@
     <sys:String x:Key="L.CaptureRedactedPhoto">Photo with blur</sys:String>
     <sys:String x:Key="L.SaveRedactedSegment">Clip with blur</sys:String>
     <sys:String x:Key="L.TipZoomReset">Reset zoom (0 · right-click · double-click)</sys:String>
+    <sys:String x:Key="L.Email">Email</sys:String>
+    <sys:String x:Key="L.EmailCopied">Email address copied.</sys:String>
+    <sys:String x:Key="L.EmailTooltip">Click to open your mail app. (Shift+click to copy the address.)</sys:String>
 </ResourceDictionary>

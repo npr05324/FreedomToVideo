@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Input;
 using FreedomToVideo.Services;
 
 namespace FreedomToVideo.Views;
@@ -21,6 +22,7 @@ public partial class AboutWindow : Window
     {
         InitializeComponent();
         DataContext = this;
+        EmailLink.Content = AppPaths.AuthorEmail;
 
         VersionText.Text = $"v{AppPaths.Version}  (Assembly {typeof(AboutWindow).Assembly.GetName().Version})";
         ArchitectureText.Text = $"{AppPaths.ProcessArchitecture}  ·  Process: {(Environment.Is64BitProcess ? "x64" : "x86")}";
@@ -133,6 +135,33 @@ public partial class AboutWindow : Window
         {
             LicenseTextBox.Text = ex.Message;
         }
+    }
+
+    private void EmailLink_Click(object sender, RoutedEventArgs e)
+    {
+        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
+        {
+            CopyEmail_Click(sender, e);
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo($"mailto:{AppPaths.AuthorEmail}") { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("mailto failed: " + ex.Message);
+            CopyEmail_Click(sender, e);
+        }
+    }
+
+    private void CopyEmail_Click(object sender, RoutedEventArgs e)
+    {
+        if (SafeClipboard.TrySetText(AppPaths.AuthorEmail))
+            ToastService.Instance.ShowLocalized("L.EmailCopied", ToastKind.Success);
+        else
+            ToastService.Instance.ShowLocalized("L.ClipboardBusy", ToastKind.Warning);
     }
 
     private void ViewThirdPartyNotices_Click(object sender, RoutedEventArgs e)

@@ -87,7 +87,7 @@ public static class MetadataPdfExporter
                     gfx.DrawString($"교통 관련 영상을 위한 영상 시청툴 · 미디어 메타데이터 리포트 (v{AppPaths.Version} {arch})", new XFont("Malgun Gothic", 9),
                         new XSolidBrush(XColor.FromArgb(0xFF, 0xCB, 0x05)),
                         new XRect(margin, 48, page.Width.Point - margin * 2, 20), XStringFormats.TopLeft);
-                    gfx.DrawString("김현우 (개인 프로젝트)",
+                    gfx.DrawString($"김현우 (개인 프로젝트) · {AppPaths.AuthorEmail}",
                         new XFont("Malgun Gothic", 8), XBrushes.White,
                         new XRect(margin, 66, page.Width.Point - margin * 2, 16), XStringFormats.TopLeft);
                     gfx.DrawString($"License: GPL-3.0 · KST: {kstNow:yyyy-MM-dd HH:mm:ss} (+09:00) · UTC: {utcNow:yyyy-MM-dd HH:mm:ss}Z",

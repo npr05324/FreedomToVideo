@@ -55,6 +55,7 @@
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
                                 <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource L.ProgramName}" Style="{StaticResource PoliceLabelStyle}" Margin="0,4" />
                                 <TextBlock Grid.Row="0" Grid.Column="1" Text="{DynamicResource L.AppFullTitle}" Style="{StaticResource PoliceValueStyle}" Margin="0,4" />
@@ -68,10 +69,19 @@
                                 <TextBlock Grid.Row="4" Grid.Column="1" Text="{DynamicResource L.AuthorName}" Style="{StaticResource PoliceValueStyle}" Margin="0,4" />
                                 <TextBlock Grid.Row="5" Grid.Column="0" Text="{DynamicResource L.Organization}" Style="{StaticResource PoliceLabelStyle}" Margin="0,4" />
                                 <TextBlock Grid.Row="5" Grid.Column="1" Text="{DynamicResource L.AuthorOrg}" Style="{StaticResource PoliceValueStyle}" Margin="0,4" TextWrapping="Wrap" />
-                                <TextBlock Grid.Row="6" Grid.Column="0" Text="감지된 AI 장치" Style="{StaticResource PoliceLabelStyle}" Margin="0,4" />
-                                <TextBlock Grid.Row="6" Grid.Column="1" x:Name="AiHardwareText" Style="{StaticResource PoliceValueStyle}" Margin="0,4" TextWrapping="Wrap" />
-                                <TextBlock Grid.Row="7" Grid.Column="0" Text="AI 하드웨어 가속" Style="{StaticResource PoliceLabelStyle}" Margin="0,4" VerticalAlignment="Center" />
-                                <StackPanel Grid.Row="7" Grid.Column="1" Orientation="Horizontal" Margin="0,4">
+                                <TextBlock Grid.Row="6" Grid.Column="0" Text="{DynamicResource L.Email}" Style="{StaticResource PoliceLabelStyle}" Margin="0,4" />
+                                <StackPanel Grid.Row="6" Grid.Column="1" Orientation="Horizontal" Margin="0,4">
+                                    <Button x:Name="EmailLink" Style="{StaticResource PoliceChipButtonStyle}"
+                                            Foreground="{DynamicResource PoliceAccentBrush}"
+                                            ToolTip="{DynamicResource L.EmailTooltip}"
+                                            Click="EmailLink_Click" VerticalAlignment="Center" Padding="6,2" />
+                                    <Button Content="{DynamicResource L.Copy}" Style="{StaticResource PoliceChipButtonStyle}"
+                                            Margin="8,0,0,0" Click="CopyEmail_Click" />
+                                </StackPanel>
+                                <TextBlock Grid.Row="7" Grid.Column="0" Text="감지된 AI 장치" Style="{StaticResource PoliceLabelStyle}" Margin="0,4" />
+                                <TextBlock Grid.Row="7" Grid.Column="1" x:Name="AiHardwareText" Style="{StaticResource PoliceValueStyle}" Margin="0,4" TextWrapping="Wrap" />
+                                <TextBlock Grid.Row="8" Grid.Column="0" Text="AI 하드웨어 가속" Style="{StaticResource PoliceLabelStyle}" Margin="0,4" VerticalAlignment="Center" />
+                                <StackPanel Grid.Row="8" Grid.Column="1" Orientation="Horizontal" Margin="0,4">
                                     <ComboBox x:Name="AiAccelCombo" Width="210" SelectedIndex="0"
                                               Foreground="{DynamicResource PoliceTextBrush}" SelectionChanged="AiAccelCombo_Changed">
                                         <ComboBoxItem Content="자동 (GPU·NPU 우선, 안전 폴백)" Tag="Auto" />

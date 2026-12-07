@@ -25,6 +25,7 @@ public sealed class BomDocument
     public string AppName { get; set; } = "Freedom to Video - Traffic Video Analysis Player";
     public string AppVersion { get; set; } = "1.0.0";
     public string Author { get; set; } = "김현우";
+    public string Email { get; set; } = "npr05324@police.go.kr";
     public string Organization { get; set; } = "개인 프로젝트 (소속 기관과 무관)";
     public string License { get; set; } = "GPL-3.0-only";
     public List<BomComponent> Components { get; } = new();

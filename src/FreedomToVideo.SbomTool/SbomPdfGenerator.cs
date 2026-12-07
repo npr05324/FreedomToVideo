@@ -61,7 +61,7 @@ public static class SbomPdfGenerator
             // Summary cards
             double cardWidth = (page.Width.Point - margin * 2 - 20) / 3;
             DrawCard(gfx, margin, y, cardWidth, 46, "응용프로그램", $"{bom.AppName}\nv{bom.AppVersion}", bodyFont, boldFont);
-            DrawCard(gfx, margin + cardWidth + 10, y, cardWidth, 46, "제작자", bom.Author, bodyFont, boldFont);
+            DrawCard(gfx, margin + cardWidth + 10, y, cardWidth, 46, "제작자", $"{bom.Author}\n{bom.Email}", bodyFont, boldFont);
             DrawCard(gfx, margin + (cardWidth + 10) * 2, y, cardWidth, 46, "라이선스", "GNU GPL v3.0 (GPL-3.0)\n전체 소스코드 공개", bodyFont, boldFont);
             y += 60;
 
@@ -165,7 +165,7 @@ public static class SbomPdfGenerator
         gfx.DrawString("Freedom to Video - Traffic Video Analysis Player · Software Bill of Materials (SBOM)",
             new XFont("Malgun Gothic", 9), new XSolidBrush(XColor.FromArgb(0xFF, 0xCB, 0x05)),
             new XRect(34, 52, page.Width.Point - 68, 18), XStringFormats.TopLeft);
-        gfx.DrawString("김현우 (개인 프로젝트)",
+        gfx.DrawString($"{bom.Author} (개인 프로젝트) · {bom.Email}",
             new XFont("Malgun Gothic", 8), XBrushes.White,
             new XRect(34, 72, page.Width.Point - 68, 14), XStringFormats.TopLeft);
         gfx.DrawString("License: GNU General Public License v3.0 (GPL-3.0) · Build date: " + bom.Timestamp.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss"),

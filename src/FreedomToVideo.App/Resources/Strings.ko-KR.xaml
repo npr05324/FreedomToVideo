@@ -581,4 +581,7 @@
     <sys:String x:Key="L.CaptureRedactedPhoto">블러 지정 사진</sys:String>
     <sys:String x:Key="L.SaveRedactedSegment">블러 지정 구간</sys:String>
     <sys:String x:Key="L.TipZoomReset">확대 초기화 (0 · 우클릭 · 더블클릭)</sys:String>
+    <sys:String x:Key="L.Email">이메일</sys:String>
+    <sys:String x:Key="L.EmailCopied">이메일 주소를 복사했습니다.</sys:String>
+    <sys:String x:Key="L.EmailTooltip">클릭하면 메일 앱이 열립니다. (Shift+클릭: 주소 복사)</sys:String>
 </ResourceDictionary>
