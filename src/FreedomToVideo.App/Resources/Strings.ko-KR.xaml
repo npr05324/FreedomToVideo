@@ -194,6 +194,9 @@
     <sys:String x:Key="L.OpenSource">오픈소스 고지</sys:String>
     <sys:String x:Key="L.ProgramInfo">프로그램 정보</sys:String>
     <sys:String x:Key="L.ThirdPartyList">오픈소스 라이브러리</sys:String>
+    <sys:String x:Key="L.DependencyWebsite">공식 사이트</sys:String>
+    <sys:String x:Key="L.OpenDependencyLink">링크 열기</sys:String>
+    <sys:String x:Key="L.DependencyLinkOpenFailed">기본 브라우저에서 링크를 열 수 없습니다.</sys:String>
     <sys:String x:Key="L.GplText">GPL-3.0 전문</sys:String>
     <sys:String x:Key="L.Copyright">Copyright (c) 2026 김현우. Licensed under GNU GPL v3.0.</sys:String>
     <sys:String x:Key="L.ViewLicense">라이선스 전문 보기</sys:String>

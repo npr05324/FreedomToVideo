@@ -194,6 +194,9 @@
     <sys:String x:Key="L.OpenSource">Open-source notices</sys:String>
     <sys:String x:Key="L.ProgramInfo">Program information</sys:String>
     <sys:String x:Key="L.ThirdPartyList">Open-source libraries</sys:String>
+    <sys:String x:Key="L.DependencyWebsite">Official site</sys:String>
+    <sys:String x:Key="L.OpenDependencyLink">Open link</sys:String>
+    <sys:String x:Key="L.DependencyLinkOpenFailed">Could not open the link in your default browser.</sys:String>
     <sys:String x:Key="L.GplText">GPL-3.0 license text</sys:String>
     <sys:String x:Key="L.Copyright">Copyright (c) 2026 Hyunwoo Kim. Licensed under GNU GPL v3.0.</sys:String>
     <sys:String x:Key="L.ViewLicense">View license</sys:String>

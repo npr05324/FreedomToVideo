@@ -3,6 +3,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Navigation;
 using FreedomToVideo.Services;
 
 namespace FreedomToVideo.Views;
@@ -38,12 +39,13 @@ public partial class AboutWindow : Window
             new() { Name = "LibVLCSharp.WPF", Version = "3.10.2", License = "LGPL-2.1-or-later", Purpose = "WPF 통합 지원", Url = "https://code.videolan.org/videolan/LibVLCSharp" },
             new() { Name = "LibVLC (VideoLAN)", Version = "3.0.24", License = "LGPL-2.1+ (일부 GPL)", Purpose = "만능 호환/복구 엔진 코어", Url = "https://www.videolan.org/vlc/" },
             new() { Name = "MediaInfo.Wrapper.Core", Version = "26.10.0", License = "BSD-2-Clause", Purpose = "미디어 메타데이터 분석", Url = "https://github.com/yartat/MP-MediaInfo" },
-            new() { Name = "MediaInfoLib", Version = "26.10", License = "BSD-2-Clause", Purpose = "네이티브 MediaInfo", Url = "https://mediaarea.net/MediaInfo" },
+            new() { Name = "MediaInfoLib", Version = "26.10", License = "BSD-2-Clause", Purpose = "네이티브 MediaInfo", Url = "https://github.com/MediaArea/MediaInfoLib" },
             new() { Name = "MaterialDesignThemes", Version = "5.4.0", License = "MIT", Purpose = "Material Design UI", Url = "https://github.com/MaterialDesignInXAML/MaterialDesignInXamlToolkit" },
             new() { Name = "MaterialDesignColors", Version = "5.4.0", License = "MIT", Purpose = "Material 색상 팔레트", Url = "https://github.com/MaterialDesignInXAML/MaterialDesignInXamlToolkit" },
             new() { Name = "OpenSSL (libcrypto-4)", Version = "4.0.3", License = "Apache-2.0", Purpose = "MediaInfo 네이티브 암호 라이브러리", Url = "https://www.openssl.org" },
             new() { Name = "Brotli", Version = "1.1.0", License = "MIT", Purpose = "OpenSSL 압축 종속 라이브러리", Url = "https://github.com/google/brotli" },
-            new() { Name = "Vortice.Windows / SharpGen.Runtime", Version = "3.8.3 / 2.4.2-beta", License = "MIT", Purpose = "Direct3D11/DirectComposition interop", Url = "https://github.com/amerkoleci/Vortice.Windows" },
+            new() { Name = "Vortice.Windows", Version = "3.8.3", License = "MIT", Purpose = "Direct3D11/DirectComposition interop", Url = "https://github.com/amerkoleci/Vortice.Windows" },
+            new() { Name = "SharpGen.Runtime", Version = "2.4.2-beta", License = "MIT", Purpose = "C++/COM 상호 운용 런타임", Url = "https://github.com/SharpGenTools/SharpGenTools" },
             new() { Name = "Microsoft.Xaml.Behaviors.Wpf", Version = "1.1.142", License = "MIT", Purpose = "WPF XAML 동작 유틸리티", Url = "https://github.com/microsoft/XamlBehaviorsWpf" },
             new() { Name = "PDFsharp", Version = "6.2.4", License = "MIT", Purpose = "메타데이터/참고자료/SBOM PDF 생성", Url = "https://github.com/empira/PDFsharp" },
             new() { Name = ".NET 8 Desktop Runtime", Version = "8.0.32", License = "MIT", Purpose = "Self-contained 오프라인 실행 런타임", Url = "https://dotnet.microsoft.com" },
@@ -52,7 +54,7 @@ public partial class AboutWindow : Window
             new() { Name = "Real-ESRGAN Compact (x4v3)", Version = "x4v3", License = "BSD-3-Clause", Purpose = "번호판 AI 초해상도 화질 보정", Url = "https://github.com/xinntao/Real-ESRGAN" },
             new() { Name = "PaddleOCR (korean_PP-OCRv5_mobile_rec)", Version = "PP-OCRv5", License = "Apache-2.0", Purpose = "오프라인 한국어 번호판 문자 인식(OCR)", Url = "https://github.com/PaddlePaddle/PaddleOCR" },
             new() { Name = "YOLOX-Nano (Megvii)", Version = "0.1.1rc0", License = "Apache-2.0", Purpose = "오프라인 보행자·차량 도로 객체 감지", Url = "https://github.com/Megvii-BaseDetection/YOLOX" },
-            new() { Name = "YuNet (OpenCV Zoo)", Version = "2023mar", License = "MIT", Purpose = "초경량 오프라인 얼굴 탐지 (개인정보 비식별용)", Url = "https://github.com/opencv/opencv_zoo" },
+            new() { Name = "YuNet (OpenCV Zoo)", Version = "2023mar", License = "MIT", Purpose = "초경량 오프라인 얼굴 탐지 (개인정보 비식별용)", Url = "https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet" },
             new() { Name = "Pretendard GOV", Version = "1.3.9", License = "SIL Open Font License 1.1", Purpose = "KRDS 공식 서체 (단독 OFL-1.1 적용)", Url = "https://github.com/orioncactus/pretendard" },
             new() { Name = "Microsoft VC++ Redistributable", Version = "14.44", License = "MS VC++ Redistributable (Aggregate)", Purpose = "설치 시 별도 실행되는 네이티브 C/C++ 런타임", Url = "https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist" }
         };
@@ -162,6 +164,22 @@ public partial class AboutWindow : Window
             ToastService.Instance.ShowLocalized("L.EmailCopied", ToastKind.Success);
         else
             ToastService.Instance.ShowLocalized("L.ClipboardBusy", ToastKind.Warning);
+    }
+
+    private void DependencyLink_RequestNavigate(object sender, RequestNavigateEventArgs e)
+    {
+        e.Handled = true;
+        if (e.Uri is not { IsAbsoluteUri: true } || e.Uri.Scheme != Uri.UriSchemeHttps) return;
+
+        try
+        {
+            Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("Dependency link failed to open: " + ex.Message);
+            ToastService.Instance.ShowLocalized("L.DependencyLinkOpenFailed", ToastKind.Warning);
+        }
     }
 
     private void ViewThirdPartyNotices_Click(object sender, RoutedEventArgs e)

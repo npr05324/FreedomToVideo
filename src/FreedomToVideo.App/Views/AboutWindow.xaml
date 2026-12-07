@@ -127,10 +127,25 @@
                         <ListView.View>
                             <GridView ColumnHeaderContainerStyle="{StaticResource KrdsColumnHeaderStyle}">
                                 <GridViewColumn Header="Component" Width="190" DisplayMemberBinding="{Binding Name}" />
-                                <GridViewColumn Header="Version" Width="110" DisplayMemberBinding="{Binding Version}" />
-                                <GridViewColumn Header="License" Width="160" DisplayMemberBinding="{Binding License}" />
-                                <GridViewColumn Header="Purpose" Width="230" DisplayMemberBinding="{Binding Purpose}" />
-                                <GridViewColumn Header="URL" Width="220" DisplayMemberBinding="{Binding Url}" />
+                                <GridViewColumn Width="95">
+                                    <GridViewColumn.Header>
+                                        <TextBlock Text="{DynamicResource L.DependencyWebsite}" />
+                                    </GridViewColumn.Header>
+                                    <GridViewColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock>
+                                                <Hyperlink NavigateUri="{Binding Url}" RequestNavigate="DependencyLink_RequestNavigate"
+                                                           Foreground="{DynamicResource PoliceAccentBrush}" ToolTip="{Binding Url}"
+                                                           AutomationProperties.HelpText="{Binding Url}">
+                                                    <Run Text="{DynamicResource L.OpenDependencyLink}" />
+                                                </Hyperlink>
+                                            </TextBlock>
+                                        </DataTemplate>
+                                    </GridViewColumn.CellTemplate>
+                                </GridViewColumn>
+                                <GridViewColumn Header="Version" Width="132" DisplayMemberBinding="{Binding Version}" />
+                                <GridViewColumn Header="License" Width="150" DisplayMemberBinding="{Binding License}" />
+                                <GridViewColumn Header="Purpose" Width="208" DisplayMemberBinding="{Binding Purpose}" />
                             </GridView>
                         </ListView.View>
                     </ListView>
