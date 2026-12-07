@@ -1,0 +1,11 @@
+﻿Synthetic Test Fixtures — License & Privacy Notice
+==================================================
+All image files in this directory (synth_face_*.jpg) are 100% AI-generated fictional scenes.
+They contain zero photographs of real human beings, zero personally identifiable information (PII),
+and carry zero third-party copyright or portrait-right restrictions.
+
+anonymized-road.png is frame 001-121.jpg from Sama Drives California, by SamaAI.
+Source: https://huggingface.co/datasets/SamaAI/sama-drives-california
+License: Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/)
+The source anonymizes faces and license plates. This copy was re-encoded as PNG
+without source metadata. The image retains its separate CC BY 4.0 license.

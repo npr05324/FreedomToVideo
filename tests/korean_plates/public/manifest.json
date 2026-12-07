@@ -1,0 +1,11 @@
+[
+  {
+    "file": "reflective-specimen.png",
+    "mode": "closeup",
+    "expectedPlate": "123가 4568",
+    "expectedColor": "자가용 (흰색)",
+    "description": "정부 기관이 공개한 8자리 반사필름식 번호판 견본",
+    "license": "Public domain (government sample as documented by Wikimedia Commons)",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Republic_of_Korea_euro_license_plate.jpg"
+  }
+]

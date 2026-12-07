@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Platforms>x64;x86</Platforms>
+    <PlatformTarget>$(Platform)</PlatformTarget>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\FreedomToVideo.App\FreedomToVideo.App.csproj" />
+  </ItemGroup>
+  <Target Name="CopyModelsToBenchOutput" AfterTargets="Build">
+    <ItemGroup>
+      <BenchModels Include="$(MSBuildThisFileDirectory)..\..\..\third_party\native\models\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(BenchModels)"
+          DestinationFiles="@(BenchModels->'$(OutDir)runtime\models\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+  </Target>
+</Project>
