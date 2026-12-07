@@ -1,0 +1,149 @@
+{
+  "schema": "FreedomToVideo-native-dependencies/1",
+  "components": [
+    {
+      "type": "library",
+      "name": "FFmpeg (GPL shared, win64)",
+      "version": "n9.0.2",
+      "license": "GPL-3.0-or-later",
+      "purl": "pkg:generic/ffmpeg@9.0.2?arch=x86_64&distro=windows",
+      "description": "Precision decoding, lossless remuxing, NAL carving and keyframe indexing (x64)."
+    },
+    {
+      "type": "library",
+      "name": "FFmpeg (GPL shared, win32)",
+      "version": "n6.0",
+      "license": "GPL-3.0-or-later",
+      "purl": "pkg:generic/ffmpeg@6.0?arch=x86&distro=windows",
+      "description": "Lossless remuxing and ffprobe for 32-bit installations."
+    },
+    {
+      "type": "library",
+      "name": "VideoLAN LibVLC (Windows)",
+      "version": "3.0.24",
+      "license": "LGPL-2.1-or-later",
+      "purl": "pkg:nuget/VideoLAN.LibVLC.Windows@3.0.24",
+      "description": "Compatibility and damaged-file recovery engine with offline plugins."
+    },
+    {
+      "type": "library",
+      "name": "MediaInfoLib",
+      "version": "26.10",
+      "license": "BSD-2-Clause",
+      "purl": "pkg:nuget/MediaInfo.Core.Native@26.10.0",
+      "description": "Native media metadata analysis library."
+    },
+    {
+      "type": "library",
+      "name": "OpenSSL (libcrypto-4)",
+      "version": "4.0.3",
+      "license": "Apache-2.0",
+      "purl": "pkg:generic/openssl@4.0.3?distro=windows",
+      "description": "Cryptographic library bundled with MediaInfoLib native runtime."
+    },
+    {
+      "type": "library",
+      "name": "Brotli",
+      "version": "1.1.0",
+      "license": "MIT",
+      "purl": "pkg:generic/brotli@1.1.0?distro=windows",
+      "description": "Compression dependency loaded statically by OpenSSL libcrypto-4."
+    },
+    {
+      "type": "framework",
+      "name": "Microsoft .NET Desktop Runtime (self-contained deployment)",
+      "version": "8.0.32",
+      "license": "MIT",
+      "purl": "pkg:generic/dotnet-runtime@8.0.32?distro=windows",
+      "description": "Bundled by the self-contained publish; no online download at install time."
+    },
+    {
+      "type": "library",
+      "name": "Microsoft Visual C++ Redistributable",
+      "version": "14.44",
+      "license": "Microsoft Visual C++ Redistributable License",
+      "purl": "pkg:generic/vcredist@14.44?arch=x86_64",
+      "description": "Native C/C++ runtime required by FFmpeg, VLC and MediaInfo. Installed offline as an aggregate component."
+    },
+    {
+      "type": "library",
+      "name": "Inno Setup",
+      "version": "6.7.3",
+      "license": "Inno Setup License",
+      "purl": "pkg:generic/inno-setup@6.7.3",
+      "description": "Build-time installer generator (not shipped as a runtime component)."
+    },
+    {
+      "type": "library",
+      "name": "Pretendard GOV",
+      "version": "1.3.9",
+      "license": "OFL-1.1",
+      "purl": "pkg:generic/pretendard-gov@1.3.9",
+      "description": "KRDS official typeface, embedded offline as OTF (Regular/Bold) under standalone SIL OFL-1.1."
+    },
+    {
+      "type": "library",
+      "name": "CycloneDX .NET tool",
+      "version": "6.3.1",
+      "license": "Apache-2.0",
+      "purl": "pkg:nuget/CycloneDX@6.3.1",
+      "description": "Build-time SBOM generator (offline cache; fallback generator is built into the repository)."
+    },
+    {
+      "type": "library",
+      "name": "Microsoft.ML.OnnxRuntime.DirectML",
+      "version": "1.20.1",
+      "license": "MIT",
+      "purl": "pkg:nuget/Microsoft.ML.OnnxRuntime.DirectML@1.20.1",
+      "description": "ONNX Runtime native inference engine with DirectML execution provider (MIT)."
+    },
+    {
+      "type": "library",
+      "name": "Microsoft.ML.OnnxRuntime.Managed",
+      "version": "1.20.1",
+      "license": "MIT",
+      "purl": "pkg:nuget/Microsoft.ML.OnnxRuntime.Managed@1.20.1",
+      "description": "Managed .NET bindings for ONNX Runtime (MIT)."
+    },
+    {
+      "type": "data",
+      "name": "open-image-models (YOLOv9t License Plate Detector)",
+      "version": "0.6.0",
+      "license": "MIT",
+      "purl": "pkg:generic/open-image-models-yolov9t-lp@0.6.0",
+      "description": "Offline Korean vehicle and motorcycle license plate detection ONNX weights (ankandrew/open-image-models)."
+    },
+    {
+      "type": "data",
+      "name": "Real-ESRGAN Compact (realesr-general-x4v3)",
+      "version": "4.0",
+      "license": "BSD-3-Clause",
+      "purl": "pkg:generic/realesr-general-x4v3@4.0",
+      "description": "Offline 4x plate super-resolution ONNX weights (xinntao/Real-ESRGAN)."
+    },
+    {
+      "type": "data",
+      "name": "PaddleOCR (korean_PP-OCRv5_mobile_rec)",
+      "version": "5.0",
+      "license": "Apache-2.0",
+      "purl": "pkg:generic/paddleocr-korean-ppocrv5@5.0",
+      "description": "Offline Korean license plate & OSD timestamp recognition ONNX weights and dictionary."
+    },
+    {
+      "type": "data",
+      "name": "YOLOX-Nano (Megvii Road Object Detector)",
+      "version": "0.1.1rc0",
+      "license": "Apache-2.0",
+      "purl": "pkg:generic/yolox-nano@0.1.1rc0",
+      "description": "Offline pedestrian/vehicle/bicycle road scene detection ONNX weights."
+    },
+    {
+      "type": "data",
+      "name": "YuNet (OpenCV Zoo Face Detector)",
+      "version": "2023mar",
+      "license": "MIT",
+      "purl": "pkg:generic/opencv-zoo-yunet@2023mar",
+      "description": "Offline lightweight face detection ONNX weights used strictly for privacy redaction."
+    }
+  ]
+}
