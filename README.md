@@ -131,7 +131,7 @@ cd <저장소 폴더>
 # 빌드·실행에 필요한 DLL/모델/설치 구성요소 받기 (약 300MB)
 powershell -ExecutionPolicy Bypass -File .\build\Get-Dependencies.ps1
 
-# (선택) 인터넷이 없는 PC에서 빌드할 때 필요한 NuGet 패키지까지 받기 (추가 약 600MB)
+# (선택) 인터넷이 없는 PC에서 빌드할 때 필요한 NuGet 패키지까지 받기 (추가 약 650MB)
 powershell -ExecutionPolicy Bypass -File .\build\Get-Dependencies.ps1 -IncludeNuGet
 
 # 이미 받아 둔 파일만 검사 (다운로드 없음)
@@ -145,7 +145,7 @@ powershell -ExecutionPolicy Bypass -File .\build\Get-Dependencies.ps1 -VerifyOnl
 | MediaInfoLib 26.10 | `third_party/native/{x64,x86}/mediainfo` | nuget.org `MediaInfo.Core.Native` | BSD-2-Clause |
 | AI 모델 6종 (번호판·OCR·초해상도·도로 객체·얼굴) | `third_party/native/models` | GitHub / Hugging Face 원 저자 배포본 | MIT / Apache-2.0 / BSD-3 |
 | VC++ 재배포 패키지 x64/x86 | `third_party/installer` | Microsoft (aka.ms) | Microsoft 재배포 라이선스 |
-| NuGet 패키지 37개 (`-IncludeNuGet`) | `third_party/nuget` | nuget.org | 각 패키지 라이선스 |
+| NuGet 패키지 44개 (`-IncludeNuGet`, .NET 8 대상·런타임 팩 포함) | `third_party/nuget` | nuget.org | 각 패키지 라이선스 |
 
 - 받은 파일은 모두 `build/dependencies.lock.json`에 기록된 **SHA-256 해시와 대조**합니다.
   값이 다르면 빌드를 멈춥니다. VC++ 재배포 패키지만은 Microsoft가 같은 주소에서
@@ -167,6 +167,10 @@ powershell -ExecutionPolicy Bypass -File .\build\Build-Release.ps1 -Offline -Ver
 # 설치 파일 없이 앱/SBOM만
 powershell -ExecutionPolicy Bypass -File .\build\Build-Release.ps1 -SkipInstaller
 ```
+
+- 오프라인 빌드 PC에는 .NET SDK **10.0.402**를 설치하세요. 잠금 파일의 .NET 8 팩(8.0.32)은 이 SDK 기준입니다.
+  다른 SDK는 다른 버전의 팩을 요구할 수 있어 오프라인 복원이 실패할 수 있습니다. 더 새로운 10.0 SDK가 함께 설치돼 있으면
+  `global.json` 규칙에 따라 그쪽이 선택되니 주의하세요.
 
 ### 산출물
 ```

@@ -317,6 +317,24 @@
                       "sha256":  "9f07482559087088a4dba4ae76eeeee1fad3f7077a92ccfbdb439c6bc2964c09"
                   },
                   {
+                      "id":  "microsoft.aspnetcore.app.ref",
+                      "version":  "8.0.32",
+                      "size":  4372852,
+                      "sha256":  "0639c3e6b710d1c1808bc91817b3af1b0ba1dca61dc79b4c57d8b1bbd3dac2e3"
+                  },
+                  {
+                      "id":  "microsoft.aspnetcore.app.runtime.win-x64",
+                      "version":  "8.0.32",
+                      "size":  12188335,
+                      "sha256":  "45c80db007781f6a825fc9fe0c288216117187ca92c5064abef016f7ef8291a2"
+                  },
+                  {
+                      "id":  "microsoft.aspnetcore.app.runtime.win-x86",
+                      "version":  "8.0.32",
+                      "size":  11407511,
+                      "sha256":  "cd11ec73edd5643164a95e846973b58e6a60c96ef71e55b2995c2ab3f223b67b"
+                  },
+                  {
                       "id":  "microsoft.extensions.dependencyinjection.abstractions",
                       "version":  "8.0.2",
                       "size":  278862,
@@ -341,6 +359,24 @@
                       "sha256":  "137f541f349387d65ebec9048afc310bd1296c57ee233c8d2262d858e4969cb3"
                   },
                   {
+                      "id":  "microsoft.netcore.app.host.win-x64",
+                      "version":  "8.0.32",
+                      "size":  5488632,
+                      "sha256":  "32d48bdbce29ec3c57917ca2aae2aa5fc71302702780c099b9f122842bccd789"
+                  },
+                  {
+                      "id":  "microsoft.netcore.app.host.win-x86",
+                      "version":  "8.0.32",
+                      "size":  4672347,
+                      "sha256":  "56347fe9f51e93027bf5669f8062df16e54ea9bae04b09f6040f0cb97d4f75e5"
+                  },
+                  {
+                      "id":  "microsoft.netcore.app.ref",
+                      "version":  "8.0.32",
+                      "size":  6767209,
+                      "sha256":  "6088b3ebfe5af44511eaf8d592e029e1ef870da01b1fcb80aa790a6536bc14db"
+                  },
+                  {
                       "id":  "microsoft.netcore.app.runtime.win-x64",
                       "version":  "8.0.32",
                       "size":  36218424,
@@ -351,6 +387,12 @@
                       "version":  "8.0.32",
                       "size":  33504757,
                       "sha256":  "c19ad179718b056849a5a565539fa34ed2c5bdd5202c7d13aec481fb5af48e23"
+                  },
+                  {
+                      "id":  "microsoft.windowsdesktop.app.ref",
+                      "version":  "8.0.32",
+                      "size":  4447564,
+                      "sha256":  "06db0f4f3c186c63b0db69a8a3a86b8f5c9569d942650026440f7bd70fd48eba"
                   },
                   {
                       "id":  "microsoft.windowsdesktop.app.runtime.win-x64",
