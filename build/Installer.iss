@@ -5,7 +5,7 @@
 ;  One setup EXE contains:
 ;    * Self-contained x64 .NET 8 app + x64 FFmpeg/LibVLC/MediaInfo/DirectML/AI models
 ;    * Self-contained x86 .NET 8 app + x86 FFmpeg/LibVLC/MediaInfo/AI models
-;    * Offline Microsoft Visual C++ Redistributable installers (VC++ is installed only when missing)
+;    * Offline Microsoft Visual C++ Redistributable installers (VC++ is installed when missing or older)
 ;
 ;  The correct architecture is selected automatically on the target PC.
 ;  Nothing is downloaded during installation.
@@ -88,9 +88,11 @@ Source: "{#SourceRoot}\x64\*"; DestDir: "{app}"; Flags: ignoreversion recursesub
 ; 32-bit application payload
 Source: "{#SourceRoot}\x86\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: not Is64BitInstallMode
 
-; Offline prerequisite installers (selected architecture only; app already bundles self-contained .NET 8 runtime)
-Source: "{#RedistDir}\VC_redist.x64.exe"; DestDir: "{tmp}\redist"; Flags: deleteafterinstall; Check: Is64BitInstallMode
-Source: "{#RedistDir}\VC_redist.x86.exe"; DestDir: "{tmp}\redist"; Flags: deleteafterinstall; Check: not Is64BitInstallMode
+; Offline prerequisite installers (selected architecture only; app already bundles self-contained .NET 8 runtime).
+; Run from AfterInstall rather than [Run] so the exit code is visible: when the old runtime
+; is in use, the redistributable finishes with 3010 and Setup must ask for a restart.
+Source: "{#RedistDir}\VC_redist.x64.exe"; DestDir: "{tmp}\redist"; Flags: deleteafterinstall; Check: Is64BitInstallMode; AfterInstall: InstallVCRedist('x64')
+Source: "{#RedistDir}\VC_redist.x86.exe"; DestDir: "{tmp}\redist"; Flags: deleteafterinstall; Check: not Is64BitInstallMode; AfterInstall: InstallVCRedist('x86')
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"
@@ -189,10 +191,9 @@ Root: HKLM; Subkey: "Software\Classes\.sec\OpenWithProgids"; ValueType: string; 
 Root: HKLM; Subkey: "Software\Classes\.bvf\OpenWithProgids"; ValueType: string; ValueName: "{#ProgId}"; ValueData: ""; Flags: uninsdeletevalue; Tasks: associate
 
 [Run]
-; VC++ runtime (only if missing), then the self-contained app.
-Filename: "{tmp}\redist\VC_redist.x64.exe"; Parameters: "/install /quiet /norestart"; StatusMsg: "Microsoft Visual C++ 2015-2022 x64 재배포 패키지 설치 중..."; Flags: waituntilterminated runhidden; Check: Is64BitInstallMode and NeedsVCRedist64
-Filename: "{tmp}\redist\VC_redist.x86.exe"; Parameters: "/install /quiet /norestart"; StatusMsg: "Microsoft Visual C++ 2015-2022 x86 재배포 패키지 설치 중..."; Flags: waituntilterminated runhidden; Check: (not Is64BitInstallMode) and NeedsVCRedist32
-Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent runasoriginaluser
+; The VC++ runtime is installed from [Files] AfterInstall (see InstallVCRedist).
+; Launching is skipped while a restart is pending: the old runtime stays loaded until then.
+Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent runasoriginaluser; Check: not VCRedistRestartPending
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\runtime"
@@ -200,6 +201,9 @@ Type: filesandordirs; Name: "{app}\licenses"
 Type: filesandordirs; Name: "{app}\logs"
 
 [Code]
+var
+  VCRedistRestartRequired: Boolean;
+
 function RegDwordIsOne(RootKey: Integer; const SubKey, ValueName: string): Boolean;
 var
   Value: Cardinal;
@@ -207,12 +211,71 @@ begin
   Result := RegQueryDWordValue(RootKey, SubKey, ValueName, Value) and (Value = 1);
 end;
 
-function NeedsVCRedist64: Boolean;
+{ Reads the VC++ 2015-2022 runtime version that the redistributable registers. }
+function GetInstalledVCRedistVersion(RootKey: Integer; const Arch: string; var Version: Int64): Boolean;
+var
+  SubKey: string;
+  Major, Minor, Bld, Rbld: Cardinal;
 begin
-  Result := not RegDwordIsOne(HKLM64, 'SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64', 'Installed');
+  SubKey := 'SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\' + Arch;
+  Result := RegDwordIsOne(RootKey, SubKey, 'Installed') and
+            RegQueryDWordValue(RootKey, SubKey, 'Major', Major) and
+            RegQueryDWordValue(RootKey, SubKey, 'Minor', Minor) and
+            RegQueryDWordValue(RootKey, SubKey, 'Bld', Bld);
+  if not Result then Exit;
+  if not RegQueryDWordValue(RootKey, SubKey, 'Rbld', Rbld) then Rbld := 0;
+  Version := PackVersionComponents(Major, Minor, Bld, Rbld);
 end;
 
-function NeedsVCRedist32: Boolean;
+{ "Installed" alone is not enough. PCs from the Windows 10 1803 era often carry the 2015,
+  2017 or 2019 runtime, while ONNX Runtime is built with a newer toolset and needs
+  msvcp140.dll and vcruntime140_1.dll at least as new as the bundled redistributable. }
+function VCRedistIsCurrent(const Arch, Installer: string): Boolean;
+var
+  RootKey: Integer;
+  Installed, Bundled: Int64;
 begin
-  Result := not RegDwordIsOne(HKLM32, 'SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x86', 'Installed');
+  Result := False;
+  if not GetPackedVersion(Installer, Bundled) then
+  begin
+    Log('Could not read the version of ' + Installer + '; installing the VC++ runtime.');
+    Exit;
+  end;
+  if Arch = 'x64' then RootKey := HKLM64 else RootKey := HKLM32;
+  if not GetInstalledVCRedistVersion(RootKey, Arch, Installed) then
+  begin
+    Log('VC++ ' + Arch + ' runtime not registered; bundled ' + VersionToStr(Bundled) + '.');
+    Exit;
+  end;
+  Result := ComparePackedVersion(Installed, Bundled) >= 0;
+  Log('VC++ ' + Arch + ' runtime installed ' + VersionToStr(Installed) + ', bundled ' + VersionToStr(Bundled) + '.');
+end;
+
+procedure InstallVCRedist(const Arch: string);
+var
+  Installer: string;
+  ResultCode: Integer;
+begin
+  Installer := ExpandConstant('{tmp}\redist\VC_redist.' + Arch + '.exe');
+  if VCRedistIsCurrent(Arch, Installer) then Exit;
+
+  WizardForm.StatusLabel.Caption := 'Microsoft Visual C++ 2015-2022 ' + Arch + ' 재배포 패키지 설치 중...';
+  if not Exec(Installer, '/install /quiet /norestart', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+  begin
+    Log('VC++ ' + Arch + ' redistributable could not be started: ' + SysErrorMessage(ResultCode));
+    Exit;
+  end;
+  Log('VC++ ' + Arch + ' redistributable exit code: ' + IntToStr(ResultCode));
+  { 3010: success, restart required (the old runtime was in use); 1641: restart initiated. }
+  if (ResultCode = 3010) or (ResultCode = 1641) then VCRedistRestartRequired := True;
+end;
+
+function VCRedistRestartPending: Boolean;
+begin
+  Result := VCRedistRestartRequired;
+end;
+
+function NeedRestart: Boolean;
+begin
+  Result := VCRedistRestartRequired;
 end;

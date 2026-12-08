@@ -25,12 +25,16 @@ public sealed class HardwareProbeSnapshot
     public GpuAdapterInfo? BestGpu { get; init; }
     public bool HasNpu => Npus.Count > 0;
     public int OsBuild { get; init; }
-    public bool SupportsDirectMl => Environment.Is64BitProcess && OsBuild >= 18362 && (BestGpu is not null || HasNpu);
+    public bool SupportsDirectMl => Environment.Is64BitProcess && OsBuild >= AiAcceleratorService.DirectMlMinimumOsBuild && (BestGpu is not null || HasNpu);
 
     public string DeviceSummaryText
     {
         get
         {
+            // GPUs/NPUs are not probed below 1903, so "not detected" would be misleading there.
+            if (OsBuild < AiAcceleratorService.DirectMlMinimumOsBuild)
+                return $"CPU 전용 환경 (GPU/NPU 가속은 Windows 10 1903 이상 필요, 현재 빌드 {OsBuild})";
+
             var parts = new List<string>();
             if (HasNpu) parts.Add($"NPU: {string.Join(", ", Npus)}");
             if (Gpus.Count > 0) parts.Add($"GPU: {string.Join(", ", Gpus.Select(g => g.Description))}");
@@ -48,6 +52,12 @@ public sealed class AiAcceleratorService
 {
     /// <summary>PCI vendor ID used by Microsoft software and virtual display adapters.</summary>
     public const uint MicrosoftAdapterVendorId = 0x1414;
+
+    /// <summary>
+    /// Windows 10 1903 is the first build with an inbox System32\DirectML.dll (it is never bundled).
+    /// Older builds such as 1803/1809 skip GPU/NPU probing and run every model on the CPU provider.
+    /// </summary>
+    public const int DirectMlMinimumOsBuild = 18362;
 
     public static AiAcceleratorService Instance { get; } = new();
 
@@ -99,7 +109,7 @@ public sealed class AiAcceleratorService
                         && !_dmlRuntimeFailed
                         && _mode != AiAccelerationMode.CpuOnly
                         && Environment.Is64BitProcess
-                        && hw.OsBuild >= 18362;
+                        && hw.OsBuild >= DirectMlMinimumOsBuild;
 
         if (allowDml)
         {
@@ -146,7 +156,8 @@ public sealed class AiAcceleratorService
 
         using SessionOptions cpuOpts = BuildCpuOptions();
         InferenceSession cpu = new(modelPath, cpuOpts);
-        activeProvider = !Environment.Is64BitProcess && _mode == AiAccelerationMode.Auto
+        // x86 never uses DirectML, so every acceleration preference ends here with the same label.
+        activeProvider = !Environment.Is64BitProcess && _mode != AiAccelerationMode.CpuOnly
             ? "CPU (32비트 x86 안정 모드)"
             : "CPU (ONNX Runtime)";
         if (_activeSummary == "CPU (초기화 대기)") _activeSummary = activeProvider;
@@ -199,7 +210,7 @@ public sealed class AiAcceleratorService
         var gpus = new List<GpuAdapterInfo>();
         var npus = new List<string>();
 
-        if (osBuild >= 18362)
+        if (osBuild >= DirectMlMinimumOsBuild)
         {
             TryEnumerateDxgiGpus(gpus);
             TryEnumerateComputeAcceleratorNpus(npus);

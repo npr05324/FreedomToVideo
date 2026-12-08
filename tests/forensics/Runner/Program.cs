@@ -1586,6 +1586,11 @@ internal static class Program
         Assert(hw.Gpus.All(g => g.VendorId != AiAcceleratorService.MicrosoftAdapterVendorId),
             $"Microsoft software/virtual display adapters must not be listed as GPUs [{summary}].");
 
+        // Windows 10 1803 (17134) has no inbox DirectML: CPU only, and the UI must say why.
+        var win10v1803 = new HardwareProbeSnapshot { OsBuild = 17134 };
+        Assert(!win10v1803.SupportsDirectMl && win10v1803.DeviceSummaryText.Contains("1903", StringComparison.Ordinal),
+            $"Windows 10 1803 snapshot must be CPU-only with the 1903 requirement, got '{win10v1803.DeviceSummaryText}'.");
+
         string yunetModel = Path.Combine(AppContext.BaseDirectory, "runtime", "models", "face_detection_yunet_2023mar.onnx");
         Assert(File.Exists(yunetModel), $"YuNet model missing at {yunetModel}");
 

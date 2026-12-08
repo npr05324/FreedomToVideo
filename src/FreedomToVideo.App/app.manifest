@@ -22,6 +22,9 @@
       <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true/pm</dpiAware>
       <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2, PerMonitor</dpiAwareness>
       <longPathAware xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">true</longPathAware>
+      <!-- Honoured from Windows 10 1903 only. On 1803/1809 the process keeps the system code page
+           (CP949 on Korean Windows); Korean paths still work because FFmpeg and LibVLC receive UTF-8,
+           and MediaInfo, ONNX Runtime and the app's Win32 calls receive UTF-16. -->
       <activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage>
     </windowsSettings>
   </application>
