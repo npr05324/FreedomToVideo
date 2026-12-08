@@ -1,5 +1,8 @@
 # 영상에 자유를 (Freedom to Video)
 
+[![Windows CI/CD 빌드 상태](https://github.com/npr05324/FreedomToVideo/actions/workflows/windows.yml/badge.svg?branch=main&event=push)](https://github.com/npr05324/FreedomToVideo/actions/workflows/windows.yml?query=branch%3Amain+event%3Apush)
+[릴리스](https://github.com/npr05324/FreedomToVideo/releases) · [버전 태그](https://github.com/npr05324/FreedomToVideo/tags)
+
 > 교통 관련 영상을 위한 고성능 영상 시청·분석 툴
 > **김현우** · 개인 프로젝트 (소속 기관과 무관)
 > npr05324@police.go.kr
@@ -15,6 +18,32 @@
 C# WPF (.NET 8)로 작성된 Windows 데스크톱 미디어 분석 애플리케이션입니다.
 표준 영상, 다채널 블랙박스, CCTV 전용 포맷, 충격으로 인덱스가 파손된 AVI까지
 **읽기 전용 원본 보존** 원칙으로 열람·분석할 수 있습니다.
+
+## 화면으로 보는 사용법
+
+### 영상 열기와 프레임 탐색
+
+![익명화된 도로 영상이 열린 앱에서 타임라인과 프레임 이동 버튼이 보이는 화면](docs/readme-images/playback.jpg)
+
+**열기**(`Ctrl+O`)를 누르거나 영상을 앱 창에 끌어다 놓으세요. `Space`로 재생과 일시정지를 전환하고, 일시정지 상태에서 `,` / `.` 키로 한 프레임씩 이동할 수 있습니다. 화면을 확대하려면 영상 위에서 마우스 휠을 돌리세요.
+
+### 영상 보정
+
+![오른쪽 영상 보정 패널에 회전·반전, 판독 프리셋, 밝기·대비·채도 조절이 표시된 화면](docs/readme-images/video-adjustments.jpg)
+
+**영상 보정**(`Ctrl+K`)을 열어 밝기·대비·채도를 조절하거나, 화면에 맞춰 **야간 증폭**, **역광 억제**, **번호판 고대비**를 선택하세요. **색상 보정 전 보기**로 적용 전 화면을 확인할 수 있습니다.
+
+### AI 번호판 읽기
+
+![공개 번호판 견본을 분석한 뒤 오른쪽 패널에 판독 후보가 표시된 화면](docs/readme-images/plate-reading.jpg)
+
+번호판이 가장 선명한 프레임에서 **번호판 읽기**(`Ctrl+L`)를 누르세요. 오른쪽 패널에 표시된 후보를 영상과 대조하세요. 후보가 불분명하면 **상세 판독**을 눌러 다시 살펴볼 수 있습니다.
+
+### 캡처와 구간 저장
+
+현재 장면은 **프레임 캡처**(`Ctrl+S`)로 저장하세요. 짧은 클립이 필요하면 시작점에서 **A 설정**, 끝점에서 **B 설정**을 누른 다음 **구간 저장**(`Ctrl+Shift+S`)으로 MP4를 만드세요.
+
+화면 예시에 사용한 샘플은 SamaAI의 익명화된 도로 프레임을 MP4로 변환한 영상과 공개 반사필름 번호판 견본입니다. [도로 프레임 출처](https://huggingface.co/datasets/SamaAI/sama-drives-california) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · [번호판 견본 출처](https://commons.wikimedia.org/wiki/File:Republic_of_Korea_euro_license_plate.jpg)
 
 ---
 
