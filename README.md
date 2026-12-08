@@ -116,7 +116,7 @@ C# WPF (.NET 8)로 작성된 Windows 데스크톱 미디어 분석 애플리케�
 - Windows 10 호환성·탐색 진단: [docs/WINDOWS10.md](docs/WINDOWS10.md)
 - .NET 8 Desktop Runtime (설치 파일이 자동 설치)
 - VC++ 2015-2022 재배포 패키지 (설치 파일이 자동 설치)
-- 빌드 PC: .NET SDK 8 이상, Inno Setup 6(설치 파일 생성 시)
+- 빌드 PC: .NET SDK 10.0.402 이상의 10.0 버전(`global.json`), Inno Setup 6(설치 파일 생성 시)
 
 ### 의존성 파일 받기 (저장소를 처음 받은 뒤 1회)
 
@@ -397,3 +397,9 @@ GPL-3.0 제6조에 따라 전체 소스코드와 빌드/패키징 스크립트�
 번호판 기본 테스트는 정부 기관의 공개 견본을 사용합니다. 별도 데이터셋은
 `manifest.json`과 `images/`를 갖춘 로컬 폴더를 `-DatasetDir`로 지정할 수 있습니다.
 실제 번호판·얼굴이 포함된 원본, 분석 결과, 로그는 저장소 밖에 보관하세요.
+
+## 12. GitHub Actions
+
+- `main` 푸시와 `main` 대상 Pull Request에서 Windows 빌드, 영상 분석 회귀 테스트, 한국 번호판 벤치마크를 실행합니다. `README.md`나 `docs/`만 바꾼 경우에는 실행하지 않습니다.
+- **Actions → Windows CI and delivery → Run workflow**에서 설치 패키지 생성을 시험할 수 있습니다. 결과는 실행 화면의 **Artifacts**에 14일간 보관합니다.
+- `v1.2.3` 형식의 버전 태그를 푸시하면 같은 테스트를 통과한 뒤 x64/x86 통합 설치 파일, SBOM, SHA-256 체크섬을 GitHub Releases 초안에 첨부합니다. 초안은 검토 후 GitHub에서 게시할 수 있습니다.
