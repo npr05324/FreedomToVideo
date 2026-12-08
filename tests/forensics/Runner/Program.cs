@@ -1583,6 +1583,8 @@ internal static class Program
         HardwareProbeSnapshot hw = AiAcceleratorService.Instance.GetHardwareSnapshot();
         string summary = hw.DeviceSummaryText;
         Assert(!string.IsNullOrWhiteSpace(summary), "AiAcceleratorService hardware summary is empty.");
+        Assert(hw.Gpus.All(g => g.VendorId != AiAcceleratorService.MicrosoftAdapterVendorId),
+            $"Microsoft software/virtual display adapters must not be listed as GPUs [{summary}].");
 
         string yunetModel = Path.Combine(AppContext.BaseDirectory, "runtime", "models", "face_detection_yunet_2023mar.onnx");
         Assert(File.Exists(yunetModel), $"YuNet model missing at {yunetModel}");
@@ -1595,14 +1597,8 @@ internal static class Program
                 yunetModel, allowHardwareAcceleration: true, out string autoProvider, out bool autoUsingDml);
             Assert(autoSess is not null && !string.IsNullOrWhiteSpace(autoProvider),
                 "Auto provider name missing.");
-            // Hosted CI VMs can report display adapters that DirectML cannot use. CI sets
-            // FTV_EXPECT_DIRECTML=0 so only the CPU fallback path is required there.
-            bool expectDml = Environment.Is64BitProcess && hw.SupportsDirectMl
-                             && Environment.GetEnvironmentVariable("FTV_EXPECT_DIRECTML") != "0";
-            if (expectDml)
+            if (Environment.Is64BitProcess && hw.SupportsDirectMl)
                 Assert(autoUsingDml, $"Expected x64 DirectML active on GPU/NPU host [{summary}], got '{autoProvider}'");
-            else
-                Console.WriteLine($"      Auto -> {autoProvider} [{summary}]");
 
             if (!hw.HasNpu)
             {

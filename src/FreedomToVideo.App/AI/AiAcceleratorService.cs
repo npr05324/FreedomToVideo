@@ -46,6 +46,9 @@ public sealed class HardwareProbeSnapshot
 /// </summary>
 public sealed class AiAcceleratorService
 {
+    /// <summary>PCI vendor ID used by Microsoft software and virtual display adapters.</summary>
+    public const uint MicrosoftAdapterVendorId = 0x1414;
+
     public static AiAcceleratorService Instance { get; } = new();
 
     private readonly object _probeLock = new();
@@ -237,6 +240,10 @@ public sealed class AiAcceleratorService
                         {
                             const uint DxgiAdapterFlagSoftware = 2;
                             if ((desc.Flags & DxgiAdapterFlagSoftware) != 0) continue;
+                            // Microsoft (0x1414) adapters are the Basic Render Driver (WARP) and Hyper-V/remote
+                            // display devices. VMs, VDI sessions and PCs without a GPU driver can report the Basic
+                            // Render Driver without the software flag; DirectML cannot use these or is slower than CPU.
+                            if (desc.VendorId == MicrosoftAdapterVendorId) continue;
                             string name = (desc.Description ?? string.Empty).Trim();
                             if (string.IsNullOrWhiteSpace(name)) continue;
                             long vramMb = (long)(desc.DedicatedVideoMemory.ToUInt64() / (1024UL * 1024UL));

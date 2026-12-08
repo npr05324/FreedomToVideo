@@ -62,9 +62,6 @@ jobs:
 
       - name: Run forensic regression tests
         shell: pwsh
-        env:
-          # Hosted runners have no GPU/NPU: require the CPU fallback, not DirectML.
-          FTV_EXPECT_DIRECTML: '0'
         run: ./build/Test-ForensicSuite.ps1 -Arch x64
 
       - name: Run Korean license plate benchmark
