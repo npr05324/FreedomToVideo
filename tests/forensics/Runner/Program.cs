@@ -1595,8 +1595,14 @@ internal static class Program
                 yunetModel, allowHardwareAcceleration: true, out string autoProvider, out bool autoUsingDml);
             Assert(autoSess is not null && !string.IsNullOrWhiteSpace(autoProvider),
                 "Auto provider name missing.");
-            if (Environment.Is64BitProcess && hw.SupportsDirectMl)
-                Assert(autoUsingDml, $"Expected x64 DirectML active on GPU/NPU host, got '{autoProvider}'");
+            // Hosted CI VMs can report display adapters that DirectML cannot use. CI sets
+            // FTV_EXPECT_DIRECTML=0 so only the CPU fallback path is required there.
+            bool expectDml = Environment.Is64BitProcess && hw.SupportsDirectMl
+                             && Environment.GetEnvironmentVariable("FTV_EXPECT_DIRECTML") != "0";
+            if (expectDml)
+                Assert(autoUsingDml, $"Expected x64 DirectML active on GPU/NPU host [{summary}], got '{autoProvider}'");
+            else
+                Console.WriteLine($"      Auto -> {autoProvider} [{summary}]");
 
             if (!hw.HasNpu)
             {
