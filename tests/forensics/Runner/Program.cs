@@ -1598,6 +1598,15 @@ internal static class Program
             if (Environment.Is64BitProcess && hw.SupportsDirectMl)
                 Assert(autoUsingDml, $"Expected x64 DirectML active on GPU/NPU host, got '{autoProvider}'");
 
+            if (!hw.HasNpu)
+            {
+                AiAcceleratorService.Instance.Mode = AiAccelerationMode.PreferNpu;
+                using Microsoft.ML.OnnxRuntime.InferenceSession preferNpuSess = AiAcceleratorService.Instance.CreateSession(
+                    yunetModel, allowHardwareAcceleration: true, out string preferNpuProvider, out bool preferNpuUsingDml);
+                Assert(preferNpuProvider == autoProvider && preferNpuUsingDml == autoUsingDml,
+                    $"Expected NPU preference without an NPU to match Auto fallback ('{autoProvider}'), got '{preferNpuProvider}'.");
+            }
+
             AiAcceleratorService.Instance.Mode = AiAccelerationMode.CpuOnly;
             using Microsoft.ML.OnnxRuntime.InferenceSession cpuSess = AiAcceleratorService.Instance.CreateSession(
                 yunetModel, allowHardwareAcceleration: true, out string cpuProvider, out bool cpuUsingDml);

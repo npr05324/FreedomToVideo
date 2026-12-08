@@ -107,10 +107,7 @@ public sealed class AiAcceleratorService
             {
                 try
                 {
-                    using SessionOptions npuOpts = BuildDirectMlOptions();
-                    npuOpts.AppendExecutionProvider("DML", new Dictionary<string, string> { ["device_filter"] = "npu" });
-                    var npuSession = new InferenceSession(modelPath, npuOpts);
-                    string npuName = hw.Npus.FirstOrDefault() ?? "MCDM NPU";
+                    var npuSession = NpuDirectMlProvider.CreateSession(modelPath, BuildDirectMlOptions, hw.HasNpu, out string npuName);
                     activeProvider = $"DirectML NPU ({npuName})";
                     _activeSummary = activeProvider;
                     usingDirectMl = true;
