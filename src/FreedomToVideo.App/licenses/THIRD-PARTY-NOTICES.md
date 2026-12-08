@@ -21,7 +21,7 @@
 | Vortice.Windows / SharpGen.Runtime | 3.8.3 / 2.4.2-beta | MIT | Amer Koleci / Alexandre Mutel | Direct3D11 / DirectComposition interop |
 | Microsoft.Xaml.Behaviors.Wpf | 1.1.142 | MIT | Microsoft Corporation | WPF XAML 동작 유틸리티 |
 | PDFsharp | 6.2.4 | MIT | empira Software GmbH | 메타데이터·참고자료·SBOM PDF 생성 |
-| Microsoft .NET 8 Runtime (Self-Contained) | 8.0.32 | MIT | Microsoft Corporation / .NET Foundation | 오프라인 .NET 실행 환경 |
+| Microsoft .NET 10 Runtime (Self-Contained) | 10.0.13 | MIT | Microsoft Corporation / .NET Foundation | 오프라인 .NET 실행 환경 |
 | ONNX Runtime DirectML | 1.20.1 | MIT | Microsoft Corporation (세부 고지: `ONNXRUNTIME-THIRD-PARTY-NOTICES.txt`) | 오프라인 GPU/NPU/CPU AI 추론 엔진 |
 | open-image-models (YOLOv9t-LP) | 0.6.0 | MIT | ankandrew (https://github.com/ankandrew/open-image-models) | 경량 번호판 객체 감지 모델 |
 | Real-ESRGAN Compact (`realesr-general-x4v3`) | x4v3 | BSD-3-Clause | Xintao Wang / Tencent ARC (https://github.com/xinntao/Real-ESRGAN) | 번호판 AI 4x 초해상도 보정 모델 |

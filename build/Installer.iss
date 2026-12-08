@@ -3,8 +3,8 @@
 ;  Inno Setup 6 installer script
 ;
 ;  One setup EXE contains:
-;    * Self-contained x64 .NET 8 app + x64 FFmpeg/LibVLC/MediaInfo/DirectML/AI models
-;    * Self-contained x86 .NET 8 app + x86 FFmpeg/LibVLC/MediaInfo/AI models
+;    * Self-contained x64 .NET 10 app + x64 FFmpeg/LibVLC/MediaInfo/DirectML/AI models
+;    * Self-contained x86 .NET 10 app + x86 FFmpeg/LibVLC/MediaInfo/AI models
 ;    * Offline Microsoft Visual C++ Redistributable installers (VC++ is installed when missing or older)
 ;
 ;  The correct architecture is selected automatically on the target PC.
@@ -30,15 +30,28 @@
   #define AppVersion "1.0.0"
 #endif
 
-#define AppName "영상에 자유를"
-#define AppNameEn "Freedom to Video"
+#ifdef TestBuild
+  #define AppName "영상에 자유를 (테스트)"
+  #define AppNameEn "Freedom to Video Test"
+  #define InstallFolder "FreedomToVideo-Test"
+  #define SetupName "FreedomToVideo_Test_x64"
+#else
+  #define AppName "영상에 자유를"
+  #define AppNameEn "Freedom to Video"
+  #define InstallFolder "FreedomToVideo"
+  #define SetupName "FreedomToVideo_Setup"
+#endif
 #define AppPublisher "김현우"
 #define AppExe "FreedomToVideo.exe"
 #define ProgId "FreedomToVideo.Video"
 #define ProjectProgId "FreedomToVideo.Project"
 
 [Setup]
+#ifdef TestBuild
+AppId={{0B52EF9C-7B86-46EA-9608-1D6B2527C773}
+#else
 AppId={{9D3A0E42-6C2B-4F7A-9E51-8B7C4A1D2F63}
+#endif
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} v{#AppVersion}
@@ -47,22 +60,28 @@ VersionInfoVersion={#AppVersion}.0
 VersionInfoCompany={#AppPublisher}
 VersionInfoDescription={#AppNameEn} - Traffic Video Analysis Player
 VersionInfoCopyright=Copyright (c) 2026 김현우. GPL-3.0.
-DefaultDirName={autopf}\FreedomToVideo
+DefaultDirName={autopf}\{#InstallFolder}
 DefaultGroupName={#AppName}
 UsePreviousAppDir=no
+#ifndef TestBuild
 ChangesAssociations=yes
+#endif
 DisableProgramGroupPage=yes
 LicenseFile={#LicenseFile}
 OutputDir={#OutputDir}
-OutputBaseFilename=FreedomToVideo_Setup
+OutputBaseFilename={#SetupName}
 SetupIconFile={#IconFile}
 UninstallDisplayIcon={app}\{#AppExe}
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
 PrivilegesRequired=admin
+#ifdef TestBuild
+ArchitecturesAllowed=x64os
+#else
 ArchitecturesAllowed=x86 x64
-ArchitecturesInstallIn64BitMode=x64
+#endif
+ArchitecturesInstallIn64BitMode=x64os
 MinVersion=10.0.14393
 CloseApplications=yes
 RestartApplications=no
@@ -75,7 +94,9 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "바탕 화면 바로 가기 만들기 / Create desktop shortcut"; GroupDescription: "추가 아이콘 / Additional icons"; Flags: unchecked
+#ifndef TestBuild
 Name: "associate"; Description: "영상 파일을 Freedom to Video로 열 수 있도록 등록 / Register video file associations"; GroupDescription: "파일 연결 / File associations"; Flags: checkedonce
+#endif
 
 [Dirs]
 ; Runtime logs live in the install folder. Grant Modify only on this subfolder so
@@ -86,13 +107,17 @@ Name: "{app}\logs"; Permissions: users-modify
 ; 64-bit application payload
 Source: "{#SourceRoot}\x64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: Is64BitInstallMode
 ; 32-bit application payload
+#ifndef TestBuild
 Source: "{#SourceRoot}\x86\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: not Is64BitInstallMode
+#endif
 
-; Offline prerequisite installers (selected architecture only; app already bundles self-contained .NET 8 runtime).
+; Offline prerequisite installers (selected architecture only; app already bundles self-contained .NET 10 runtime).
 ; Run from AfterInstall rather than [Run] so the exit code is visible: when the old runtime
 ; is in use, the redistributable finishes with 3010 and Setup must ask for a restart.
 Source: "{#RedistDir}\VC_redist.x64.exe"; DestDir: "{tmp}\redist"; Flags: deleteafterinstall; Check: Is64BitInstallMode; AfterInstall: InstallVCRedist('x64')
+#ifndef TestBuild
 Source: "{#RedistDir}\VC_redist.x86.exe"; DestDir: "{tmp}\redist"; Flags: deleteafterinstall; Check: not Is64BitInstallMode; AfterInstall: InstallVCRedist('x86')
+#endif
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"
@@ -104,6 +129,7 @@ Root: HKLM; Subkey: "Software\{#AppNameEn}"; ValueType: string; ValueName: "Inst
 Root: HKLM; Subkey: "Software\{#AppNameEn}"; ValueType: string; ValueName: "Version"; ValueData: "{#AppVersion}"; Flags: uninsdeletekey
 Root: HKLM; Subkey: "Software\{#AppNameEn}"; ValueType: string; ValueName: "License"; ValueData: "GPL-3.0"; Flags: uninsdeletekey
 
+#ifndef TestBuild
 ; ---- Windows "Open with" / Default apps registration ----------------------
 ; Windows 10/11 intentionally requires the user to confirm the default app.
 ; We register a ProgID, OpenWith entries and Default Apps capabilities; the user
@@ -189,6 +215,8 @@ Root: HKLM; Subkey: "Software\Classes\.sdv\OpenWithProgids"; ValueType: string; 
 Root: HKLM; Subkey: "Software\Classes\.drv\OpenWithProgids"; ValueType: string; ValueName: "{#ProgId}"; ValueData: ""; Flags: uninsdeletevalue; Tasks: associate
 Root: HKLM; Subkey: "Software\Classes\.sec\OpenWithProgids"; ValueType: string; ValueName: "{#ProgId}"; ValueData: ""; Flags: uninsdeletevalue; Tasks: associate
 Root: HKLM; Subkey: "Software\Classes\.bvf\OpenWithProgids"; ValueType: string; ValueName: "{#ProgId}"; ValueData: ""; Flags: uninsdeletevalue; Tasks: associate
+
+#endif
 
 [Run]
 ; The VC++ runtime is installed from [Files] AfterInstall (see InstallVCRedist).

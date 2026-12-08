@@ -3,6 +3,20 @@
 [![Windows CI/CD 빌드 상태](https://github.com/npr05324/FreedomToVideo/actions/workflows/windows.yml/badge.svg?branch=main&event=push)](https://github.com/npr05324/FreedomToVideo/actions/workflows/windows.yml?query=branch%3Amain+event%3Apush)
 [릴리스](https://github.com/npr05324/FreedomToVideo/releases) · [버전 태그](https://github.com/npr05324/FreedomToVideo/tags)
 
+## 다운로드
+
+| 파일 | 다운로드 |
+|---|---|
+| 정식 오프라인 설치 파일 (32비트·64비트 통합) | [EXE](https://github.com/npr05324/FreedomToVideo/releases/latest/download/FreedomToVideo_Setup.exe) |
+| 테스트 오프라인 설치 파일 (64비트) | [EXE](https://github.com/npr05324/FreedomToVideo/releases/latest/download/FreedomToVideo_Test_x64.exe) |
+| 32비트 SBOM (x86) | [PDF](https://github.com/npr05324/FreedomToVideo/releases/latest/download/sbom-x86.pdf) · [JSON](https://github.com/npr05324/FreedomToVideo/releases/latest/download/sbom-x86.json) · [XML](https://github.com/npr05324/FreedomToVideo/releases/latest/download/sbom-x86.xml) |
+| 64비트 SBOM (x64) | [PDF](https://github.com/npr05324/FreedomToVideo/releases/latest/download/sbom-x64.pdf) · [JSON](https://github.com/npr05324/FreedomToVideo/releases/latest/download/sbom-x64.json) · [XML](https://github.com/npr05324/FreedomToVideo/releases/latest/download/sbom-x64.xml) |
+| 다운로드 검증용 SHA-256 | [체크섬](https://github.com/npr05324/FreedomToVideo/releases/latest/download/SHA256SUMS.txt) |
+
+직접 다운로드는 이 파일들이 포함된 정식 릴리스를 게시하면 활성화됩니다. 게시 전 검증 파일은 권한이 있는 사용자가 [Windows CI 수동 실행 결과](https://github.com/npr05324/FreedomToVideo/actions/workflows/windows.yml?query=event%3Aworkflow_dispatch)의 **Artifacts**에서 받을 수 있습니다.
+
+테스트 EXE는 64비트 앱과 VC++ 재배포 패키지를 포함하며, 관리자 권한으로 `C:\Program Files\FreedomToVideo-Test`에 설치합니다.
+
 > 교통 관련 영상을 위한 고성능 영상 시청·분석 툴
 > **김현우** · 개인 프로젝트 (소속 기관과 무관)
 > npr05324@police.go.kr
@@ -15,7 +29,7 @@
 > - 타인이 촬영된 영상을 처리·공유할 때의 개인정보 보호 책임은 사용자에게 있습니다. 공유 전에는 얼굴·번호판 가림 기능을 활용하세요.
 > - 프로그램은 인터넷에 연결하지 않으며, 영상과 분석 결과를 외부로 보내지 않습니다.
 
-C# WPF (.NET 8)로 작성된 Windows 데스크톱 미디어 분석 애플리케이션입니다.
+C# WPF (.NET 10)로 작성된 Windows 데스크톱 미디어 분석 애플리케이션입니다.
 표준 영상, 다채널 블랙박스, CCTV 전용 포맷, 충격으로 인덱스가 파손된 AVI까지
 **읽기 전용 원본 보존** 원칙으로 열람·분석할 수 있습니다.
 
@@ -109,7 +123,7 @@ C# WPF (.NET 8)로 작성된 Windows 데스크톱 미디어 분석 애플리케�
 
 ### 오프라인 우선
 - 실행 중 네트워크를 **전혀 사용하지 않습니다.** 모든 코덱·엔진·폰트·SBOM PDF가 로컬에 있습니다.
-- 설치 파일에 **VC++ 재배포 패키지와 Self-contained .NET 8 오프라인 런타임**을
+- 설치 파일에 **VC++ 재배포 패키지와 Self-contained .NET 10 오프라인 런타임**을
   내장하고, PC에 VC++ 런타임이 없거나 내장본보다 오래됐을 때만 자동 설치합니다.
 
 ### 다국어 및 접근성
@@ -141,12 +155,12 @@ C# WPF (.NET 8)로 작성된 Windows 데스크톱 미디어 분석 애플리케�
 ## 3. 빠른 시작
 
 ### 요구 사항
-- Windows 10 1607(Build 14393) 이상 / Windows 11 (.NET 8 최소 지원 OS)
-- Windows 10 1803(Build 17134) 기준으로 호환성을 점검했습니다. 1903 미만에서는 AI 기능이
+- Windows 11 또는 .NET 10 지원 목록에 있는 Windows 10 LTSC/Enterprise 에디션. [Microsoft 지원 OS 목록](https://github.com/dotnet/core/blob/main/release-notes/10.0/supported-os.md)
+- 설치 프로그램의 최소 빌드는 1607(Build 14393)입니다. Windows 10 1803의 .NET 10 설치·실행은 미검증입니다. 1903 미만에서는 AI 기능이
   GPU/NPU 가속 없이 CPU로 동작합니다. 자세한 내용과 탐색 진단: [docs/WINDOWS10.md](docs/WINDOWS10.md)
-- .NET 8 런타임 (앱에 포함, 별도 설치 불필요)
+- .NET 10 런타임 (앱에 포함, 별도 설치 불필요)
 - VC++ 2015-2022 재배포 패키지 (없거나 오래됐으면 설치 파일이 자동 설치)
-- 빌드 PC: .NET SDK 10.0.402 이상의 10.0 버전(`global.json`), Inno Setup 6(설치 파일 생성 시)
+- 빌드 PC는 `global.json`에 고정된 .NET SDK 10.0.402와 Inno Setup 6이 필요합니다. Inno Setup은 설치 파일 생성에 사용합니다.
 
 ### 의존성 파일 받기 (저장소를 처음 받은 뒤 1회)
 
@@ -175,7 +189,7 @@ powershell -ExecutionPolicy Bypass -File .\build\Get-Dependencies.ps1 -VerifyOnl
 | MediaInfoLib 26.10 | `third_party/native/{x64,x86}/mediainfo` | nuget.org `MediaInfo.Core.Native` | BSD-2-Clause |
 | AI 모델 6종 (번호판·OCR·초해상도·도로 객체·얼굴) | `third_party/native/models` | GitHub / Hugging Face 원 저자 배포본 | MIT / Apache-2.0 / BSD-3 |
 | VC++ 재배포 패키지 x64/x86 | `third_party/installer` | Microsoft (aka.ms) | Microsoft 재배포 라이선스 |
-| NuGet 패키지 44개 (`-IncludeNuGet`, .NET 8 대상·런타임 팩 포함) | `third_party/nuget` | nuget.org | 각 패키지 라이선스 |
+| NuGet 패키지 44개 (`-IncludeNuGet`, .NET 10 대상·런타임 팩 포함) | `third_party/nuget` | nuget.org | 각 패키지 라이선스 |
 
 - 받은 파일은 모두 `build/dependencies.lock.json`에 기록된 **SHA-256 해시와 대조**합니다.
   값이 다르면 빌드를 멈춥니다. VC++ 재배포 패키지만은 Microsoft가 같은 주소에서
@@ -198,9 +212,8 @@ powershell -ExecutionPolicy Bypass -File .\build\Build-Release.ps1 -Offline -Ver
 powershell -ExecutionPolicy Bypass -File .\build\Build-Release.ps1 -SkipInstaller
 ```
 
-- 오프라인 빌드 PC에는 .NET SDK **10.0.402**를 설치하세요. 잠금 파일의 .NET 8 팩(8.0.32)은 이 SDK 기준입니다.
-  다른 SDK는 다른 버전의 팩을 요구할 수 있어 오프라인 복원이 실패할 수 있습니다. 더 새로운 10.0 SDK가 함께 설치돼 있으면
-  `global.json` 규칙에 따라 그쪽이 선택되니 주의하세요.
+- 오프라인 빌드 PC에는 .NET SDK **10.0.402**를 설치하세요. 잠금 파일의 .NET 10 팩(10.0.13)은 이 SDK 기준입니다.
+  `global.json`은 온라인 빌드와 오프라인 빌드에 같은 SDK를 선택합니다.
 
 ### 산출물
 ```
@@ -211,6 +224,7 @@ artifacts/
 ├─ sbom/sbom.xml                 CycloneDX 1.5 XML
 ├─ sbom/SBOM_Report_영상에자유를.pdf
 ├─ installer/FreedomToVideo_Setup.exe
+├─ installer/FreedomToVideo_Test_x64.exe
 └─ SHA256SUMS.txt
 ```
 
@@ -218,7 +232,7 @@ artifacts/
 `FreedomToVideo_Setup.exe` 하나로:
 - **64비트 OS** → x64 바이너리 + x64 VLC/FFmpeg/MediaInfo
 - **32비트 OS** → x86 바이너리 + x86 VLC/FFmpeg/MediaInfo
-- VC++ 및 Self-contained .NET 8 오프라인 런타임 내장 (필요 시 VC++ 자동 설치)
+- VC++ 및 Self-contained .NET 10 오프라인 런타임 내장 (필요 시 VC++ 자동 설치)
 - 설치 중 외부 다운로드 없음
 - 설치 경로: `C:\Program Files\FreedomToVideo` (영문 고정)
   - 기존 한글 경로 설치본이 있으면 새 영문 경로로 설치됩니다.
@@ -286,7 +300,7 @@ powershell -ExecutionPolicy Bypass -File .\build\Test-SeekAutomation.ps1 `
 ```
 FreedomToVideo.sln
 src/
-  FreedomToVideo.App/               WPF 애플리케이션 (net8.0-windows)
+  FreedomToVideo.App/               WPF 애플리케이션 (net10.0-windows)
     Controls/ZoomPanVideoContainer.cs
     Engines/                        IMediaPlayerEngine, Flyleaf/VLC 엔진, 라우터
     Media/                          NAL 카빙, FFmpeg/FFprobe, 해시, 포맷 전처리
@@ -436,4 +450,4 @@ GPL-3.0 제6조에 따라 전체 소스코드와 빌드/패키징 스크립트�
 
 - `main` 푸시와 `main` 대상 Pull Request에서 Windows 빌드, 영상 분석 회귀 테스트, 한국 번호판 벤치마크를 실행합니다. `README.md`나 `docs/`만 바꾼 경우에는 실행하지 않습니다.
 - **Actions → Windows CI and delivery → Run workflow**에서 설치 패키지 생성을 시험할 수 있습니다. 결과는 실행 화면의 **Artifacts**에 14일간 보관합니다.
-- `v1.2.3` 형식의 버전 태그를 푸시하면 같은 테스트를 통과한 뒤 x64/x86 통합 설치 파일, SBOM, SHA-256 체크섬을 GitHub Releases 초안에 첨부합니다. 초안은 검토 후 GitHub에서 게시할 수 있습니다.
+- `v1.2.3` 형식의 버전 태그를 푸시하면 같은 테스트를 통과한 뒤 x64/x86 통합 EXE, x64 테스트 EXE, 아키텍처별 SBOM과 SHA-256 체크섬을 GitHub Releases 초안에 첨부합니다. 초안을 게시하면 README의 다운로드 링크에서 받을 수 있습니다.

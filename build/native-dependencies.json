@@ -4,6 +4,7 @@
     {
       "type": "library",
       "name": "FFmpeg (GPL shared, win64)",
+      "architecture": "x64",
       "version": "n9.0.2",
       "license": "GPL-3.0-or-later",
       "purl": "pkg:generic/ffmpeg@9.0.2?arch=x86_64&distro=windows",
@@ -12,6 +13,7 @@
     {
       "type": "library",
       "name": "FFmpeg (GPL shared, win32)",
+      "architecture": "x86",
       "version": "n6.0",
       "license": "GPL-3.0-or-later",
       "purl": "pkg:generic/ffmpeg@6.0?arch=x86&distro=windows",
@@ -52,9 +54,9 @@
     {
       "type": "framework",
       "name": "Microsoft .NET Desktop Runtime (self-contained deployment)",
-      "version": "8.0.32",
+      "version": "10.0.13",
       "license": "MIT",
-      "purl": "pkg:generic/dotnet-runtime@8.0.32?distro=windows",
+      "purl": "pkg:generic/dotnet-runtime@10.0.13?distro=windows",
       "description": "Bundled by the self-contained publish; no online download at install time."
     },
     {
@@ -62,7 +64,7 @@
       "name": "Microsoft Visual C++ Redistributable",
       "version": "14.44",
       "license": "Microsoft Visual C++ Redistributable License",
-      "purl": "pkg:generic/vcredist@14.44?arch=x86_64",
+      "purl": "pkg:generic/vcredist@14.44?distro=windows",
       "description": "Native C/C++ runtime required by FFmpeg, VLC and MediaInfo. Installed offline as an aggregate component."
     },
     {

@@ -30,8 +30,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # global.json keeps CI on the same .NET 10 SDK line as local builds
-      # (the runner image also ships .NET 11, which would otherwise be picked).
+      # The pinned SDK matches the runtime packs in the offline dependency bundle.
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
@@ -53,12 +52,12 @@ jobs:
         shell: pwsh
         run: ./build/Get-Dependencies.ps1 -IncludeNuGet
 
-      # Restores from nuget.org first. The test scripts restore from the offline
-      # third_party/nuget folder, which only holds the runtime packs that match the
-      # SDK used to write the lock file; the packages restored here fill the gap.
       - name: Build application
         shell: pwsh
-        run: dotnet build FreedomToVideo.sln -c Release -p:Platform=x64
+        run: |
+          dotnet restore FreedomToVideo.sln --configfile build/NuGet.Offline.config -p:Platform=x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet build FreedomToVideo.sln -c Release -p:Platform=x64 --no-restore
 
       - name: Run forensic regression tests
         shell: pwsh
@@ -68,13 +67,16 @@ jobs:
         shell: pwsh
         run: ./build/Test-KoreanPlates.ps1 -Arch x64
 
-      - name: Build x64 and x86 installer and SBOM
+      - name: Build offline installers and SBOMs
         if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
         shell: pwsh
         run: |
-          ./build/Build-Release.ps1 -Version $env:PACKAGE_VERSION
+          ./build/Build-Release.ps1 -Version $env:PACKAGE_VERSION -Offline
           $delivery = (New-Item -ItemType Directory -Path delivery).FullName
-          Copy-Item artifacts/installer/FreedomToVideo_Setup.exe, artifacts/sbom/sbom.json, artifacts/sbom/sbom.xml -Destination $delivery
+          Copy-Item artifacts/installer/FreedomToVideo_Setup.exe, artifacts/installer/FreedomToVideo_Test_x64.exe, artifacts/sbom/sbom.json, artifacts/sbom/sbom.xml -Destination $delivery
+          foreach ($arch in 'x86', 'x64') {
+            Copy-Item "artifacts/sbom/sbom-$arch.json", "artifacts/sbom/sbom-$arch.xml", "artifacts/sbom/sbom-$arch.pdf" -Destination $delivery
+          }
           $sbomPdf = Get-Item -Path artifacts/sbom/SBOM_Report_*.pdf
           Copy-Item -LiteralPath $sbomPdf.FullName -Destination (Join-Path $delivery 'SBOM_Report_FreedomToVideo.pdf')
 

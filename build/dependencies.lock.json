@@ -318,33 +318,33 @@
                   },
                   {
                       "id":  "microsoft.aspnetcore.app.ref",
-                      "version":  "8.0.32",
-                      "size":  4372852,
-                      "sha256":  "0639c3e6b710d1c1808bc91817b3af1b0ba1dca61dc79b4c57d8b1bbd3dac2e3"
+                      "version":  "10.0.13",
+                      "size":  7213556,
+                      "sha256":  "42a22b210b6f100a4a1baa9325f251e1d5a6b9309dd9799ccc492284d2c257a5"
                   },
                   {
                       "id":  "microsoft.aspnetcore.app.runtime.win-x64",
-                      "version":  "8.0.32",
-                      "size":  12188335,
-                      "sha256":  "45c80db007781f6a825fc9fe0c288216117187ca92c5064abef016f7ef8291a2"
+                      "version":  "10.0.13",
+                      "size":  12783840,
+                      "sha256":  "a0dba5ee37a07a173bc2739f01fee4c530c686e00bf3a3f7508972d6592511f3"
                   },
                   {
                       "id":  "microsoft.aspnetcore.app.runtime.win-x86",
-                      "version":  "8.0.32",
-                      "size":  11407511,
-                      "sha256":  "cd11ec73edd5643164a95e846973b58e6a60c96ef71e55b2995c2ab3f223b67b"
+                      "version":  "10.0.13",
+                      "size":  12224740,
+                      "sha256":  "c9702946de8676fe7f6ecb1cd725934aa9848248994eec05168be5332f9e9683"
                   },
                   {
                       "id":  "microsoft.extensions.dependencyinjection.abstractions",
-                      "version":  "8.0.2",
-                      "size":  278862,
-                      "sha256":  "51f2df1100245f10da54f0bb7e813f277155117777d4fbbab902214e27372606"
+                      "version":  "10.0.12",
+                      "size":  283719,
+                      "sha256":  "4664fab0ac4b56b8935333f59ee9e7801c8ab96de7c57cb3b6eb8192a5a61c55"
                   },
                   {
                       "id":  "microsoft.extensions.logging.abstractions",
-                      "version":  "8.0.3",
-                      "size":  802188,
-                      "sha256":  "e4c498d5a13051b4577a148f1d8c3470167215c507e2392069b75dc61322bb74"
+                      "version":  "10.0.12",
+                      "size":  807511,
+                      "sha256":  "34eaaa60afb61ed3d86e2e2669eae0c690d0e237e8a7066ba5bdb45a386709e7"
                   },
                   {
                       "id":  "microsoft.ml.onnxruntime.directml",
@@ -360,51 +360,51 @@
                   },
                   {
                       "id":  "microsoft.netcore.app.host.win-x64",
-                      "version":  "8.0.32",
-                      "size":  5488632,
-                      "sha256":  "32d48bdbce29ec3c57917ca2aae2aa5fc71302702780c099b9f122842bccd789"
+                      "version":  "10.0.13",
+                      "size":  5789941,
+                      "sha256":  "503712375103bd93aa6ab51d1b64c134ac131e002540ec818b447dfe72c52174"
                   },
                   {
                       "id":  "microsoft.netcore.app.host.win-x86",
-                      "version":  "8.0.32",
-                      "size":  4672347,
-                      "sha256":  "56347fe9f51e93027bf5669f8062df16e54ea9bae04b09f6040f0cb97d4f75e5"
+                      "version":  "10.0.13",
+                      "size":  4897348,
+                      "sha256":  "552ef49fa228bb5d5be9e6aff628ea486e67444a731c00ec74563e76fa7d171a"
                   },
                   {
                       "id":  "microsoft.netcore.app.ref",
-                      "version":  "8.0.32",
-                      "size":  6767209,
-                      "sha256":  "6088b3ebfe5af44511eaf8d592e029e1ef870da01b1fcb80aa790a6536bc14db"
+                      "version":  "10.0.13",
+                      "size":  7188694,
+                      "sha256":  "328d34a9376870ce0cb6215e14d2a01a2ce42be6e5603b0ebad901128f903eec"
                   },
                   {
                       "id":  "microsoft.netcore.app.runtime.win-x64",
-                      "version":  "8.0.32",
-                      "size":  36218424,
-                      "sha256":  "4b7ae1688a886cdce2eae81822fde63d15d8e5e8a8b03957d80858e4cfd894c1"
+                      "version":  "10.0.13",
+                      "size":  39979592,
+                      "sha256":  "c66885d464697be75676b4d1fbca38b8806f3af01d65d27205b3f06add094444"
                   },
                   {
                       "id":  "microsoft.netcore.app.runtime.win-x86",
-                      "version":  "8.0.32",
-                      "size":  33504757,
-                      "sha256":  "c19ad179718b056849a5a565539fa34ed2c5bdd5202c7d13aec481fb5af48e23"
+                      "version":  "10.0.13",
+                      "size":  36766708,
+                      "sha256":  "260562c5b81270323b24f07cb38c28a8e12f56293157ea05bae16575948c9316"
                   },
                   {
                       "id":  "microsoft.windowsdesktop.app.ref",
-                      "version":  "8.0.32",
-                      "size":  4447564,
-                      "sha256":  "06db0f4f3c186c63b0db69a8a3a86b8f5c9569d942650026440f7bd70fd48eba"
+                      "version":  "10.0.13",
+                      "size":  7717232,
+                      "sha256":  "0a3a1df1fdcc315d3eb636ccded23ba1ba43bb32557dcf75c0d9adf2c6560480"
                   },
                   {
                       "id":  "microsoft.windowsdesktop.app.runtime.win-x64",
-                      "version":  "8.0.32",
-                      "size":  36842368,
-                      "sha256":  "9dc00ec0a7fb950e794e118993dc322ff97869173185cca356fe9d11e8d8d6c7"
+                      "version":  "10.0.13",
+                      "size":  39195063,
+                      "sha256":  "af044758d6bc23eca96b60c9ce13b38f211c3e736eef9458de3cadbbd3e20ff2"
                   },
                   {
                       "id":  "microsoft.windowsdesktop.app.runtime.win-x86",
-                      "version":  "8.0.32",
-                      "size":  34176982,
-                      "sha256":  "17a85bc2d450d22d9e8607013cf8e1e705a83b082ebb44e4c5c824071c67f6b4"
+                      "version":  "10.0.13",
+                      "size":  36731965,
+                      "sha256":  "cf6cf0cd47e07483f85485f703898e70831e3c4b2a49ee2f36debc424931b11d"
                   },
                   {
                       "id":  "microsoft.xaml.behaviors.wpf",

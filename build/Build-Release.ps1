@@ -11,10 +11,11 @@
       artifacts/sbom/sbom.xml               CycloneDX 1.5 XML
       artifacts/sbom/SBOM_Report_영상에자유를.pdf
       artifacts/installer/FreedomToVideo_Setup.exe
+      artifacts/installer/FreedomToVideo_Test_x64.exe
       artifacts/SHA256SUMS.txt
 
-    The setup embeds the offline VC++ and .NET Desktop Runtime installers and installs
-    only the missing ones. No network access is required on the target PC.
+    The setup embeds the self-contained .NET Desktop Runtime for both architectures
+    and the offline VC++ redistributables. No network access is required on the target PC.
 
 .PARAMETER Offline
     Never download anything. Uses third_party/native, third_party/nuget and
@@ -159,6 +160,9 @@ try {
         }
 
         if (-not (Test-Path (Join-Path $outDirAbs 'FreedomToVideo.exe'))) { throw "Missing FreedomToVideo.exe in $outDirAbs" }
+        foreach ($runtimeFile in @('coreclr.dll', 'hostfxr.dll', 'hostpolicy.dll', 'PresentationFramework.dll')) {
+            if (-not (Test-Path (Join-Path $outDirAbs $runtimeFile))) { throw "Missing bundled .NET file $runtimeFile in $outDirAbs" }
+        }
         if (-not (Test-Path (Join-Path $outDirAbs "runtime\native\$arch\ffmpeg\ffprobe.exe"))) { throw "Missing bundled FFmpeg in $outDirAbs" }
         if (-not (Test-Path (Join-Path $outDirAbs "runtime\native\$arch\libvlc\libvlc.dll"))) { throw "Missing bundled LibVLC in $outDirAbs" }
         if (-not (Test-Path (Join-Path $outDirAbs "runtime\native\$arch\mediainfo\libmediainfo.dll"))) { throw "Missing bundled MediaInfo in $outDirAbs" }
@@ -177,7 +181,7 @@ try {
         $cliJsonRel = $null
         try {
             $localCli = Join-Path $root '.tools\cyclonedx\dotnet-CycloneDX.exe'
-            if (Test-Path $localCli) {
+            if (-not $Offline -and (Test-Path $localCli)) {
                 # The CLI starts dotnet.exe itself; it is not on PATH on a clean build PC.
                 $env:PATH = (Join-Path $env:ProgramFiles 'dotnet') + ';' + $env:PATH
                 New-Item -ItemType Directory -Force -Path (Join-Path $sbomDir 'cyclonedx-cli') | Out-Null
@@ -185,7 +189,7 @@ try {
                 if ($LASTEXITCODE -eq 0 -and (Test-Path (Join-Path $sbomDir 'cyclonedx-cli\bom.json'))) {
                     $cliJsonRel = 'artifacts\sbom\cyclonedx-cli\bom.json'
                 }
-            } else {
+            } elseif (-not $Offline) {
                 & $dotnet tool restore --tool-manifest '.config\dotnet-tools.json' 2>$null | Out-Null
                 if ($LASTEXITCODE -eq 0) {
                     New-Item -ItemType Directory -Force -Path (Join-Path $sbomDir 'cyclonedx-cli') | Out-Null
@@ -220,6 +224,12 @@ try {
         if (-not (Test-Path $sbomPdfKoreanAbs)) { throw "SBOM PDF not found: $sbomPdfKoreanAbs" }
 
         foreach ($arch in @('x64', 'x86')) {
+            & $dotnet run --project $sbomProjectRel -c Release --no-build -- `
+                --assets $assetsRel --native $nativeManifestRel --version $Version --architecture $arch `
+                --json "artifacts/sbom/sbom-$arch.json" --xml "artifacts/sbom/sbom-$arch.xml" `
+                --output "artifacts/sbom/sbom-$arch.pdf"
+            if ($LASTEXITCODE -ne 0) { throw "SBOM generation failed for $arch." }
+
             Copy-Item (Join-Path $sbomDir 'sbom.json') (Join-Path $publishRoot "$arch\sbom.json") -Force
             Copy-Item (Join-Path $sbomDir 'sbom.xml') (Join-Path $publishRoot "$arch\sbom.xml") -Force
             Copy-Item $sbomPdfKoreanAbs (Join-Path $publishRoot "$arch\SBOM_Report_영상에자유를.pdf") -Force
@@ -227,7 +237,7 @@ try {
     }
 
     if (-not $SkipInstaller) {
-        Write-Step 'Building integrated x86/x64 offline installer'
+        Write-Step 'Building integrated x86/x64 and x64 test offline installers'
 
         $isccCandidates = @()
         $isccCommand = Get-Command iscc -ErrorAction SilentlyContinue
@@ -255,14 +265,20 @@ try {
                 '/DRedistDir=..\third_party\installer',
                 '/DLicenseFile=..\src\FreedomToVideo.App\licenses\GPL-3.0.txt',
                 '/DIconFile=..\src\FreedomToVideo.App\Assets\app.ico',
-                "/DAppVersion=$Version",
-                $issRel
+                "/DAppVersion=$Version"
             )
-            & $iscc @isccArgs
+            & $iscc @isccArgs $issRel
             if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compilation failed.' }
-            $setup = Get-ChildItem $installerOut -Filter 'FreedomToVideo_Setup*.exe' | Select-Object -First 1
-            if (-not $setup) { throw 'Installer EXE was not produced.' }
-            $staleDup = Join-Path $artifacts $setup.Name
+
+            & $iscc @isccArgs '/DTestBuild=1' $issRel
+            if ($LASTEXITCODE -ne 0) { throw 'Test installer compilation failed.' }
+
+            foreach ($installerName in @('FreedomToVideo_Setup.exe', 'FreedomToVideo_Test_x64.exe')) {
+                if (-not (Test-Path -LiteralPath (Join-Path $installerOut $installerName) -PathType Leaf)) {
+                    throw "Installer was not produced: $installerName"
+                }
+            }
+            $staleDup = Join-Path $artifacts 'FreedomToVideo_Setup.exe'
             if (Test-Path $staleDup) { Remove-Item $staleDup -Force }
         }
     }
@@ -285,6 +301,7 @@ try {
  Publish : $publishRoot\{x64,x86}
  SBOM    : $sbomPdfKoreanAbs
  Setup   : $installerOut\FreedomToVideo_Setup.exe
+ Test    : $installerOut\FreedomToVideo_Test_x64.exe
  Offline : $Offline
 ============================================================
 "@ -ForegroundColor Green

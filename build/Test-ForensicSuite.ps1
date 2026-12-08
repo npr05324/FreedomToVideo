@@ -25,7 +25,7 @@ if ($LASTEXITCODE -ne 0) { throw "Runner restore failed ($LASTEXITCODE)" }
 dotnet build $runnerProj -p:Platform=$Arch -c Release --no-restore
 if ($LASTEXITCODE -ne 0) { throw "Runner build failed ($LASTEXITCODE)" }
 
-$exe = Join-Path $runnerDir "bin\$Arch\Release\net8.0-windows\ForensicSuiteRunner.exe"
+$exe = Join-Path $runnerDir "bin\$Arch\Release\net10.0-windows\ForensicSuiteRunner.exe"
 if (-not (Test-Path $exe)) { throw "Benchmark executable missing: $exe" }
 
 & $exe

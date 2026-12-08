@@ -212,11 +212,16 @@ public static class BomReader
 
 public static class AssetsReader
 {
-    public static void AddNuGetPackages(BomDocument bom, string assetsPath)
+    public static void AddNuGetPackages(BomDocument bom, string assetsPath, string? architecture)
     {
         using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(assetsPath));
         if (!doc.RootElement.TryGetProperty("targets", out JsonElement targets)) return;
-        foreach (JsonProperty target in targets.EnumerateObject())
+        var selectedTargets = targets.EnumerateObject()
+            .Where(target => architecture is null || target.Name.EndsWith($"/win-{architecture}", StringComparison.Ordinal))
+            .ToArray();
+        if (selectedTargets.Length == 0 && architecture is not null)
+            throw new InvalidDataException($"No win-{architecture} target in {assetsPath}.");
+        foreach (JsonProperty target in selectedTargets)
         {
             foreach (JsonProperty package in target.Value.EnumerateObject())
             {
@@ -241,13 +246,17 @@ public static class AssetsReader
 
 public static class NativeManifestReader
 {
-    public static void AddNative(BomDocument bom, string manifestPath)
+    public static void AddNative(BomDocument bom, string manifestPath, string? architecture)
     {
         if (!File.Exists(manifestPath)) return;
         using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(manifestPath));
         if (!doc.RootElement.TryGetProperty("components", out JsonElement components)) return;
         foreach (JsonElement item in components.EnumerateArray())
         {
+            if (architecture is not null && item.TryGetProperty("architecture", out JsonElement componentArchitecture)
+                && componentArchitecture.GetString() != architecture)
+                continue;
+
             bom.Add(new BomComponent
             {
                 Type = item.TryGetProperty("type", out JsonElement t) ? t.GetString() ?? "library" : "library",
@@ -276,15 +285,21 @@ public static class Program
             }
 
             string version = options.GetValueOrDefault("version", "1.0.0");
-            var bom = new BomDocument { AppVersion = version };
+            string? architecture = options.GetValueOrDefault("architecture");
+            if (architecture is not (null or "x86" or "x64"))
+                throw new ArgumentException("Architecture must be x86 or x64.");
 
-            NativeManifestReader.AddNative(bom, options.GetValueOrDefault("native", "build/native-dependencies.json"));
+            var bom = new BomDocument { AppVersion = version };
+            if (architecture is not null)
+                bom.AppName += $" ({architecture})";
+
+            NativeManifestReader.AddNative(bom, options.GetValueOrDefault("native", "build/native-dependencies.json"), architecture);
 
             if (options.TryGetValue("input", out string? input) && File.Exists(input))
                 BomReader.MergeCycloneDx(bom, input);
 
             if (options.TryGetValue("assets", out string? assets) && File.Exists(assets))
-                AssetsReader.AddNuGetPackages(bom, assets);
+                AssetsReader.AddNuGetPackages(bom, assets, architecture);
 
             string jsonPath = options.GetValueOrDefault("json", "artifacts/sbom/sbom.json");
             string xmlPath = options.GetValueOrDefault("xml", "artifacts/sbom/sbom.xml");
@@ -332,6 +347,7 @@ public static class Program
     private const string Usage =
         "FreedomToVideo.SbomTool\n" +
         "  --assets <project.assets.json>  NuGet dependency graph\n" +
+        "  --architecture <x86|x64>       Windows target architecture\n" +
         "  --native <native-dependencies.json>  Native SDK manifest\n" +
         "  --input <bom.json>              Optional CycloneDX JSON to merge\n" +
         "  --json <sbom.json>              Output CycloneDX 1.5 JSON\n" +

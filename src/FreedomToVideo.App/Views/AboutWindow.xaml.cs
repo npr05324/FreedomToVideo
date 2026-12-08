@@ -48,7 +48,7 @@ public partial class AboutWindow : Window
             new() { Name = "SharpGen.Runtime", Version = "2.4.2-beta", License = "MIT", Purpose = "C++/COM 상호 운용 런타임", Url = "https://github.com/SharpGenTools/SharpGenTools" },
             new() { Name = "Microsoft.Xaml.Behaviors.Wpf", Version = "1.1.142", License = "MIT", Purpose = "WPF XAML 동작 유틸리티", Url = "https://github.com/microsoft/XamlBehaviorsWpf" },
             new() { Name = "PDFsharp", Version = "6.2.4", License = "MIT", Purpose = "메타데이터/참고자료/SBOM PDF 생성", Url = "https://github.com/empira/PDFsharp" },
-            new() { Name = ".NET 8 Desktop Runtime", Version = "8.0.32", License = "MIT", Purpose = "Self-contained 오프라인 실행 런타임", Url = "https://dotnet.microsoft.com" },
+            new() { Name = ".NET 10 Desktop Runtime", Version = "10.0.13", License = "MIT", Purpose = "Self-contained 오프라인 실행 런타임", Url = "https://dotnet.microsoft.com" },
             new() { Name = "ONNX Runtime DirectML", Version = "1.20.1", License = "MIT", Purpose = "오프라인 GPU/NPU/CPU AI 추론 엔진 (Windows System32 DirectML OS 내장 사용)", Url = "https://onnxruntime.ai" },
             new() { Name = "open-image-models (YOLOv9t-LP)", Version = "0.6.0", License = "MIT", Purpose = "경량 차량/이륜차 번호판 객체 감지 모델", Url = "https://github.com/ankandrew/open-image-models" },
             new() { Name = "Real-ESRGAN Compact (x4v3)", Version = "x4v3", License = "BSD-3-Clause", Purpose = "번호판 AI 초해상도 화질 보정", Url = "https://github.com/xinntao/Real-ESRGAN" },
