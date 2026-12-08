@@ -156,7 +156,7 @@ C# WPF (.NET 10)로 작성된 Windows 데스크톱 미디어 분석 애플리케
 
 ### 요구 사항
 - Windows 11 또는 .NET 10 지원 목록에 있는 Windows 10 LTSC/Enterprise 에디션. [Microsoft 지원 OS 목록](https://github.com/dotnet/core/blob/main/release-notes/10.0/supported-os.md)
-- 설치 프로그램의 최소 빌드는 1607(Build 14393)입니다. Windows 10 1803의 .NET 10 설치·실행은 미검증입니다. 1903 미만에서는 AI 기능이
+- 설치 프로그램의 최소 빌드는 1607(Build 14393)입니다. 1803과 20H2에서 수정된 .NET 10 배포본의 실기 검증이 남아 있습니다. 1903 미만에서는 AI 기능이
   GPU/NPU 가속 없이 CPU로 동작합니다. 자세한 내용과 탐색 진단: [docs/WINDOWS10.md](docs/WINDOWS10.md)
 - .NET 10 런타임 (앱에 포함, 별도 설치 불필요)
 - VC++ 2015-2022 재배포 패키지 (없거나 오래됐으면 설치 파일이 자동 설치)

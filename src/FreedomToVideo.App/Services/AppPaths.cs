@@ -12,7 +12,7 @@ public static class AppPaths
 {
     public const string ApplicationName = "FreedomToVideo";
     public const string ProductName = "영상에 자유를";
-    public const string Version = "1.0.0";
+    public static string Version { get; } = typeof(AppPaths).Assembly.GetName().Version!.ToString(3);
     public const string AuthorName = "김현우";
     public const string AuthorEmail = "npr05324@police.go.kr";
     public const string AuthorOrganization = "경찰청 경기남부경찰청 분당경찰서";

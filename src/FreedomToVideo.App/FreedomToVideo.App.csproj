@@ -10,6 +10,8 @@
     <RuntimeIdentifiers>win-x86;win-x64</RuntimeIdentifiers>
     <SelfContained>false</SelfContained>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Early Windows 10 builds can terminate CoreCLR at startup when the x64 apphost advertises CET. -->
+    <CETCompat Condition="'$(RuntimeIdentifier)' == 'win-x64' Or ('$(RuntimeIdentifier)' == '' And '$(Platform)' == 'x64')">false</CETCompat>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <AssemblyName>FreedomToVideo</AssemblyName>
     <RootNamespace>FreedomToVideo</RootNamespace>

@@ -8,6 +8,16 @@
 - **Windows 10 1803 (Build 17134)** 은 Microsoft의 .NET 10 지원 목록에 없으며, 새 배포본의 실기 검증이 남아 있습니다.
 - 32비트 Windows 10은 x86 빌드로 설치됩니다.
 
+## Windows 10 20H2에서 시작 직후 종료되는 경우
+
+Windows 10 Enterprise 20H2 빌드 19042.2311에서 v1.0.0의 .NET 10.0.13이 CET 호환성 검사 중
+`0x80131506`으로 종료되는 것을 확인했습니다. 구형 Windows와의 호환성을 위해 x64 앱 실행 파일에서
+CET 섀도 스택을 사용하지 않도록 구성했습니다. 이 옵션은 앱 실행 파일에만 적용됩니다.
+[Microsoft CET 호환성 안내](https://learn.microsoft.com/dotnet/core/compatibility/interop/9.0/cet-support)
+
+수정된 실행 파일의 CET 플래그와 최신 Windows에서의 시작을 확인했습니다. 20H2와 그 이전 빌드의
+실기에서 설치, 첫 실행, 영상 재생 및 CPU AI 검증이 남아 있습니다.
+
 ## Windows 10 1803 (Build 17134) 호환성
 
 아래는 2026-12-08에 .NET 8 기반 x64·x86 배포본을 대상으로 수행한 정적 분석과 코드 검토 결과입니다.
