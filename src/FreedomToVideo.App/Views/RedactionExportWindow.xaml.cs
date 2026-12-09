@@ -100,6 +100,7 @@ public partial class RedactionExportWindow : Window
             ChkTrackMotion.Visibility = Visibility.Collapsed;
             ChkStripAudio.Visibility = Visibility.Collapsed;
             StyleCombo.Visibility = Visibility.Collapsed;
+            BlurStrengthPanel.Visibility = Visibility.Collapsed;
             ExportPrimaryButton.Content = "영역 적용";
         }
         else if (_kind == RedactionExportKind.ImageCapture)
@@ -136,6 +137,9 @@ public partial class RedactionExportWindow : Window
 
     public IReadOnlyList<RedactionRegion> Regions => _regions;
 
+    private RedactionBlurStrength SelectedBlurStrength =>
+        BlurStrengthCombo.SelectedValue is RedactionBlurStrength strength ? strength : RedactionBlurStrength.Standard;
+
     private RedactionStyle GetSelectedStyle()
     {
         if (_kind == RedactionExportKind.SelectRegions) return RedactionStyle.SolidMask;
@@ -160,6 +164,7 @@ public partial class RedactionExportWindow : Window
         RegionsList.IsEnabled = !busy;
         ExportPrimaryButton.IsEnabled = !busy;
         StyleCombo.IsEnabled = !busy;
+        BlurStrengthCombo.IsEnabled = !busy && GetSelectedStyle() is RedactionStyle.IrreversibleBlur or RedactionStyle.Blur;
         ChkTrackMotion.IsEnabled = !busy;
         BusyPanel.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         if (busy && !string.IsNullOrEmpty(statusText))
@@ -186,6 +191,7 @@ public partial class RedactionExportWindow : Window
             {
                 r.Index = _regions.Count + 1;
                 r.Style = style;
+                r.BlurStrength = SelectedBlurStrength;
                 r.TrackMotion = track;
                 _regions.Add(r);
             }
@@ -224,7 +230,16 @@ public partial class RedactionExportWindow : Window
         if (!IsLoaded) return;
         RedactionStyle style = GetSelectedStyle();
         foreach (RedactionRegion r in _regions) r.Style = style;
+        BlurStrengthCombo.IsEnabled = style is RedactionStyle.IrreversibleBlur or RedactionStyle.Blur;
         RefreshUi();
+    }
+
+    private void BlurStrength_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded) return;
+        foreach (RedactionRegion region in _regions)
+            region.BlurStrength = SelectedBlurStrength;
+        PreviewImage.Source = PrivacyRedactionService.RenderRedactedImage(_sourceFrame, _regions);
     }
 
     private void TrackMotion_Changed(object sender, RoutedEventArgs e)
@@ -341,6 +356,7 @@ public partial class RedactionExportWindow : Window
             PixelBox = box,
             Label = "사용자 지정 영역",
             Style = GetSelectedStyle(),
+            BlurStrength = SelectedBlurStrength,
             TrackMotion = ChkTrackMotion.IsChecked == true && _kind == RedactionExportKind.SegmentVideo
         };
         _regions.Add(region);
@@ -356,6 +372,17 @@ public partial class RedactionExportWindow : Window
 
     private void RefreshUi()
     {
+        if (_kind != RedactionExportKind.SelectRegions)
+        {
+            string scope = _multiChannels is { Count: > 1 }
+                ? $"전체 채널 격자 ({_multiChannels.Count}채널)"
+                : _singleChannel?.Label is { } label && label.StartsWith("CH ", StringComparison.Ordinal)
+                    ? $"{label}만" : "현재 영상";
+            string time = _kind == RedactionExportKind.SegmentVideo
+                ? $"{_startMs / 1000d:0.000}–{_endMs / 1000d:0.000}초" : $"{_startMs / 1000d:0.000}초";
+            string masking = _regions.Count == 0 ? "가림 없음" : $"가림 영역 {_regions.Count}개";
+            HeaderSubText.Text = $"{scope} · {time} · {masking}";
+        }
         RegionsList.ItemsSource = null;
         RegionsList.ItemsSource = _regions;
         OverlayCanvas.Children.Clear();

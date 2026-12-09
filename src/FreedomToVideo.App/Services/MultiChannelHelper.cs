@@ -466,9 +466,8 @@ public static class MultiChannelHelper
                 }
                 else
                 {
-                    int tinyW = Math.Clamp(bw / 16, 2, 5);
-                    int tinyH = Math.Clamp(bh / 14, 2, 5);
-                    fc.Append($"{cropLbl}crop={bw}:{bh}:{bx}:{by},scale={tinyW}:{tinyH}:flags=bilinear,noise=alls=28:allf=t+u,scale={bw}:{bh}:flags=bilinear,gblur=sigma=14{blurLbl};");
+                    fc.Append(cropLbl).Append(PrivacyRedactionService.BuildBlurFilter(bx, by, bw, bh, gridRedactions[i].BlurStrength))
+                        .Append(blurLbl).Append(';');
                 }
                 fc.Append($"{baseLbl}{blurLbl}overlay={bx}:{by}:shortest=1{nextLbl};");
                 curLabel = nextLbl;
@@ -712,7 +711,8 @@ public static class MultiChannelHelper
                             drawH),
                         Label = st.Region.Label,
                         IsAutoDetected = st.Region.IsAutoDetected,
-                        Style = st.Region.Style
+                        Style = st.Region.Style,
+                        BlurStrength = st.Region.BlurStrength
                     });
                 }
 

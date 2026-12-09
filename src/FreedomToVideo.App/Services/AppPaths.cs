@@ -63,6 +63,25 @@ public static class AppPaths
 
     public static string RoadObjectDetectorModelPath => Path.Combine(ModelsDirectory, "yolox_nano.onnx");
 
+    /// <summary>
+    /// Optional Korean-road model (YOLOX-Nano fine-tuned on AI Hub signal data, 14 classes). It is NOT part of
+    /// the bundled runtime\models set (AI Hub data terms); it is looked up in FTV_KR_ROAD_MODEL, then the user's
+    /// %LOCALAPPDATA%\FreedomToVideo\Models folder. Missing file = rule-based signal finder is used.
+    /// </summary>
+    public static string KoreanRoadModelPath
+    {
+        get
+        {
+            string? overridePath = Environment.GetEnvironmentVariable("FTV_KR_ROAD_MODEL");
+            if (!string.IsNullOrWhiteSpace(overridePath)) return overridePath;
+            return Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                ApplicationName,
+                "Models",
+                "ftv_kr_road.onnx");
+        }
+    }
+
     public static string FaceDetectorModelPath => Path.Combine(ModelsDirectory, "face_detection_yunet_2023mar.onnx");
 
     public static string CacheDirectory

@@ -55,13 +55,15 @@ public static class AutomaticPersonRedaction
 
     public static Task<Outcome> ExportAsync(IReadOnlyList<RedactedChannelSource> sources,
         long gridDurationMs, string outputPath, bool stripAudio,
-        IProgress<double>? progress = null, CancellationToken ct = default, long startMs = 0, long? endMs = null, bool keepUndetectedDraft = false)
-        => ExportAsync(sources, gridDurationMs, outputPath, stripAudio, DetectFacesAsync, progress, ct, startMs, endMs, keepUndetectedDraft);
+        IProgress<double>? progress = null, CancellationToken ct = default, long startMs = 0, long? endMs = null, bool keepUndetectedDraft = false,
+        RedactionBlurStrength blurStrength = RedactionBlurStrength.Standard)
+        => ExportAsync(sources, gridDurationMs, outputPath, stripAudio, DetectFacesAsync, progress, ct, startMs, endMs, keepUndetectedDraft, blurStrength);
 
     internal static async Task<Outcome> ExportAsync(IReadOnlyList<RedactedChannelSource> sources,
         long gridDurationMs, string outputPath, bool stripAudio,
         Func<BitmapSource, CancellationToken, Task<IReadOnlyList<Int32Rect>>> detect,
-        IProgress<double>? progress, CancellationToken ct, long startMs = 0, long? endMs = null, bool keepUndetectedDraft = false)
+        IProgress<double>? progress, CancellationToken ct, long startMs = 0, long? endMs = null, bool keepUndetectedDraft = false,
+        RedactionBlurStrength blurStrength = RedactionBlurStrength.Standard)
     {
         if (sources.Count == 0)
             throw new ArgumentException("At least one video source is required.", nameof(sources));
@@ -192,7 +194,8 @@ public static class AutomaticPersonRedaction
                                 regions.Add(new RedactionRegion
                                 {
                                     PixelBox = new Int32Rect(x + box.X, y + box.Y, box.Width, box.Height),
-                                    Style = RedactionStyle.IrreversibleBlur
+                                    Style = RedactionStyle.IrreversibleBlur,
+                                    BlurStrength = blurStrength
                                 });
                             }
                         }

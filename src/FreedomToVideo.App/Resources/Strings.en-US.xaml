@@ -46,7 +46,9 @@
     <sys:String x:Key="L.Engine">Engine</sys:String>
     <sys:String x:Key="L.PrecisionEngine">Precision engine (FFmpeg)</sys:String>
     <sys:String x:Key="L.CompatibilityEngine">Compatibility engine (VLC)</sys:String>
-    <sys:String x:Key="L.EngineTooltip">Switches the playback engine while preserving the current position.</sys:String>
+    <sys:String x:Key="L.EngineTooltip">Switches the engine for this video. The next video uses automatic selection.</sys:String>
+    <sys:String x:Key="L.AutomaticEngine">Automatic playback engine</sys:String>
+    <sys:String x:Key="L.CompatibilityPlayback">Compatibility playback</sys:String>
     <sys:String x:Key="L.LanguageToggle">KOR / ENG</sys:String>
     <sys:String x:Key="L.Metadata">Metadata</sys:String>
     <sys:String x:Key="L.About">About</sys:String>
@@ -504,6 +506,9 @@
     <sys:String x:Key="L.NavigatorTitle">Navigator panel</sys:String>
     <sys:String x:Key="L.NavBookmarks">Bookmarks</sys:String>
     <sys:String x:Key="L.NavLoudSounds">Loud sounds</sys:String>
+    <sys:String x:Key="L.NavReview">Review</sys:String>
+    <sys:String x:Key="L.ReviewOpen">Review details</sys:String>
+    <sys:String x:Key="L.ReviewSetRange">Set A–B</sys:String>
     <sys:String x:Key="L.NavLoudHint">Click to play from 1 s before · N / Shift+N next / previous</sys:String>
     <sys:String x:Key="L.NavLoudStrong">Sudden loud sound (possible impact)</sys:String>
     <sys:String x:Key="L.NavLoudMedium">Louder sound</sys:String>
@@ -519,6 +524,8 @@
     <sys:String x:Key="L.TimelineTracksHint">Track timeline — click or drag to move, Shift+drag to select a range, Ctrl+wheel to zoom</sys:String>
     <sys:String x:Key="L.TrackMarkers">Markers</sys:String>
     <sys:String x:Key="L.TrackPlates">Plates</sys:String>
+    <sys:String x:Key="L.TrackAiReview">AI review</sys:String>
+    <sys:String x:Key="L.TrackSpeed">Speed</sys:String>
     <sys:String x:Key="L.TimelinePlateMarkerTip">{0} · Plates detected: {1}</sys:String>
     <sys:String x:Key="L.TrackVideo">Video</sys:String>
     <sys:String x:Key="L.TrackAudio">Sound</sys:String>
@@ -534,6 +541,10 @@
     <sys:String x:Key="L.NextLoudEvent">Next loud sound</sys:String>
     <sys:String x:Key="L.PrevLoudEvent">Previous loud sound</sys:String>
     <sys:String x:Key="L.AutoBlurScope">Entire video</sys:String>
+    <sys:String x:Key="L.BlurStrength">Blur strength</sys:String>
+    <sys:String x:Key="L.BlurStrengthLight">Light</sys:String>
+    <sys:String x:Key="L.BlurStrengthStandard">Standard</sys:String>
+    <sys:String x:Key="L.BlurStrengthStrong">Strong</sys:String>
     <sys:String x:Key="L.AutoBlurStripAudio">Remove audio</sys:String>
     <sys:String x:Key="L.AutoBlurChoosePath">Choose save location</sys:String>
     <sys:String x:Key="L.AutoBlurRunning">Detecting faces and applying blur…</sys:String>

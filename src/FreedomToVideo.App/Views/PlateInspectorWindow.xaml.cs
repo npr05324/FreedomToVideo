@@ -24,6 +24,7 @@ public partial class PlateInspectorWindow : Window
     private readonly string? _videoFilePath;
     private readonly long _positionMs;
     private readonly double _fps;
+    private readonly int _videoStreamOrdinal;
     private readonly DispatcherTimer _enhanceDebounce;
     private readonly List<PlateDetection> _detections = new();
     private CancellationTokenSource? _detectCts;
@@ -45,7 +46,8 @@ public partial class PlateInspectorWindow : Window
         string? infoFooter = null,
         string? videoFilePath = null,
         long positionMs = 0,
-        double fps = 30.0)
+        double fps = 30.0,
+        int videoStreamOrdinal = 0)
     {
         InitializeComponent();
         _frame = frame;
@@ -54,6 +56,7 @@ public partial class PlateInspectorWindow : Window
         _videoFilePath = videoFilePath;
         _positionMs = positionMs;
         _fps = fps > 1 ? fps : 30.0;
+        _videoStreamOrdinal = videoStreamOrdinal;
 
         bool hasVideo = !string.IsNullOrWhiteSpace(_videoFilePath) && File.Exists(_videoFilePath);
         StackFramesButton.IsEnabled = hasVideo;
@@ -325,7 +328,7 @@ public partial class PlateInspectorWindow : Window
         try
         {
             var frames = await VideoFrameSequenceExtractor.ExtractWindowFramesAsync(
-                _videoFilePath, _positionMs, _fps, radiusFrames: 4).ConfigureAwait(true);
+                _videoFilePath, _positionMs, _fps, radiusFrames: 4, videoStreamOrdinal: _videoStreamOrdinal).ConfigureAwait(true);
             if (frames.Count < 2)
             {
                 ToastService.Instance.ShowLocalized("L.PlateStackNeedFrames", ToastKind.Warning);
@@ -367,7 +370,7 @@ public partial class PlateInspectorWindow : Window
         try
         {
             var frames = await VideoFrameSequenceExtractor.ExtractWindowFramesAsync(
-                _videoFilePath, _positionMs, _fps, radiusFrames: 4).ConfigureAwait(true);
+                _videoFilePath, _positionMs, _fps, radiusFrames: 4, videoStreamOrdinal: _videoStreamOrdinal).ConfigureAwait(true);
             if (frames.Count < 2)
             {
                 ToastService.Instance.ShowLocalized("L.PlateStackNeedFrames", ToastKind.Warning);

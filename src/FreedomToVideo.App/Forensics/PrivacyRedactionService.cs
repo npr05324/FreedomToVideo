@@ -132,7 +132,7 @@ public static class PrivacyRedactionService
                     ApplyIrreversibleMosaicRegion(bgra, stride, x0, y0, x1, y1);
                     break;
                 default: // IrreversibleBlur & Blur
-                    ApplyIrreversibleBlurRegion(bgra, w, h, stride, x0, y0, x1, y1);
+                    ApplyIrreversibleBlurRegion(bgra, w, h, stride, x0, y0, x1, y1, reg.BlurStrength);
                     break;
             }
         }
@@ -220,10 +220,7 @@ public static class PrivacyRedactionService
                 }
                 else
                 {
-                    // Destroy high-frequency spatial glyphs before temporal+spatial Gaussian blur
-                    int tinyW = Math.Clamp(bw / 16, 2, 5);
-                    int tinyH = Math.Clamp(bh / 14, 2, 5);
-                    fc.Append($"{cropLbl}crop={bw}:{bh}:{bx}:{by},scale={tinyW}:{tinyH}:flags=bilinear,noise=alls=28:allf=t+u,scale={bw}:{bh}:flags=bilinear,gblur=sigma=14{blurLbl};");
+                    fc.Append(cropLbl).Append(BuildBlurFilter(bx, by, bw, bh, regions[i].BlurStrength)).Append(blurLbl).Append(';');
                 }
                 fc.Append($"{baseLbl}{blurLbl}overlay={bx}:{by}:shortest=1{nextLbl};");
                 curLabel = nextLbl;
@@ -393,7 +390,8 @@ public static class PrivacyRedactionService
                                 drawH),
                             Label = st.Region.Label,
                             IsAutoDetected = st.Region.IsAutoDetected,
-                            Style = st.Region.Style
+                            Style = st.Region.Style,
+                            BlurStrength = st.Region.BlurStrength
                         });
                         continue;
                     }
@@ -404,7 +402,8 @@ public static class PrivacyRedactionService
                         PixelBox = new Int32Rect(nx, ny, st.Bw, st.Bh),
                         Label = st.Region.Label,
                         IsAutoDetected = st.Region.IsAutoDetected,
-                        Style = st.Region.Style
+                        Style = st.Region.Style,
+                        BlurStrength = st.Region.BlurStrength
                     });
                 }
 
@@ -493,6 +492,7 @@ public static class PrivacyRedactionService
         Label = r.Label,
         IsAutoDetected = r.IsAutoDetected,
         Style = r.Style,
+        BlurStrength = r.BlurStrength,
         TrackMotion = false
     };
 
@@ -581,7 +581,23 @@ public static class PrivacyRedactionService
         }
     }
 
-    private static void ApplyIrreversibleBlurRegion(byte[] bgra, int w, int h, int stride, int x0, int y0, int x1, int y1)
+    internal static string BuildBlurFilter(int x, int y, int width, int height, RedactionBlurStrength strength)
+    {
+        int tinyW = Math.Clamp(width / 16, 2, 5);
+        int tinyH = Math.Clamp(height / 14, 2, 5);
+        int sigma = ScaleBlurRadius(14, strength);
+        return $"crop={width}:{height}:{x}:{y},scale={tinyW}:{tinyH}:flags=bilinear,noise=alls=28:allf=t+u,scale={width}:{height}:flags=bilinear,gblur=sigma={sigma}";
+    }
+
+    private static int ScaleBlurRadius(int radius, RedactionBlurStrength strength) => strength switch
+    {
+        RedactionBlurStrength.Light => Math.Max(1, radius / 2),
+        RedactionBlurStrength.Strong => radius * 3 / 2,
+        _ => radius
+    };
+
+    private static void ApplyIrreversibleBlurRegion(byte[] bgra, int w, int h, int stride, int x0, int y0, int x1, int y1,
+        RedactionBlurStrength strength)
     {
         int rw = x1 - x0;
         int rh = y1 - y0;
@@ -638,7 +654,8 @@ public static class PrivacyRedactionService
         }
 
         // 2) Smooth visual finish over the scrambled field via 3-pass separable box blur
-        ApplyBoxBlurRegion(bgra, w, h, stride, x0, y0, x1, y1, radius: Math.Clamp(Math.Min(rw, rh) / 3, 8, 22), passes: 3);
+        int radius = ScaleBlurRadius(Math.Clamp(Math.Min(rw, rh) / 3, 8, 22), strength);
+        ApplyBoxBlurRegion(bgra, w, h, stride, x0, y0, x1, y1, radius: radius, passes: 3);
     }
 
     private static void ApplyBoxBlurRegion(byte[] bgra, int w, int h, int stride, int x0, int y0, int x1, int y1, int radius = 8, int passes = 2)

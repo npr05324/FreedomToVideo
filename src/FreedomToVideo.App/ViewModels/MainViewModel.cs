@@ -8,6 +8,7 @@ using System.Windows;
 using System.Windows.Threading;
 using FreedomToVideo.AI;
 using FreedomToVideo.Engines;
+using FreedomToVideo.Forensics;
 using FreedomToVideo.Media;
 using FreedomToVideo.Models;
 using FreedomToVideo.Services;
@@ -16,7 +17,7 @@ using Microsoft.Win32;
 
 namespace FreedomToVideo.ViewModels;
 
-public sealed class MainViewModel : ObservableObject, IDisposable
+public sealed partial class MainViewModel : ObservableObject, IDisposable
 {
     private readonly SettingsService _settings;
     private readonly ProprietaryFormatProcessor _processor = new();
@@ -50,7 +51,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private CancellationTokenSource? _keyframeCts;
     private CancellationTokenSource? _audioLoudnessCts;
     private CancellationTokenSource? _thumbnailCts;
-    private int _navigatorTabIndex;
+    private int _navigatorTabIndex = 2;
     private bool _isNavigatorOpen = true;
     private AudioLoudnessProfile? _audioLoudness;
     private bool _isAudioAnalyzing;
@@ -97,7 +98,6 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _settings = settings;
         _keyframes = new KeyframeIndexService(_ffprobe);
         _router = new MediaEngineRouter(_processor);
-        _router.PreferredEngine = settings.Current.PreferredEngine;
         _playbackRate = settings.Current.PlaybackRate;
         _jumpSeconds = settings.Current.JumpSeconds;
         _isMetadataDrawerOpen = settings.Current.ShowMetadataDrawer;
@@ -482,11 +482,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>0 = loud sounds, 1 = bookmarks.</summary>
+    /// <summary>Navigator tabs in display order: sounds, bookmarks, review candidates.</summary>
     public int NavigatorTabIndex
     {
         get => _navigatorTabIndex;
-        set => Set(ref _navigatorTabIndex, Math.Clamp(value, 0, 1));
+        set => Set(ref _navigatorTabIndex, Math.Clamp(value, 0, 2));
     }
 
     /// <summary>Raised (on the UI thread) when the timeline thumbnails are cleared for a new file.</summary>
@@ -494,7 +494,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     /// <summary>Raised (on the UI thread) for each extracted timeline thumbnail.</summary>
     public event EventHandler<TimelineThumbnail>? TimelineThumbnailReady;
 
-    private async Task LoadTimelineThumbnailsAsync(string path, long durationMs)
+    private async Task LoadTimelineThumbnailsAsync(string path, long durationMs, int videoStreamOrdinal, long offsetMs)
     {
         _thumbnailCts = ReplaceCts(ref _thumbnailCts);
         CancellationToken ct = _thumbnailCts.Token;
@@ -511,7 +511,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 {
                     if (!ct.IsCancellationRequested) TimelineThumbnailReady?.Invoke(this, thumb);
                 }, DispatcherPriority.Background);
-            }, ct).ConfigureAwait(false);
+            }, ct, videoStreamOrdinal, offsetMs).ConfigureAwait(false);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
@@ -982,6 +982,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             foreach (ChannelView channel in Channels) channel.IsActive = ReferenceEquals(channel, value);
             OnPropertyChanged(nameof(HardwareInfo));
             OnPropertyChanged(nameof(ActiveChannelTitle));
+            OnPropertyChanged(nameof(EngineShortText));
             if (value is not null && !ReferenceEquals(_selectedTrack, value.Track))
             {
                 _selectedTrack = value.Track;
@@ -989,6 +990,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 _ = LoadKeyframesAsync(value.Track.Ordinal);
             }
             ApplyVolume();
+            if (_autoViolationReady && value is not null) _ = StartAutoViolationScanAsync();
         }
     }
 
@@ -1351,6 +1353,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             else
             {
                 CurrentEngine?.SelectVideoTrack(value.Id);
+                if (_autoViolationReady) _ = StartAutoViolationScanAsync();
             }
             _ = LoadKeyframesAsync(value.Ordinal);
         }
@@ -1365,9 +1368,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public bool IsCompatibilityEngine => CurrentEngine?.Kind == EngineKind.Compatibility;
     public bool IsPrecisionEngine => CurrentEngine?.Kind == EngineKind.Precision;
     public string EngineChipText => CurrentEngine is null
-        ? LanguageManager.Instance.Get(_settings.Current.PreferredEngine == EngineKind.Compatibility ? "L.CompatibilityEngine" : "L.PrecisionEngine")
+        ? LanguageManager.Instance.Get("L.AutomaticEngine")
         : IsPrecisionText;
-    public string EngineShortText => IsPrecisionEngine ? "FFmpeg" : IsCompatibilityEngine ? "VLC" : "-";
+    public string EngineShortText => (ActiveChannel?.Engine ?? CurrentEngine)?.Kind == EngineKind.Compatibility
+        ? LanguageManager.Instance.Get("L.CompatibilityPlayback") + " · " : string.Empty;
 
     public string StatusMessage
     {
@@ -1568,6 +1572,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             FormatProbeResult probe = await _processor.ProbeAsync(_originalPath, ct).ConfigureAwait(true);
             AppLog.Info($"Open: probe done requires={probe.RequiresPreprocessing} demuxer={probe.SuggestedDemuxer}");
             string playbackPath = _originalPath;
+            EngineKind? engineHint = null;
 
             if (probe.RequiresPreprocessing)
             {
@@ -1584,6 +1589,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                     // Recovery failed: keep the original and let the VLC compatibility engine try it.
                     AppLog.Warn("Preprocessing failed; routing original file to compatibility engine.");
                     playbackPath = _originalPath;
+                    engineHint = EngineKind.Compatibility;
                 }
                 else
                 {
@@ -1595,7 +1601,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             }
 
             AppLog.Info("Open: router open " + playbackPath);
-            bool opened = await _router.OpenAsync(playbackPath, 0, false, cancellationToken: ct).ConfigureAwait(true);
+            bool opened = await _router.OpenAsync(playbackPath, preferredOverride: engineHint, cancellationToken: ct).ConfigureAwait(true);
             AppLog.Info("Open: router result " + opened);
             if (!opened)
             {
@@ -1657,7 +1663,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             LoadBookmarksForCurrentFile();
             _ = StartHashComputationAsync(_originalPath);
             _ = LoadAudioLoudnessAsync(_playbackPath);
-            _ = LoadTimelineThumbnailsAsync(_playbackPath, DurationMs);
+            _autoViolationReady = true;
+            _ = StartAutoViolationScanAsync();
             AppLog.Info("Open: background tasks started");
 
             SetStatus("L.OfflineReady");
@@ -1755,15 +1762,18 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         VideoTrackInfo primaryTrack = tracks.FirstOrDefault(t => t.Id == primaryTrackId) ?? tracks[0];
         primary.SetColorAdjustments(_colorAdjustments);
         primary.SetVideoTransform(_rotationDegrees, _flipHorizontal, _flipVertical);
-        var primaryChannel = new ChannelView(0, primaryTrack, primary, ownsEngine: false, sourcePath: _playbackPath, isExternalFile: false);
-        Channels.Add(primaryChannel);
 
-        for (int i = 1; i < tracks.Count; i++)
+        foreach (VideoTrackInfo track in tracks.OrderBy(track => track.Ordinal))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            VideoTrackInfo track = tracks[i];
+            if (track.Id == primaryTrack.Id)
+            {
+                Channels.Add(new ChannelView(Channels.Count, track, primary, ownsEngine: false,
+                    sourcePath: _playbackPath, isExternalFile: false));
+                continue;
+            }
             IMediaPlayerEngine? secondary = await _router.CreateSecondaryAsync(
-                _playbackPath, track.Id, primary.PositionMs, cancellationToken).ConfigureAwait(true);
+                _playbackPath, track.Ordinal, primary.PositionMs, cancellationToken).ConfigureAwait(true);
             if (secondary is null) continue;
             secondary.SetColorAdjustments(_colorAdjustments);
             secondary.SetVideoTransform(_rotationDegrees, _flipHorizontal, _flipVertical);
@@ -1920,6 +1930,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         if (channel is null || !channel.IsExternalFile || ReferenceEquals(channel.Engine, CurrentEngine)) return;
         channel.TimeOffsetMs += deltaMs;
+        if (_autoViolationReady && ReferenceEquals(channel, ActiveChannel)) _ = StartAutoViolationScanAsync();
         OnPropertyChanged(nameof(TimelinePlateMarkers));
         long target = Math.Max(0, PositionMs + channel.TimeOffsetMs);
         if (channel.Engine.DurationMs > 0) target = Math.Min(target, channel.Engine.DurationMs);
@@ -1958,6 +1969,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 if (est.Success)
                 {
                     ch.TimeOffsetMs = est.OffsetMs;
+                    if (_autoViolationReady && ReferenceEquals(ch, ActiveChannel)) _ = StartAutoViolationScanAsync();
                     OnPropertyChanged(nameof(TimelinePlateMarkers));
                     long target = Math.Max(0, PositionMs + ch.TimeOffsetMs);
                     if (ch.Engine.DurationMs > 0) target = Math.Min(target, ch.Engine.DurationMs);
@@ -2364,7 +2376,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     // ------------------------------------------------------------------ engine / zoom / transform / color
     private async Task ToggleEngineAsync()
     {
-        if (CurrentEngine is null || IsBusy) return;
+        if (!IsExpertMode || CurrentEngine is null || IsBusy) return;
         EngineKind target = CurrentEngine.Kind == EngineKind.Precision ? EngineKind.Compatibility : EngineKind.Precision;
         if (!_router.CanUse(target))
         {
@@ -2387,8 +2399,6 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             }
             else
             {
-                _settings.Current.PreferredEngine = target;
-                _settings.SaveDeferred();
                 await BuildChannelsAsync(CancellationToken.None);
                 ApplyColorAdjustments();
                 ApplyVideoTransform();
@@ -3123,7 +3133,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 startMs: activeStartMs,
                 multiChannels: gridSources,
                 writeIntegrityFile: ExportWriteIntegrityFile,
-                fileStartKst: FileStartKst);
+                fileStartKst: FileStartKst,
+                singleChannel: BuildRedactedChannelSource(ActiveChannel, color));
 
             if (WindowHelper.ShowDialogSafe(win) == true && win.ExportSucceeded && !string.IsNullOrWhiteSpace(win.SavedOutputPath))
             {
@@ -3144,14 +3155,13 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         if (Channels.Count == 0) return null;
         var tiles = new List<(string Label, System.Windows.Media.Imaging.BitmapSource Frame)>(Channels.Count);
-        foreach (ChannelView ch in Channels.Take(4))
+        foreach (ChannelView ch in Channels.Take(4).ToArray())
         {
             System.Windows.Media.Imaging.BitmapSource? bmp =
                 await ch.Engine.CaptureBitmapAsync(captureZoomedRegion: false, infoBarText: null, adjustments: color).ConfigureAwait(true);
-            if (bmp is not null)
-                tiles.Add(($"{ch.Badge} {ch.ShortTitle}", bmp));
+            if (bmp is null) return null;
+            tiles.Add(($"{ch.Badge} {ch.ShortTitle}", bmp));
         }
-        if (tiles.Count == 0) return null;
         return MultiChannelHelper.ComposeChannelGridBitmap(tiles, infoBar);
     }
 
@@ -3272,9 +3282,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         if (string.IsNullOrEmpty(_playbackPath)) return;
 
         bool exportGrid = Channels.Count > 1 && MultiChannelCaptureScope == MultiChannelCaptureScope.CompositeGrid;
+        string exportScope = exportGrid ? $"전체 채널 격자 ({Math.Min(Channels.Count, 4)}채널)"
+            : ActiveChannel?.Badge is { } badge ? $"{badge}만" : "현재 영상";
         var dialog = new SaveFileDialog
         {
-            Title = LanguageManager.Instance.Get("L.SaveSegment"),
+            Title = $"{LanguageManager.Instance.Get("L.SaveSegment")} · {exportScope} · {FormatTime(start)}–{FormatTime(end)} · 가림 없음",
             Filter = "MP4 (*.mp4)|*.mp4",
             FileName = $"{Path.GetFileNameWithoutExtension(_originalPath)}{(exportGrid ? $"_{Channels.Count}ch_grid" : "")}_segment_{start / 1000}_{end / 1000}.mp4",
             InitialDirectory = Path.GetDirectoryName(_originalPath)
@@ -3732,7 +3744,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             string? infoFooter = BuildCaptureInfoBarText(engine);
             string chPath = !string.IsNullOrWhiteSpace(active?.SourcePath) ? active.SourcePath : _playbackPath;
             double chFps = engine.Fps > 0 ? engine.Fps : Fps;
-            var inspector = new PlateInspectorWindow(frame, CurrentFileName, infoFooter, chPath, capturePositionMs, chFps);
+            int ordinal = engine.VideoTracks.FirstOrDefault(t => t.Id == engine.SelectedTrackId)?.Ordinal ?? 0;
+            var inspector = new PlateInspectorWindow(frame, CurrentFileName, infoFooter, chPath, capturePositionMs, chFps, ordinal);
             inspector.AutomaticDetectionCompleted += count => RecordPlateDetection(active, engine, capturePositionMs, count, ct);
             WindowHelper.ShowDialogSafe(inspector);
             if (!string.IsNullOrWhiteSpace(inspector.ConfirmedPlateSummary))
@@ -3752,7 +3765,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    private async Task OpenForensicWorkbenchAsync()
+    private Task OpenForensicWorkbenchAsync() => OpenForensicWorkbenchAsync(null);
+
+    private async Task OpenForensicWorkbenchAsync(AutoViolationEvent? explicitReview)
     {
         if (IsBusy) return;
         IMediaPlayerEngine? engine = ActiveChannel?.Engine ?? CurrentEngine;
@@ -3767,22 +3782,28 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         SetBusy("L.Processing");
         try
         {
-            System.Windows.Media.Imaging.BitmapSource? frame =
-                await engine.CaptureBitmapAsync(captureZoomedRegion: false, infoBarText: null).ConfigureAwait(true);
+            ChannelView? active = ActiveChannel;
+            RedactedChannelSource source = BuildRedactedChannelSource(active);
+            string chPath = source.SourcePath;
+            long chOff = source.OffsetMs;
+            long dur = Math.Max(1000, engine.DurationMs > 0 ? engine.DurationMs : DurationMs);
+            AutoViolationEvent? review = explicitReview ?? FindAutoViolationAt(PositionMs);
+            System.Windows.Media.Imaging.BitmapSource? frame = explicitReview is null
+                ? await engine.CaptureBitmapAsync(captureZoomedRegion: false, infoBarText: null).ConfigureAwait(true)
+                : await MediaEngineBase.GrabFrameViaFfmpegAsync(chPath, Math.Max(0, explicitReview.AnchorMs + chOff),
+                    source.StreamOrdinal ?? 0).ConfigureAwait(true);
             if (frame is null)
             {
                 SetError(LanguageManager.Instance.Get("L.OpenFailed"));
                 return;
             }
 
-            ChannelView? active = ActiveChannel;
-            string chPath = !string.IsNullOrWhiteSpace(active?.SourcePath) ? active.SourcePath : _playbackPath;
-            long chOff = active?.TimeOffsetMs ?? 0;
-            long dur = Math.Max(1000, engine.DurationMs > 0 ? engine.DurationMs : DurationMs);
-            long startMs = LoopStartMs is long a && LoopEndMs is long b && b > a
+            long startMs = explicitReview is not null ? Math.Max(0, explicitReview.StartMs + chOff)
+                : LoopStartMs is long a && LoopEndMs is long b && b > a
                 ? Math.Max(0, a + chOff)
                 : Math.Max(0, PositionMs + chOff - 3000);
-            long endMs = LoopStartMs is long a2 && LoopEndMs is long b2 && b2 > a2
+            long endMs = explicitReview is not null ? Math.Min(dur, Math.Max(startMs + 500, explicitReview.EndMs + chOff))
+                : LoopStartMs is long a2 && LoopEndMs is long b2 && b2 > a2
                 ? Math.Max(startMs + 500, b2 + chOff)
                 : Math.Min(dur, Math.Max(startMs + 1000, PositionMs + chOff + 3000));
 
@@ -3798,7 +3819,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 Bookmarks.ToList(),
                 initialPlateSummary: _lastConfirmedPlateSummary,
                 fileStartKst: FileStartKst,
-                redactionSource: BuildRedactedChannelSource(active));
+                redactionSource: source,
+                autoViolationFocus: review,
+                autoSpeedEvidence: review is not null && IsSpeedReview(review) ? SpeedEvidenceFor(review) : null);
             WindowHelper.ShowDialogSafe(workbench);
         }
         catch (Exception ex)
@@ -3853,6 +3876,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(FrameText));
         OnPropertyChanged(nameof(FrameTypeText));
         OnPropertyChanged(nameof(EngineChipText));
+        OnPropertyChanged(nameof(EngineShortText));
         OnPropertyChanged(nameof(IsPrecisionText));
         OnPropertyChanged(nameof(ZoomText));
         OnPropertyChanged(nameof(Title));
@@ -4009,6 +4033,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         CancelAndDispose(ref _keyframeCts);
         CancelAndDispose(ref _audioLoudnessCts);
         CancelAndDispose(ref _thumbnailCts);
+        ResetAutoViolationScan();
         TimelineThumbnailsReset?.Invoke(this, EventArgs.Empty);
         AudioLoudness = null;
         IsAudioAnalyzing = false;
@@ -4077,6 +4102,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         CancelAndDispose(ref _keyframeCts);
         CancelAndDispose(ref _audioLoudnessCts);
         CancelAndDispose(ref _thumbnailCts);
+        CancelAndDispose(ref _autoViolationCts);
         _seekTimer.Stop();
         _colorDebounceTimer.Stop();
         _hasPendingSeek = false;

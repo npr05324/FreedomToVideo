@@ -102,6 +102,7 @@ public interface IMediaPlayerEngine : IDisposable
     void SeekToMs(long milliseconds);
     void SetPlaybackRate(double rate);
     void SelectVideoTrack(int trackId);
+    Task<bool> TrySelectVideoTrackAsync(int trackId);
     void SetVolume(int volume);
     void SetColorAdjustments(ColorAdjustments adjustments);
     void SetVideoTransform(int rotationDegrees, bool flipHorizontal, bool flipVertical);

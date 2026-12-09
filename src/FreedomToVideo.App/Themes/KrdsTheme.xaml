@@ -130,11 +130,12 @@
         <Setter Property="Foreground" Value="{DynamicResource PoliceSubTextBrush}" />
         <Setter Property="FontFamily" Value="{StaticResource PoliceFontFamily}" />
         <Setter Property="FontSize" Value="15" />
+        <Setter Property="Padding" Value="16,10" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="TabItem">
                     <Border x:Name="Bd" Background="Transparent" BorderBrush="Transparent"
-                            BorderThickness="0,0,0,3" Padding="16,10" Margin="4,0">
+                            BorderThickness="0,0,0,3" Padding="{TemplateBinding Padding}" Margin="4,0">
                         <ContentPresenter ContentSource="Header" RecognizesAccessKey="True"
                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>

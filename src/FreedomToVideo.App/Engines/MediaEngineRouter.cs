@@ -14,7 +14,6 @@ public sealed class MediaEngineRouter : IDisposable
 {
     private readonly ProprietaryFormatProcessor _processor;
     private bool _disposed;
-    private EngineKind _preferred = EngineKind.Auto;
     private IReadOnlyList<double> _keyframes = Array.Empty<double>();
 
     public MediaEngineRouter(ProprietaryFormatProcessor processor)
@@ -25,12 +24,6 @@ public sealed class MediaEngineRouter : IDisposable
     public IMediaPlayerEngine? Current { get; private set; }
     public string CurrentMediaPath { get; private set; } = string.Empty;
     public EngineKind CurrentKind => Current?.Kind ?? EngineKind.Auto;
-
-    public EngineKind PreferredEngine
-    {
-        get => _preferred;
-        set => _preferred = value;
-    }
 
     public event EventHandler? EngineChanged;
     public event EventHandler<EngineErrorEventArgs>? EngineError;
@@ -62,8 +55,7 @@ public sealed class MediaEngineRouter : IDisposable
 
         CloseCurrent();
 
-        EngineKind preferred = preferredOverride ?? _preferred;
-        foreach (EngineKind candidate in BuildCandidateOrder(preferred))
+        foreach (EngineKind candidate in BuildCandidateOrder(preferredOverride ?? EngineKind.Auto))
         {
             cancellationToken.ThrowIfCancellationRequested();
             AppLog.Info($"Router: trying {candidate}");
@@ -145,7 +137,11 @@ public sealed class MediaEngineRouter : IDisposable
         replacement.SetKeyframes(_keyframes);
         VideoTrackInfo? matchedTrack = replacement.VideoTracks.FirstOrDefault(t => t.Ordinal == trackOrdinal)
                                        ?? replacement.VideoTracks.FirstOrDefault();
-        if (matchedTrack is not null) replacement.SelectVideoTrack(matchedTrack.Id);
+        if (matchedTrack is not null && !await replacement.TrySelectVideoTrackAsync(matchedTrack.Id).ConfigureAwait(true))
+        {
+            replacement.Dispose();
+            return false;
+        }
         replacement.SetPlaybackRate(rate);
         replacement.SetVolume(volume);
         replacement.SetColorAdjustments(color);
@@ -164,40 +160,52 @@ public sealed class MediaEngineRouter : IDisposable
 
     public async Task<IMediaPlayerEngine?> CreateSecondaryAsync(
         string filePath,
-        int trackId,
+        int videoStreamOrdinal,
         long positionMs,
         CancellationToken cancellationToken = default)
     {
-        EngineKind kind = Current?.Kind ?? (_preferred == EngineKind.Compatibility ? EngineKind.Compatibility : EngineKind.Precision);
-        IMediaPlayerEngine? engine = TryCreate(kind) ?? TryCreate(EngineKind.Compatibility);
-        if (engine is null) return null;
-
-        bool opened = false;
-        try
+        foreach (EngineKind candidate in BuildCandidateOrder(CurrentKind))
         {
-            opened = await engine.OpenAsync(filePath, cancellationToken).ConfigureAwait(true);
+            cancellationToken.ThrowIfCancellationRequested();
+            IMediaPlayerEngine? engine = TryCreate(candidate);
+            if (engine is null) continue;
+            bool accepted = false;
+            try
+            {
+                AppLog.Info($"Router: trying {candidate} for secondary video stream {videoStreamOrdinal}");
+                if (!await engine.OpenAsync(filePath, cancellationToken).ConfigureAwait(true))
+                {
+                    AppLog.Warn($"{candidate} did not open the secondary video.");
+                    continue;
+                }
+                cancellationToken.ThrowIfCancellationRequested();
+                if (videoStreamOrdinal >= 0)
+                {
+                    VideoTrackInfo? track = engine.VideoTracks.FirstOrDefault(t => t.Ordinal == videoStreamOrdinal);
+                    if (track is null || !await engine.TrySelectVideoTrackAsync(track.Id).ConfigureAwait(true))
+                    {
+                        AppLog.Warn($"{candidate} could not select secondary video stream {videoStreamOrdinal}.");
+                        continue;
+                    }
+                }
+                cancellationToken.ThrowIfCancellationRequested();
+                engine.SeekToMs(positionMs);
+                engine.SetVolume(0);
+                engine.SetKeyframes(_keyframes);
+                accepted = true;
+                return engine;
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex)
+            {
+                AppLog.Warn($"{candidate} secondary engine failed: {ex.Message}");
+            }
+            finally
+            {
+                if (!accepted) engine.Dispose();
+            }
         }
-        catch (OperationCanceledException)
-        {
-            engine.Dispose();
-            throw;
-        }
-        catch (Exception ex)
-        {
-            AppLog.Warn("Secondary engine open threw: " + ex.Message);
-        }
-
-        if (!opened)
-        {
-            engine.Dispose();
-            return null;
-        }
-
-        if (trackId >= 0) engine.SelectVideoTrack(trackId);
-        engine.SeekToMs(positionMs);
-        engine.SetVolume(0);
-        engine.SetKeyframes(_keyframes);
-        return engine;
+        return null;
     }
 
     public void SetKeyframes(IReadOnlyList<double> keyframes)

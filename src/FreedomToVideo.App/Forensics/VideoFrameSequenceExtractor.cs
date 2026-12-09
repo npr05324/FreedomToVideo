@@ -18,7 +18,8 @@ public static class VideoFrameSequenceExtractor
         long centerMs,
         double fps,
         int radiusFrames = 4,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        int videoStreamOrdinal = 0)
     {
         if (string.IsNullOrWhiteSpace(videoPath) || !File.Exists(videoPath))
             return Array.Empty<SampledVideoFrame>();
@@ -28,7 +29,7 @@ public static class VideoFrameSequenceExtractor
         double halfWindowMs = (radius / safeFps) * 1000.0;
         long startMs = Math.Max(0, (long)Math.Floor(centerMs - halfWindowMs));
         long endMs = (long)Math.Ceiling(centerMs + halfWindowMs + 1000.0 / safeFps);
-        return await ExtractRangeFramesAsync(videoPath, startMs, endMs, safeFps, radius * 2 + 1, 0, ct).ConfigureAwait(false);
+        return await ExtractRangeFramesAsync(videoPath, startMs, endMs, safeFps, radius * 2 + 1, 0, ct, videoStreamOrdinal).ConfigureAwait(false);
     }
 
     public static Task<IReadOnlyList<SampledVideoFrame>> ExtractRangeFramesAsync(

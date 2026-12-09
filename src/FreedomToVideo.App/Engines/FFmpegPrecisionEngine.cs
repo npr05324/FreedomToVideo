@@ -334,25 +334,33 @@ public sealed class FFmpegPrecisionEngine : MediaEngineBase
         RaiseStateChanged();
     }
 
-    public override void SelectVideoTrack(int trackId)
+    public override async Task<bool> TrySelectVideoTrackAsync(int trackId)
     {
-        if (_disposed || _player is null) return;
+        if (_disposed || _player is null) return false;
         // Re-selecting the active track would disable and re-enable the stream in the
         // demuxer for nothing (this happened on every file open).
-        if (trackId == TrackId) return;
+        if (trackId == TrackId && _trackSwitchTask.IsCompleted) return true;
         var demuxer = _player.VideoDemuxer;
-        if (demuxer is null) return;
+        if (demuxer is null) return false;
         VideoStream? stream = demuxer.VideoStreams.FirstOrDefault(s => s.StreamIndex == trackId);
-        if (stream is null) return;
+        if (stream is null) return false;
 
-        _trackSwitchTask = Task.Run(() =>
+        Task<bool> selection = _trackSwitchTask.ContinueWith(_ =>
         {
             try
             {
-                if (!_disposed && _player is not null) demuxer.SwitchStream(stream);
+                if (_disposed || _player is null) return false;
+                demuxer.SwitchStream(stream);
+                return stream.Enabled;
             }
-            catch (Exception ex) { AppLog.Warn("SwitchStream failed: " + ex.Message); }
-        });
+            catch (Exception ex)
+            {
+                AppLog.Warn("SwitchStream failed: " + ex.Message);
+                return false;
+            }
+        }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+        _trackSwitchTask = selection;
+        if (!await selection.ConfigureAwait(true) || _disposed || !ReferenceEquals(_trackSwitchTask, selection)) return false;
         TrackId = trackId;
         VideoTrackInfo? info = Tracks.FirstOrDefault(t => t.Id == trackId);
         if (info is not null)
@@ -361,6 +369,7 @@ public sealed class FFmpegPrecisionEngine : MediaEngineBase
             FramesTotal = info.TotalFrames > 0 ? info.TotalFrames : FramesTotal;
         }
         RaiseStateChanged();
+        return true;
     }
 
     protected override void ApplyRate()

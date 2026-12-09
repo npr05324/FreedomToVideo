@@ -4,6 +4,7 @@ using System.Windows.Automation.Peers;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using FreedomToVideo.Forensics;
 using FreedomToVideo.Media;
 using FreedomToVideo.Models;
 
@@ -46,7 +47,9 @@ public sealed class TimelineTracksControl : FrameworkElement
     public double VideoHeight { get; private set; } = 52;
     public double AudioHeight { get; private set; } = 62;
     private double PlateTrackHeight => _plateMarkers.Count > 0 ? MarkerHeight : 0;
-    public double TotalHeight => RulerHeight + MarkerHeight + PlateTrackHeight + VideoHeight + AudioHeight;
+    private double AiTrackHeight => _aiEvents.Count > 0 || !string.IsNullOrEmpty(_aiStatus) || _aiProgress >= 0 ? MarkerHeight : 0;
+    private double SpeedTrackHeight => _speeds.Count > 1 ? Math.Round(MarkerHeight * 1.8) : 0;
+    public double TotalHeight => RulerHeight + MarkerHeight + AiTrackHeight + SpeedTrackHeight + PlateTrackHeight + VideoHeight + AudioHeight;
 
     private long _durationMs;
     private long _positionMs;
@@ -56,6 +59,12 @@ public sealed class TimelineTracksControl : FrameworkElement
     private AudioLoudnessProfile? _profile;
     private IReadOnlyList<long> _bookmarks = Array.Empty<long>();
     private IReadOnlyList<TimelinePlateMarker> _plateMarkers = Array.Empty<TimelinePlateMarker>();
+    private IReadOnlyList<AutoViolationEvent> _aiEvents = Array.Empty<AutoViolationEvent>();
+    private IReadOnlyList<SpeedSample> _speeds = Array.Empty<SpeedSample>();
+    private int _speedMax;
+    private int _speedMin;
+    private string _aiStatus = string.Empty;
+    private double _aiProgress = -1;
     private readonly List<TimelineThumbnail> _thumbnails = new();
     private double _viewStartMs;
     private double _viewSpanMs;
@@ -108,12 +117,14 @@ public sealed class TimelineTracksControl : FrameworkElement
     /// channel the thumbnails and the sound graph come from when several channels are open.
     /// </summary>
     public string? ChannelBadge { get; set; }
+    public string? AutoAnalysisChannelBadge { get; set; }
 
     // ---------- events ----------
     public event EventHandler<long>? SeekRequested;
     public event EventHandler<(long Start, long End)>? RangeSelected;
     public event EventHandler<LoudAudioEvent>? LoudEventActivated;
     internal event EventHandler<TimelinePlateMarker>? PlateMarkerActivated;
+    public event EventHandler<AutoViolationEvent>? AutoViolationActivated;
     public event EventHandler<int>? StepRequested;
     public event EventHandler? ViewChanged;
 
@@ -125,6 +136,8 @@ public sealed class TimelineTracksControl : FrameworkElement
     public string AudioStatusText { get; set; } = string.Empty;
     public Func<LoudAudioEvent, string>? LoudEventTooltip { get; set; }
     internal Func<TimelinePlateMarker, string>? PlateMarkerTooltip { get; set; }
+    public string AiTrackLabel { get; set; } = "AI";
+    public string SpeedTrackLabel { get; set; } = "Speed";
 
     // ---------- data ----------
     public long DurationMs
@@ -181,6 +194,59 @@ public sealed class TimelineTracksControl : FrameworkElement
             _plateMarkers = value;
             Height = TotalHeight;
             ToolTip = null;
+            Redraw();
+        }
+    }
+
+    /// <summary>AI review points (suspected violations) drawn on their own track under the markers.</summary>
+    public IReadOnlyList<AutoViolationEvent> AutoViolations
+    {
+        set
+        {
+            _aiEvents = value ?? Array.Empty<AutoViolationEvent>();
+            Height = TotalHeight;
+            ToolTip = null;
+            Redraw();
+        }
+    }
+
+    /// <summary>Dashcam on-screen speed (from the AI scan) drawn as a graph on its own track under the AI track.</summary>
+    public IReadOnlyList<SpeedSample> SpeedSamples
+    {
+        set
+        {
+            _speeds = value ?? Array.Empty<SpeedSample>();
+            _speedMax = _speeds.Count > 0 ? _speeds.Max(s => s.Kmh) : 0;
+            _speedMin = _speeds.Count > 0 ? _speeds.Min(s => s.Kmh) : 0;
+            Height = TotalHeight;
+            ToolTip = null;
+            Redraw();
+        }
+    }
+
+    /// <summary>Header sub-text of the AI track ("분석 42%", "3건"); a non-empty status keeps the track visible.</summary>
+    public string AutoViolationStatus
+    {
+        set
+        {
+            string v = value ?? string.Empty;
+            if (v == _aiStatus) return;
+            bool heightChanged = string.IsNullOrEmpty(v) != string.IsNullOrEmpty(_aiStatus);
+            _aiStatus = v;
+            if (heightChanged) Height = TotalHeight;
+            Redraw();
+        }
+    }
+
+    /// <summary>0..1 while the AI scan runs (drawn as a bar inside the AI track), negative when idle.</summary>
+    public double AutoViolationProgress
+    {
+        set
+        {
+            if (Math.Abs(value - _aiProgress) < 0.001) return;
+            bool heightChanged = (value >= 0) != (_aiProgress >= 0);
+            _aiProgress = value;
+            if (heightChanged) Height = TotalHeight;
             Redraw();
         }
     }
@@ -292,7 +358,7 @@ public sealed class TimelineTracksControl : FrameworkElement
         var linePen = new Pen(line, 1);
         linePen.Freeze();
 
-        double yMarkers = RulerHeight, yPlates = yMarkers + MarkerHeight;
+        double yMarkers = RulerHeight, yAi = yMarkers + MarkerHeight, ySpeed = yAi + AiTrackHeight, yPlates = ySpeed + SpeedTrackHeight;
         double yVideo = yPlates + PlateTrackHeight, yAudio = yVideo + VideoHeight, yEnd = yAudio + AudioHeight;
 
         dc.DrawRectangle(bg, null, new Rect(0, 0, w, h));
@@ -302,6 +368,10 @@ public sealed class TimelineTracksControl : FrameworkElement
         // track headers (clipped so long translations never spill into the tracks)
         dc.PushClip(new RectangleGeometry(new Rect(0, 0, HeaderWidth - 1, h)));
         DrawHeader(dc, MarkerTrackLabel, null, yMarkers, MarkerHeight, text, muted);
+        if (AiTrackHeight > 0)
+            DrawHeader(dc, AiTrackLabel, _aiStatus, yAi, AiTrackHeight, text, muted);
+        if (SpeedTrackHeight > 0)
+            DrawHeader(dc, SpeedTrackLabel, AutoAnalysisChannelBadge ?? (_speeds.Any(s => s.Source == SpeedSource.Osd) ? "km/h" : "추정"), ySpeed, SpeedTrackHeight, text, muted);
         if (PlateTrackHeight > 0)
             DrawHeader(dc, PlateTrackLabel, null, yPlates, PlateTrackHeight, text, muted);
         DrawHeader(dc, VideoTrackLabel, ChannelBadge, yVideo, VideoHeight, text, muted);
@@ -311,6 +381,10 @@ public sealed class TimelineTracksControl : FrameworkElement
             dc.DrawLine(linePen, new Point(0, y - 0.5), new Point(w, y - 0.5));
         if (PlateTrackHeight > 0)
             dc.DrawLine(linePen, new Point(0, yPlates - 0.5), new Point(w, yPlates - 0.5));
+        if (AiTrackHeight > 0)
+            dc.DrawLine(linePen, new Point(0, yAi - 0.5), new Point(w, yAi - 0.5));
+        if (SpeedTrackHeight > 0)
+            dc.DrawLine(linePen, new Point(0, ySpeed - 0.5), new Point(w, ySpeed - 0.5));
         dc.DrawLine(linePen, new Point(HeaderWidth - 0.5, 0), new Point(HeaderWidth - 0.5, h));
 
         if (_durationMs <= 0 || _viewSpanMs <= 0) return;
@@ -322,6 +396,8 @@ public sealed class TimelineTracksControl : FrameworkElement
         DrawMarkers(dc, yMarkers, yAudio);
         DrawLoop(dc, yMarkers, yEnd);
         DrawPlateMarkers(dc, yPlates);
+        DrawAutoViolations(dc, yAi);
+        DrawSpeedTrack(dc, ySpeed, muted);
         dc.Pop();
     }
 
@@ -526,6 +602,172 @@ public sealed class TimelineTracksControl : FrameworkElement
         }
     }
 
+    public static Color AutoViolationColor(AutoViolationKind kind) => kind switch
+    {
+        AutoViolationKind.SignalViolation => Color.FromRgb(0xEF, 0x44, 0x44),
+        AutoViolationKind.CenterLineCrossing => Color.FromRgb(0xEA, 0xB3, 0x08),
+        AutoViolationKind.CrosswalkPedestrian => Color.FromRgb(0x10, 0xB9, 0x81),
+        AutoViolationKind.Speeding => Color.FromRgb(0xF9, 0x73, 0x16),
+        AutoViolationKind.SchoolZoneSpeeding => Color.FromRgb(0xEC, 0x48, 0x99),
+        _ => Color.FromRgb(0xA7, 0x8B, 0xFA)
+    };
+
+    private void DrawAutoViolations(DrawingContext dc, double y)
+    {
+        if (AiTrackHeight <= 0) return;
+        double h = AiTrackHeight;
+        if (_aiProgress >= 0)
+        {
+            double x0 = Math.Max(ContentLeft, MsToX(0)), x1 = Math.Min(ContentLeft + ContentWidth, MsToX(_durationMs));
+            double done = MsToX(_durationMs * _aiProgress);
+            dc.DrawRectangle(Solid(Color.FromArgb(0x55, 0x4C, 0x87, 0xF6)), null,
+                new Rect(x0, y + 4, Math.Max(0, Math.Min(done, x1) - x0), Math.Max(2, h - 8)));
+            FormattedText msg = Text($"AI가 법규 위반 의심 구간을 찾는 중… {_aiProgress * 100:0}%", Math.Min(10.5, h - 6),
+                Res("PoliceSubTextBrush", Color.FromRgb(0xC7, 0xCD, 0xD3)));
+            dc.DrawText(msg, new Point(ContentLeft + 8, y + (h - msg.Height) / 2));
+        }
+        foreach (AutoViolationEvent ev in _aiEvents)
+        {
+            Rect r = AutoViolationRect(ev, y, h);
+            if (r.Right < ContentLeft || r.Left > ContentLeft + ContentWidth) continue;
+            Color c = AutoViolationColor(ev.Kind);
+            // Stronger fill for higher confidence; the outline keeps weak ones visible.
+            byte alpha = (byte)Math.Clamp(90 + ev.Confidence * 165, 90, 255);
+            var fill = Solid(Color.FromArgb(alpha, c.R, c.G, c.B));
+            var pen = new Pen(Solid(c), 1);
+            pen.Freeze();
+            dc.DrawRoundedRectangle(fill, pen, r, 3, 3);
+            if (r.Width >= 26)
+            {
+                FormattedText label = Text(ev.KindLabel, Math.Min(10.5, h - 6), Brushes.White, bold: true);
+                if (label.Width + 6 <= r.Width)
+                    dc.DrawText(label, new Point(r.X + 4, r.Y + (r.Height - label.Height) / 2));
+            }
+        }
+    }
+
+    private static readonly Color SpeedColor = Color.FromRgb(0x38, 0xBD, 0xF8);
+
+    /// <summary>Area graph of the on-screen speed plus numbers at readable spacing; gaps over 2.5 s break the line.</summary>
+    private void DrawSpeedTrack(DrawingContext dc, double y, Brush muted)
+    {
+        double h = SpeedTrackHeight;
+        if (h <= 0) return;
+        // Axis spans the clip's own range (rounded to 20 km/h, at least 40 wide) so changes stay visible.
+        double vmax = Math.Max(20, Math.Ceiling(_speedMax / 20.0) * 20);
+        double vmin = Math.Max(0, Math.Floor((_speedMin - 5) / 20.0) * 20);
+        if (vmax - vmin < 40) vmin = Math.Max(0, vmax - 40);
+        double fontSize = Math.Clamp(h * 0.3, 8, 9.5);
+        double numberRow = fontSize + 4;          // numbers on their own row so they never hide the line
+        double top = y + numberRow + 1, bottom = y + h - 2;
+        double Y(int v) => bottom - (bottom - top) * Math.Clamp((v - vmin) / (vmax - vmin), 0, 1);
+        double left = ContentLeft, right = ContentLeft + ContentWidth;
+
+        var fill = Solid(Color.FromArgb(0x40, SpeedColor.R, SpeedColor.G, SpeedColor.B));
+        var pen = new Pen(Solid(SpeedColor), 1.3);
+        pen.Freeze();
+        // Rough (ground-motion only) values: faded dashed line, no fill.
+        var roughPen = new Pen(Solid(Color.FromArgb(0x90, SpeedColor.R, SpeedColor.G, SpeedColor.B)), 1) { DashStyle = DashStyles.Dash };
+        roughPen.Freeze();
+        var geo = new StreamGeometry();
+        var roughGeo = new StreamGeometry();
+        var area = new StreamGeometry();
+        using (StreamGeometryContext solidLine = geo.Open())
+        using (StreamGeometryContext roughLine = roughGeo.Open())
+        using (StreamGeometryContext fillCtx = area.Open())
+        {
+            int i = 0;
+            while (i < _speeds.Count)
+            {
+                // one continuous run of one kind (measured vs rough)
+                int j = i;
+                bool rough = _speeds[i].Source == SpeedSource.Rough;
+                while (j + 1 < _speeds.Count && _speeds[j + 1].TimeMs - _speeds[j].TimeMs <= 2500
+                       && (_speeds[j + 1].Source == SpeedSource.Rough) == rough) j++;
+                StreamGeometryContext line = rough ? roughLine : solidLine;
+                double x0 = MsToX(_speeds[i].TimeMs), x1 = MsToX(_speeds[j].TimeMs);
+                if (x1 >= left - 2 && x0 <= right + 2 && j > i)
+                {
+                    line.BeginFigure(new Point(x0, Y(_speeds[i].Kmh)), false, false);
+                    if (!rough)
+                    {
+                        fillCtx.BeginFigure(new Point(x0, bottom), true, true);
+                        fillCtx.LineTo(new Point(x0, Y(_speeds[i].Kmh)), false, false);
+                    }
+                    double lastX = x0;
+                    for (int k = i + 1; k <= j; k++)
+                    {
+                        double x = MsToX(_speeds[k].TimeMs);
+                        if (x - lastX < 0.75 && k < j) continue; // thin out when zoomed far out
+                        var pt = new Point(x, Y(_speeds[k].Kmh));
+                        line.LineTo(pt, true, true);
+                        if (!rough) fillCtx.LineTo(pt, false, false);
+                        lastX = x;
+                    }
+                    if (!rough) fillCtx.LineTo(new Point(lastX, bottom), false, false);
+                }
+                i = j + 1;
+            }
+        }
+        geo.Freeze();
+        roughGeo.Freeze();
+        area.Freeze();
+        dc.DrawGeometry(fill, null, area);
+        dc.DrawGeometry(null, pen, geo);
+        dc.DrawGeometry(null, roughPen, roughGeo);
+
+        // Numbers roughly every 70 px on the top row, each with a tick down to its point on the graph.
+        var tickPen = new Pen(Solid(Color.FromArgb(0x70, SpeedColor.R, SpeedColor.G, SpeedColor.B)), 1);
+        tickPen.Freeze();
+        double nextX = double.NegativeInfinity;
+        foreach (SpeedSample s in _speeds)
+        {
+            double x = MsToX(s.TimeMs);
+            if (x < left || x > right || x < nextX) continue;
+            bool rough = s.Source == SpeedSource.Rough;
+            FormattedText t = Text((rough ? "~" : "") + s.Kmh.ToString(CultureInfo.InvariantCulture), fontSize,
+                rough ? muted : Brushes.White, bold: !rough);
+            double tx = Math.Min(x - t.Width / 2, right - t.Width - 2);
+            dc.DrawText(t, new Point(Math.Max(left + 1, tx), y + 1));
+            dc.DrawLine(tickPen, new Point(x, y + numberRow), new Point(x, Y(s.Kmh)));
+            nextX = x + Math.Max(70, t.Width + 24);
+        }
+    }
+
+    private string? HitSpeed(Point p)
+    {
+        double top = RulerHeight + MarkerHeight + AiTrackHeight;
+        if (SpeedTrackHeight <= 0 || p.X < ContentLeft || p.Y < top || p.Y >= top + SpeedTrackHeight) return null;
+        long ms = XToMs(p.X);
+        SpeedSample? best = null;
+        foreach (SpeedSample s in _speeds)
+            if (Math.Abs(s.TimeMs - ms) <= 1500 && (best is null || Math.Abs(s.TimeMs - ms) < Math.Abs(best.Value.TimeMs - ms)))
+                best = s;
+        return best is { } b
+            ? $"{FormatRuler(b.TimeMs, 100)} · {b.ReviewText}" +
+                (b.Source == SpeedSource.Rough ? "\n과속 후보 판정에서 제외한 값" : string.Empty)
+            : null;
+    }
+
+    private Rect AutoViolationRect(AutoViolationEvent ev, double y, double h)
+    {
+        double x0 = MsToX(ev.StartMs), x1 = MsToX(ev.EndMs);
+        if (x1 - x0 < 10) { double mid = (x0 + x1) / 2; x0 = mid - 5; x1 = mid + 5; }
+        return new Rect(x0, y + 3, x1 - x0, Math.Max(4, h - 6));
+    }
+
+    private AutoViolationEvent? HitAutoViolation(Point p)
+    {
+        double top = RulerHeight + MarkerHeight;
+        if (AiTrackHeight <= 0 || p.X < ContentLeft || p.Y < top || p.Y >= top + AiTrackHeight) return null;
+        return _aiEvents
+            .Select(ev => (ev, r: AutoViolationRect(ev, top, AiTrackHeight)))
+            .Where(t => p.X >= t.r.Left - 3 && p.X <= t.r.Right + 3)
+            .OrderBy(t => Math.Abs((t.r.Left + t.r.Right) / 2 - p.X))
+            .Select(t => t.ev)
+            .FirstOrDefault();
+    }
+
     private bool IsPlateMarkerInView(TimelinePlateMarker marker)
         => marker.PositionMs >= _viewStartMs && marker.PositionMs <= Math.Min(_durationMs, _viewStartMs + _viewSpanMs);
 
@@ -605,7 +847,7 @@ public sealed class TimelineTracksControl : FrameworkElement
 
     private TimelinePlateMarker? HitPlateMarker(Point p)
     {
-        double top = RulerHeight + MarkerHeight;
+        double top = RulerHeight + MarkerHeight + AiTrackHeight + SpeedTrackHeight;
         if (p.X < ContentLeft || p.Y < top || p.Y >= top + PlateTrackHeight) return null;
 
         return _plateMarkers.Where(IsPlateMarkerInView)
@@ -623,6 +865,12 @@ public sealed class TimelineTracksControl : FrameworkElement
         Point p = e.GetPosition(this);
         if (p.X < ContentLeft) return;
 
+        if (!Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) && HitAutoViolation(p) is { } ai)
+        {
+            AutoViolationActivated?.Invoke(this, ai);
+            e.Handled = true;
+            return;
+        }
         if (!Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) && HitPlateMarker(p) is { } plate)
         {
             PlateMarkerActivated?.Invoke(this, plate);
@@ -681,14 +929,20 @@ public sealed class TimelineTracksControl : FrameworkElement
             return;
         }
 
-        TimelinePlateMarker? plate = HitPlateMarker(p);
-        LoudAudioEvent? ev = plate is null ? HitLoudEvent(p) : null;
-        long? bm = plate is null && ev is null ? HitBookmark(p) : null;
-        Cursor = plate is not null || ev is not null || bm is not null ? Cursors.Hand : p.X >= ContentLeft ? Cursors.IBeam : null;
-        object? tip = plate is not null ? PlateMarkerTooltip?.Invoke(plate)
-            : ev is not null ? LoudEventTooltip?.Invoke(ev) : null;
+        AutoViolationEvent? ai = HitAutoViolation(p);
+        TimelinePlateMarker? plate = ai is null ? HitPlateMarker(p) : null;
+        LoudAudioEvent? ev = ai is null && plate is null ? HitLoudEvent(p) : null;
+        long? bm = ai is null && plate is null && ev is null ? HitBookmark(p) : null;
+        Cursor = ai is not null || plate is not null || ev is not null || bm is not null ? Cursors.Hand : p.X >= ContentLeft ? Cursors.IBeam : null;
+        object? tip = ai is not null ? AutoViolationTooltip(ai)
+            : plate is not null ? PlateMarkerTooltip?.Invoke(plate)
+            : ev is not null ? LoudEventTooltip?.Invoke(ev)
+            : bm is null ? HitSpeed(p) : null;
         if (!Equals(ToolTip, tip)) ToolTip = tip;
     }
+
+    private static string AutoViolationTooltip(AutoViolationEvent ev)
+        => $"{FormatRuler(ev.AnchorMs, 100)} · {ev.Title} (신뢰도 {ev.Confidence * 100:0}%)\n{ev.Detail}\n클릭: 이 구간 선택 · AI 참고 표시이며 위반 판정이 아닙니다.";
 
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
     {

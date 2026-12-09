@@ -52,6 +52,27 @@ jobs:
         shell: pwsh
         run: ./build/Get-Dependencies.ps1 -IncludeNuGet
 
+      - name: Audit NuGet dependencies
+        shell: pwsh
+        run: |
+          $failed = $false
+          foreach ($arch in 'x86', 'x64') {
+            $output = dotnet restore FreedomToVideo.sln --configfile build/NuGet.Audit.config --force-evaluate -p:Platform=$arch -p:NuGetAudit=true -p:NuGetAuditMode=all -p:NuGetAuditLevel=low '-warnaserror:NU1900,NU1905' 2>&1
+            $restoreExit = $LASTEXITCODE
+            foreach ($line in $output) {
+              Write-Host $line
+              if ("$line" -match '\bNU190[1-4]:\s*(.+)$') {
+                $finding = $Matches[0].Replace('%', '%25')
+                Write-Host "::warning title=NuGet audit ($arch)::$finding"
+              }
+            }
+            if ($restoreExit -ne 0) {
+              Write-Host "::error::NuGet audit could not complete for $arch. See the restore log."
+              $failed = $true
+            }
+          }
+          if ($failed) { exit 1 }
+
       - name: Build application
         shell: pwsh
         run: |
@@ -62,6 +83,16 @@ jobs:
       - name: Run forensic regression tests
         shell: pwsh
         run: ./build/Test-ForensicSuite.ps1 -Arch x64
+
+      - name: Run automatic scan regression tests
+        shell: pwsh
+        run: |
+          $runner = 'tests/autoscan/Runner/AutoScanRunner.csproj'
+          dotnet restore $runner --configfile build/NuGet.Offline.config -p:Platform=x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet build $runner -c Release -p:Platform=x64 --no-restore
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & ./tests/autoscan/Runner/bin/x64/Release/net10.0-windows/AutoScanRunner.exe --self-test
 
       - name: Run Korean license plate benchmark
         shell: pwsh

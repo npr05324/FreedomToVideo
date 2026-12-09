@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>AutoScanRunner</AssemblyName>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Platforms>x64;x86</Platforms>
+    <PlatformTarget>$(Platform)</PlatformTarget>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\FreedomToVideo.App\FreedomToVideo.App.csproj" />
+  </ItemGroup>
+  <Target Name="CopyModelsAndNativeToAutoScanBench" AfterTargets="Build">
+    <ItemGroup>
+      <BenchModels Include="$(MSBuildThisFileDirectory)..\..\..\third_party\native\models\**\*" />
+      <BenchNative Include="$(MSBuildThisFileDirectory)..\..\..\third_party\native\$(Platform)\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(BenchModels)"
+          DestinationFiles="@(BenchModels->'$(OutDir)runtime\models\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(BenchNative)"
+          DestinationFiles="@(BenchNative->'$(OutDir)runtime\native\$(Platform)\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+  </Target>
+</Project>

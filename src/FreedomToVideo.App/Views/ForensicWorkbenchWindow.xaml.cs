@@ -75,7 +75,9 @@ public partial class ForensicWorkbenchWindow : Window
         IReadOnlyList<TimelineBookmark> bookmarks,
         string? initialPlateSummary = null,
         DateTime? fileStartKst = null,
-        RedactedChannelSource? redactionSource = null)
+        RedactedChannelSource? redactionSource = null,
+        AutoViolationEvent? autoViolationFocus = null,
+        string? autoSpeedEvidence = null)
     {
         InitializeComponent();
         _videoPath = videoPath;
@@ -89,8 +91,9 @@ public partial class ForensicWorkbenchWindow : Window
         _redactionSource = redactionSource;
         _session.PlateSummary = initialPlateSummary;
 
+        string channel = redactionSource?.Label is { } label && label.StartsWith("CH ", StringComparison.Ordinal) ? $" · {label}" : string.Empty;
         RangeSummaryText.Text =
-            $"{_fileName} · 분석 구간: {_startMs / 1000.0:0.00}초 ~ {_endMs / 1000.0:0.00}초 (길이 {(_endMs - _startMs) / 1000.0:0.00}초)";
+            $"{_fileName}{channel} · 분석 구간: {_startMs / 1000.0:0.00}초 ~ {_endMs / 1000.0:0.00}초 (길이 {(_endMs - _startMs) / 1000.0:0.00}초)";
         StopLineTimeTextBox.Text = ((_startMs + _endMs) / 2000.0).ToString("0.00", CultureInfo.InvariantCulture);
 
         SetupStage(ViolStage, ViolFrameImage, ViolOverlayCanvas, _initialFrame);
@@ -100,7 +103,11 @@ public partial class ForensicWorkbenchWindow : Window
         HighlightActiveQuickChip(GetSelectedMajorPreset());
         UpdateViolationReadinessUi();
 
-        Loaded += (_, _) => ThemeService.ApplyWindowChrome(this);
+        Loaded += (_, _) =>
+        {
+            ThemeService.ApplyWindowChrome(this);
+            if (autoViolationFocus is not null) ApplyAutoViolationFocus(autoViolationFocus, autoSpeedEvidence);
+        };
         Closed += (_, _) =>
         {
             _workCts?.Cancel();
@@ -314,6 +321,97 @@ public partial class ForensicWorkbenchWindow : Window
         UpdateViolationReadinessUi();
     }
 
+    private void SelectPreset(MajorViolationPreset preset)
+    {
+        foreach (object item in MajorPresetCombo.Items)
+        {
+            if (item is ComboBoxItem cbi && string.Equals(cbi.Tag as string, preset.ToString(), StringComparison.Ordinal))
+            {
+                MajorPresetCombo.SelectedItem = cbi;
+                return;
+            }
+        }
+    }
+
+    /// <summary>Pre-fills the violation tab from a timeline AI review point so only [분석 실행] is left.</summary>
+    private void ApplyAutoViolationFocus(AutoViolationEvent ev, string? autoSpeedEvidence)
+    {
+        if (ev.Kind is AutoViolationKind.Speeding or AutoViolationKind.SchoolZoneSpeeding)
+        {
+            SpeedReviewText.Text = $"{ev.Title}\n{autoSpeedEvidence ?? "구간 내 확인 가능한 속도값 없음"}\n{ev.Detail}";
+            SpeedReviewText.Visibility = Visibility.Visible;
+            MainTabs.SelectedIndex = 1;
+            return;
+        }
+        if (ev.Kind == AutoViolationKind.ImpactSuspected)
+        {
+            AudioSummaryText.Text = $"{ev.Title}\n{ev.Detail}";
+            MainTabs.SelectedIndex = 2;
+            return;
+        }
+        int fw = _initialFrame.PixelWidth, fh = _initialFrame.PixelHeight;
+        string filled;
+        switch (ev.Kind)
+        {
+            case AutoViolationKind.SignalViolation:
+                SelectPreset(MajorViolationPreset.TrafficLightRedSync);
+                if (ev.SignalBox is not { } sb)
+                {
+                    filled = string.Empty;
+                    break;
+                }
+                Int32Rect sr = Inflate(sb.ToPixels(fw, fh), 0.25, fw, fh);
+                _signalRoi = sr;
+                SignalRoiStatusText.Text = $"신호등 영역 (AI 자동): ({sr.X},{sr.Y}) {sr.Width}×{sr.Height}px";
+                // The scan's last sighting of the light ≈ the moment the car passed under it.
+                StopLineTimeTextBox.Text = (Math.Max(_startMs, ev.EndMs + (_redactionSource?.OffsetMs ?? 0) - 1500) / 1000.0).ToString("0.00", CultureInfo.InvariantCulture);
+                filled = "신호등 영역·통과 시각";
+                break;
+            case AutoViolationKind.CenterLineCrossing:
+                SelectPreset(MajorViolationPreset.CenterLineCrossing);
+                if (ev.LineNormalized is { } ln)
+                {
+                    _crossingLine = (new Point(ln.Start.X * fw, ln.Start.Y * fh), new Point(ln.End.X * fw, ln.End.Y * fh));
+                    LineGeometryStatusText.Text = "기준선: AI 자동 (황색 중앙선)";
+                }
+                if (ev.VehicleBox is { } vb)
+                {
+                    Int32Rect vr = vb.ToPixels(fw, fh);
+                    _vehicleRoi = vr;
+                    VehicleRoiStatusText.Text = $"차량 영역 (AI 자동): ({vr.X},{vr.Y}) {vr.Width}×{vr.Height}px";
+                }
+                filled = ev.VehicleBox is null ? "기준선 (촬영 차량 기준 의심이라 대상 차량 영역은 비어 있음)" : "기준선·차량 영역";
+                break;
+            case AutoViolationKind.CrosswalkPedestrian:
+                SelectPreset(MajorViolationPreset.CrosswalkPedestrian);
+                if (ev.CrosswalkBox is not { } cb)
+                {
+                    filled = string.Empty;
+                    break;
+                }
+                Int32Rect cr = Inflate(cb.ToPixels(fw, fh), 0.1, fw, fh);
+                _primaryRoi = cr;
+                PrimaryRoiStatusText.Text = $"횡단보도 영역 (AI 자동): ({cr.X},{cr.Y}) {cr.Width}×{cr.Height}px";
+                filled = "횡단보도 영역";
+                break;
+            default:
+                filled = string.Empty;
+                break;
+        }
+
+        DrawViolOverlay();
+        UpdateViolationReadinessUi();
+        ViolResultSummaryText.Text = $"[AI 자동 표시] {ev.Title} · 신뢰도 {ev.Confidence * 100:0}%\n{ev.Detail}" +
+            (filled.Length > 0 ? $"\nAI가 지정한 {filled}을 확인한 뒤 분석을 실행하세요." : "\n필요한 영역과 기준을 지정한 뒤 분석을 실행하세요.");
+    }
+
+    private static Int32Rect Inflate(Int32Rect r, double ratio, int fw, int fh)
+    {
+        int dx = (int)Math.Round(r.Width * ratio), dy = (int)Math.Round(r.Height * ratio);
+        int x = Math.Max(0, r.X - dx), y = Math.Max(0, r.Y - dy);
+        return new Int32Rect(x, y, Math.Min(fw - x, r.Width + dx * 2), Math.Min(fh - y, r.Height + dy * 2));
+    }
+
     private void PickDoorRoi_Click(object sender, RoutedEventArgs e)
     {
         _nextDragIsDoor = true;
@@ -349,12 +447,16 @@ public partial class ForensicWorkbenchWindow : Window
             CancellationToken ct = ResetWorkToken();
             _aiCandidateBoxes = await FreedomToVideo.AI.RoadObjectDetectorService.Instance
                 .DetectTrafficObjectsAsync(_initialFrame, 0.29f, ct).ConfigureAwait(true);
+            List<string> assigned = AutoAssignFromCandidates();
             DrawViolOverlay();
+            UpdateViolationReadinessUi();
             ToastService.Instance.Show(
-                _aiCandidateBoxes.Count > 0
-                    ? $"AI 후보 {_aiCandidateBoxes.Count}개를 점선으로 표시했습니다. 점선 박스를 클릭하면 바로 선택됩니다."
-                    : "감지된 AI 후보가 없습니다. 마우스로 직접 드래그해 주세요.",
-                _aiCandidateBoxes.Count > 0 ? ToastKind.Success : ToastKind.Info);
+                assigned.Count > 0
+                    ? $"AI가 {string.Join(", ", assigned)}을(를) 자동 지정했습니다. 다르면 점선 상자를 클릭하거나 직접 드래그해 바꾸세요."
+                    : _aiCandidateBoxes.Count > 0
+                        ? $"AI 후보 {_aiCandidateBoxes.Count}개를 점선으로 표시했습니다. 점선 상자를 클릭하면 바로 선택됩니다."
+                        : "자동으로 찾지 못했습니다. 왼쪽 화면에서 직접 드래그해 주세요.",
+                assigned.Count > 0 || _aiCandidateBoxes.Count > 0 ? ToastKind.Success : ToastKind.Info);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
@@ -365,6 +467,54 @@ public partial class ForensicWorkbenchWindow : Window
         {
             SuggestAiCandidatesButton.IsEnabled = true;
         }
+    }
+
+    /// <summary>
+    /// One-click setup: fills whatever the selected preset still needs from the AI candidates
+    /// (largest vehicle, largest traffic light, yellow centre line). Existing user choices are kept.
+    /// </summary>
+    private List<string> AutoAssignFromCandidates()
+    {
+        var assigned = new List<string>();
+        MajorViolationPreset preset = GetSelectedMajorPreset();
+        FreedomToVideo.AI.RoadObjectDetection? Largest(Func<FreedomToVideo.AI.RoadObjectDetection, bool> pick) => _aiCandidateBoxes
+            .Where(pick).OrderByDescending(c => c.PixelBox.Width * (long)c.PixelBox.Height).FirstOrDefault();
+
+        if (IsLinePreset(preset))
+        {
+            if (_crossingLine is null && preset == MajorViolationPreset.CenterLineCrossing &&
+                ViolationAssistService.DetectYellowLaneLines(_initialFrame) is { } line)
+            {
+                _crossingLine = line;
+                LineGeometryStatusText.Text = "기준선: AI 자동 (황색선)";
+                assigned.Add("기준선");
+            }
+            if (_vehicleRoi is null && Largest(c => c.IsVehicle) is { } v)
+            {
+                _vehicleRoi = v.PixelBox;
+                VehicleRoiStatusText.Text = $"차량 영역 (AI 자동): ({v.PixelBox.X},{v.PixelBox.Y}) {v.PixelBox.Width}×{v.PixelBox.Height}px";
+                assigned.Add("차량 영역");
+            }
+        }
+        else if (preset == MajorViolationPreset.TrafficLightRedSync)
+        {
+            if (_signalRoi is null && Largest(c => c.ClassId == 9) is { } t)
+            {
+                _signalRoi = t.PixelBox;
+                SignalRoiStatusText.Text = $"신호등 영역 (AI 자동): ({t.PixelBox.X},{t.PixelBox.Y}) {t.PixelBox.Width}×{t.PixelBox.Height}px";
+                assigned.Add("신호등 영역");
+            }
+        }
+        else if (preset is MajorViolationPreset.TurnSignalAndBrake or MajorViolationPreset.WeavingBehavior or MajorViolationPreset.OpenDoorDeparture)
+        {
+            if (_primaryRoi is null && Largest(c => c.IsVehicle) is { } v)
+            {
+                _primaryRoi = v.PixelBox;
+                PrimaryRoiStatusText.Text = $"지정 영역 (AI 자동 · {v.Label}): ({v.PixelBox.X},{v.PixelBox.Y}) {v.PixelBox.Width}×{v.PixelBox.Height}px";
+                assigned.Add("차량 영역");
+            }
+        }
+        return assigned;
     }
 
     private void StartPickLine_Click(object sender, RoutedEventArgs e)

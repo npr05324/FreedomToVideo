@@ -439,6 +439,9 @@ public sealed class ManagedOnnxSession : IDisposable
 
     public bool EnsureReady() => GetOrCreateSession() is not null;
 
+    /// <summary>Static input shape of the first model input (e.g. [1, 3, 960, 960]), or null when unavailable.</summary>
+    public int[]? InputShape => GetOrCreateSession()?.InputMetadata.Values.FirstOrDefault()?.Dimensions;
+
     public void ResetSession()
     {
         lock (_runLock)

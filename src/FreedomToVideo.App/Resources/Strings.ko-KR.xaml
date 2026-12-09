@@ -46,7 +46,9 @@
     <sys:String x:Key="L.Engine">엔진</sys:String>
     <sys:String x:Key="L.PrecisionEngine">정밀 프레임 엔진(FFmpeg)</sys:String>
     <sys:String x:Key="L.CompatibilityEngine">만능 호환 엔진(VLC)</sys:String>
-    <sys:String x:Key="L.EngineTooltip">클릭하면 현재 재생 위치를 유지한 채 재생 엔진을 전환합니다.</sys:String>
+    <sys:String x:Key="L.EngineTooltip">현재 영상의 재생 엔진만 전환합니다. 다음 영상은 자동으로 선택합니다.</sys:String>
+    <sys:String x:Key="L.AutomaticEngine">재생 엔진 자동 선택</sys:String>
+    <sys:String x:Key="L.CompatibilityPlayback">호환 모드로 재생 중</sys:String>
     <sys:String x:Key="L.LanguageToggle">KOR / ENG</sys:String>
     <sys:String x:Key="L.Metadata">메타데이터</sys:String>
     <sys:String x:Key="L.About">프로그램 정보</sys:String>
@@ -504,6 +506,9 @@
     <sys:String x:Key="L.NavigatorTitle">탐색 패널</sys:String>
     <sys:String x:Key="L.NavBookmarks">북마크</sys:String>
     <sys:String x:Key="L.NavLoudSounds">큰 소리</sys:String>
+    <sys:String x:Key="L.NavReview">검토할 구간</sys:String>
+    <sys:String x:Key="L.ReviewOpen">상세 검토</sys:String>
+    <sys:String x:Key="L.ReviewSetRange">A–B로 설정</sys:String>
     <sys:String x:Key="L.NavLoudHint">클릭하면 1초 전부터 재생합니다 · N / Shift+N 다음 / 이전</sys:String>
     <sys:String x:Key="L.NavLoudStrong">급격히 커진 소리 (충돌 의심)</sys:String>
     <sys:String x:Key="L.NavLoudMedium">커진 소리</sys:String>
@@ -519,6 +524,8 @@
     <sys:String x:Key="L.TimelineTracksHint">트랙 타임라인 — 클릭·드래그로 이동, Shift+드래그로 구간 선택, Ctrl+휠로 확대</sys:String>
     <sys:String x:Key="L.TrackMarkers">마커</sys:String>
     <sys:String x:Key="L.TrackPlates">번호판</sys:String>
+    <sys:String x:Key="L.TrackAiReview">AI 의심</sys:String>
+    <sys:String x:Key="L.TrackSpeed">속도</sys:String>
     <sys:String x:Key="L.TimelinePlateMarkerTip">{0} · 번호판 {1}개 감지</sys:String>
     <sys:String x:Key="L.TrackVideo">영상</sys:String>
     <sys:String x:Key="L.TrackAudio">소리</sys:String>
@@ -534,6 +541,10 @@
     <sys:String x:Key="L.NextLoudEvent">다음 큰 소리 지점</sys:String>
     <sys:String x:Key="L.PrevLoudEvent">이전 큰 소리 지점</sys:String>
     <sys:String x:Key="L.AutoBlurScope">전체 영상</sys:String>
+    <sys:String x:Key="L.BlurStrength">블러 강도</sys:String>
+    <sys:String x:Key="L.BlurStrengthLight">약하게</sys:String>
+    <sys:String x:Key="L.BlurStrengthStandard">보통</sys:String>
+    <sys:String x:Key="L.BlurStrengthStrong">강하게</sys:String>
     <sys:String x:Key="L.AutoBlurStripAudio">오디오 제거</sys:String>
     <sys:String x:Key="L.AutoBlurChoosePath">저장 위치 선택</sys:String>
     <sys:String x:Key="L.AutoBlurRunning">얼굴을 찾아 블러를 적용하는 중입니다.</sys:String>

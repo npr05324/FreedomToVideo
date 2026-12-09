@@ -251,6 +251,19 @@ public partial class MainWindow : Window
             case nameof(MainViewModel.TimelinePlateMarkers):
                 TimelineTracks.PlateMarkers = _viewModel.TimelinePlateMarkers;
                 break;
+            case nameof(MainViewModel.AutoViolationEvents):
+                TimelineTracks.AutoViolations = _viewModel.AutoViolationEvents;
+                break;
+            case nameof(MainViewModel.AutoSpeedSamples):
+                TimelineTracks.SpeedSamples = _viewModel.AutoSpeedSamples;
+                break;
+            case nameof(MainViewModel.AutoViolationStatusText):
+                TimelineTracks.AutoAnalysisChannelBadge = _viewModel.AutoViolationChannelBadge;
+                TimelineTracks.AutoViolationStatus = _viewModel.AutoViolationChannelBadge ?? _viewModel.AutoViolationStatusText;
+                break;
+            case nameof(MainViewModel.AutoViolationProgress):
+                TimelineTracks.AutoViolationProgress = _viewModel.AutoViolationProgress;
+                break;
         }
     }
 
@@ -275,6 +288,7 @@ public partial class MainWindow : Window
         TimelineTracks.RangeSelected += (_, r) => _viewModel.SetLoopRange(r.Start, r.End);
         TimelineTracks.LoudEventActivated += (_, ev) => _viewModel.JumpToLoudEvent(ev);
         TimelineTracks.PlateMarkerActivated += (_, marker) => _viewModel.JumpToPlateMarker(marker);
+        TimelineTracks.AutoViolationActivated += (_, ev) => _viewModel.JumpToAutoViolation(ev);
         TimelineTracks.StepRequested += (_, dir) => _viewModel.SeekRelativeCommand.Execute(dir * _viewModel.JumpSeconds);
         TimelineTracks.ViewChanged += (_, _) => UpdateTimelineZoomUi();
         _viewModel.TimelineThumbnailsReset += (_, _) => TimelineTracks.ClearThumbnails();
@@ -293,6 +307,8 @@ public partial class MainWindow : Window
     {
         TimelineTracks.MarkerTrackLabel = LanguageManager.Instance.Get("L.TrackMarkers");
         TimelineTracks.PlateTrackLabel = LanguageManager.Instance.Get("L.TrackPlates");
+        TimelineTracks.AiTrackLabel = LanguageManager.Instance.Get("L.TrackAiReview");
+        TimelineTracks.SpeedTrackLabel = LanguageManager.Instance.Get("L.TrackSpeed");
         TimelineTracks.VideoTrackLabel = LanguageManager.Instance.Get("L.TrackVideo");
         TimelineTracks.AudioTrackLabel = LanguageManager.Instance.Get("L.TrackAudio");
         TimelineTracks.AudioStatusText = _viewModel.AudioLevelStatusText;
@@ -663,13 +679,38 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
+    private void AutoReviewList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (sender is ListBox { SelectedItem: { } item } list) list.ScrollIntoView(item);
+    }
+
+    private async void AutoReviewList_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || Keyboard.Modifiers != ModifierKeys.None) return;
+        e.Handled = true;
+        await _viewModel.OpenSelectedAutoViolationAsync();
+    }
+
+    private async void AutoReviewList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != MouseButton.Left || e.OriginalSource is not DependencyObject hit ||
+            ItemsControl.ContainerFromElement(AutoReviewList, hit) is not ListBoxItem) return;
+        e.Handled = true;
+        await _viewModel.OpenSelectedAutoViolationAsync();
+    }
+
+    private async void AutoReviewOpen_Click(object sender, RoutedEventArgs e) =>
+        await _viewModel.OpenSelectedAutoViolationAsync();
+
+    private void AutoReviewSetRange_Click(object sender, RoutedEventArgs e) => _viewModel.SetSelectedAutoViolationRange();
+
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.F6 && (Keyboard.Modifiers is ModifierKeys.None or ModifierKeys.Shift))
         {
             var regions = new UIElement[]
             {
-                WorkspaceModeToggle, NavigatorTabs, TimelineSlider,
+                WorkspaceModeToggle, AutoReviewList.IsVisible && AutoReviewList.HasItems ? AutoReviewList : NavigatorTabs, TimelineSlider,
                 _viewModel.IsColorPanelOpen ? BrightnessSlider : _viewModel.IsPlatePanelOpen ? PlateCandidatesList : PersonRedactionButton,
                 InspectorTabs
             };

@@ -407,14 +407,18 @@ public sealed class VlcCompatibilityEngine : MediaEngineBase
         EnqueuePlayerAction(player => player.SeekTo(TimeSpan.FromMilliseconds(target)), "seek");
     }
 
-    public override void SelectVideoTrack(int trackId)
+    public override async Task<bool> TrySelectVideoTrackAsync(int trackId)
     {
-        if (_player is null || trackId == TrackId) return;
-        TrackId = trackId;
+        if (_disposed || _player is null) return false;
+        if (trackId == TrackId) return true;
         VideoTrackInfo? info = Tracks.FirstOrDefault(t => t.Id == trackId);
-        if (info is not null && info.Fps > 0) FpsValue = info.Fps;
+        if (info is null) return false;
+        if (!await EnqueuePlayerFunc(player => player.SetVideoTrack(trackId) && player.VideoTrack == trackId,
+            false, "select track").ConfigureAwait(true) || _disposed) return false;
+        TrackId = trackId;
+        if (info.Fps > 0) FpsValue = info.Fps;
         RaiseStateChanged();
-        EnqueuePlayerAction(player => player.SetVideoTrack(trackId), "select track");
+        return true;
     }
 
     protected override void ApplyRate()

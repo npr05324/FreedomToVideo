@@ -22,7 +22,9 @@ public static class TimelineThumbnailService
         long durationMs,
         int count,
         Action<TimelineThumbnail> onThumbnail,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int videoStreamOrdinal = 0,
+        long timeOffsetMs = 0)
     {
         if (durationMs <= 0 || count <= 0) return;
         string ffmpeg = AppPaths.FindFfmpeg() ?? AppPaths.FfmpegExe;
@@ -37,7 +39,9 @@ public static class TimelineThumbnailService
             try
             {
                 long ms = (long)((i + 0.5) / count * durationMs);
-                BitmapSource? image = await ExtractOneAsync(ffmpeg, mediaPath, ms, cancellationToken).ConfigureAwait(false);
+                long sourceMs = ms + timeOffsetMs;
+                if (sourceMs < 0) return;
+                BitmapSource? image = await ExtractOneAsync(ffmpeg, mediaPath, sourceMs, videoStreamOrdinal, cancellationToken).ConfigureAwait(false);
                 if (image is not null && !cancellationToken.IsCancellationRequested)
                     onThumbnail(new TimelineThumbnail(ms, image));
             }
@@ -64,7 +68,7 @@ public static class TimelineThumbnailService
         return r;
     }
 
-    private static async Task<BitmapSource?> ExtractOneAsync(string ffmpeg, string mediaPath, long ms, CancellationToken ct)
+    private static async Task<BitmapSource?> ExtractOneAsync(string ffmpeg, string mediaPath, long ms, int videoStreamOrdinal, CancellationToken ct)
     {
         var psi = new ProcessStartInfo
         {
@@ -79,8 +83,8 @@ public static class TimelineThumbnailService
                  {
                      "-hide_banner", "-nostdin", "-v", "error",
                      "-ss", (ms / 1000.0).ToString("0.###", CultureInfo.InvariantCulture),
-                     "-i", mediaPath,
-                     "-map", "0:v:0", "-frames:v", "1", "-an", "-sn", "-dn",
+                     "-protocol_whitelist", "file,pipe", "-i", AppPaths.ToSafeLocalFileInput(mediaPath),
+                     "-map", $"0:v:{videoStreamOrdinal}", "-frames:v", "1", "-an", "-sn", "-dn",
                      "-vf", $"scale=-2:{ThumbnailHeight}",
                      "-f", "image2pipe", "-c:v", "png", "pipe:1"
                  })

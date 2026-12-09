@@ -119,7 +119,7 @@
                                     <ComboBoxItem Content="[12대 중과실 #12] 화물 추락방지 (낙하물 이탈)" Tag="CargoDropOff" />
                                     <ComboBoxItem Content="[간접 정황] 반복 사행(지그재그) 주행 참고" Tag="WeavingBehavior" />
                                 </ComboBox>
-                                <Button x:Name="SuggestAiCandidatesButton" Content="후보 찾기"
+                                <Button x:Name="SuggestAiCandidatesButton" Content="AI 자동 지정 (영역·기준선 한 번에)"
                                         Style="{StaticResource PoliceToolButtonStyle}" FontSize="11.5" Margin="0,0,0,10"
                                         Click="SuggestAiCandidates_Click" />
 
@@ -243,6 +243,8 @@
                     <Border Grid.Column="1" Style="{StaticResource PoliceCardStyle}" Padding="14">
                         <ScrollViewer VerticalScrollBarVisibility="Auto">
                             <StackPanel>
+                                <TextBlock x:Name="SpeedReviewText" Visibility="Collapsed" TextWrapping="Wrap"
+                                           Style="{StaticResource PoliceLabelStyle}" Margin="0,0,0,14" />
                                 <TextBlock Text="1단계 · 실제 도로 크기와 기준 4점 맞추기" Style="{StaticResource PoliceSectionHeaderStyle}" Margin="0,0,0,6" />
                                 <ComboBox x:Name="RoadPresetCombo" SelectedIndex="0" Margin="0,0,0,6"
                                           Foreground="{DynamicResource PoliceTextBrush}" SelectionChanged="RoadPreset_Changed">

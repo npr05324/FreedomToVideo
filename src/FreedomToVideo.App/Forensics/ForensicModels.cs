@@ -292,6 +292,13 @@ public enum RedactionStyle
     SolidMask = 4
 }
 
+public enum RedactionBlurStrength
+{
+    Standard,
+    Light,
+    Strong
+}
+
 public sealed class RedactionRegion
 {
     public int Index { get; set; }
@@ -299,6 +306,7 @@ public sealed class RedactionRegion
     public string Label { get; init; } = string.Empty;
     public bool IsAutoDetected { get; init; }
     public RedactionStyle Style { get; set; } = RedactionStyle.IrreversibleBlur;
+    public RedactionBlurStrength BlurStrength { get; set; } = RedactionBlurStrength.Standard;
     public bool TrackMotion { get; set; }
     public int ChannelIndex { get; set; }
     public string StyleDisplayName => Style switch

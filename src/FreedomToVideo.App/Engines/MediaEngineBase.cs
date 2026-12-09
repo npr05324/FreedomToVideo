@@ -95,7 +95,8 @@ public abstract class MediaEngineBase : IMediaPlayerEngine
     public abstract void Stop();
     public abstract void StepForwardFrame();
     public abstract void StepBackwardFrame();
-    public abstract void SelectVideoTrack(int trackId);
+    public void SelectVideoTrack(int trackId) => _ = TrySelectVideoTrackAsync(trackId);
+    public abstract Task<bool> TrySelectVideoTrackAsync(int trackId);
     public abstract Task<BitmapSource?> GrabFrameAsync(CancellationToken cancellationToken = default);
     protected abstract void ApplyZoom();
     protected abstract void ApplyPan();
@@ -262,13 +263,20 @@ public abstract class MediaEngineBase : IMediaPlayerEngine
         bool compatibility = this is VlcCompatibilityEngine;
         ColorAdjustments color = (adjustments ?? ColorState).ForOutput(compatibility);
         string filter = color.ToFfmpegFilter();
+        VideoTrackInfo? selectedTrack = Tracks.FirstOrDefault(t => t.Id == TrackId);
+        bool hasEmbeddedChannels = Tracks.Count > 1;
+        // A renderer may still hold a frame from the previously selected stream.
+        // Analysis and redaction must use a frame from the selected stream.
+        if (hasEmbeddedChannels && selectedTrack is null) return null;
+
         BitmapSource? full = null;
         bool applyRawAdjustment = compatibility && !color.IsDefault;
-        if (compatibility || (filter.Length == 0 && (adjustments is null || ColorState.ForOutput(false).IsDefault)))
+        bool useSnapshot = compatibility || (filter.Length == 0 && (adjustments is null || ColorState.ForOutput(false).IsDefault));
+        if (!hasEmbeddedChannels && useSnapshot)
             full = await GrabFrameAsync(cancellationToken).ConfigureAwait(false);
         if (full is null && !string.IsNullOrWhiteSpace(FilePath))
         {
-            int ordinal = Tracks.FirstOrDefault(t => t.Id == TrackId)?.Ordinal ?? 0;
+            int ordinal = selectedTrack?.Ordinal ?? 0;
             full = await GrabFrameViaFfmpegAsync(FilePath, Position, ordinal, cancellationToken, filter).ConfigureAwait(false);
             applyRawAdjustment = false;
         }

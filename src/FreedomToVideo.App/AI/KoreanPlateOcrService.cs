@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -1151,6 +1152,223 @@ public sealed class KoreanPlateOcrService : IDisposable
         if (string.IsNullOrWhiteSpace(raw) || conf < 0.45f) return default;
 
         return ParseOsdTimestamp(raw, conf, stripIdx, invert);
+    }
+
+    /// <summary>On-screen dashcam speed. <see cref="Unavailable"/> = the OSD shows "---km/h" (no GPS fix).</summary>
+    public readonly record struct OsdSpeedRead(
+        bool Found,
+        bool Unavailable,
+        int SpeedKmh,
+        string MatchedText,
+        float Confidence,
+        int StripIndex,
+        bool Inverted);
+
+    // "045km/h", "45 km/h", "45KM/H", "--- km/h", "30 MPH". Digit look-alikes are fixed after matching.
+    private static readonly Regex RegexOsdSpeed = new(
+        @"(?<v>[0-9OoDQIlSB]{1,3}|[-–—]{2,3})\s*(?<u>[kK]\s*[mM]\s*[/|lI1]?\s*[hH]|[mM][pP][hH])",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    // Korean dashcams usually print one full-width status line (e.g. FINEVu: "model ver date-time 045km/h 14.5V ...")
+    // at the very top or bottom; corner strips cover the rest.
+    private static readonly (double X0, double X1, double Y0, double Y1)[] OsdSpeedStrips =
+    {
+        (0.00, 1.00, 0.00, 0.08),
+        (0.00, 1.00, 0.92, 1.00),
+        (0.00, 0.55, 0.88, 1.00),
+        (0.45, 1.00, 0.88, 1.00),
+        (0.00, 0.55, 0.00, 0.12),
+        (0.45, 1.00, 0.00, 0.12),
+        (0.15, 0.85, 0.82, 0.96),
+        (0.15, 0.85, 0.02, 0.14)
+    };
+
+    /// <summary>
+    /// Reads the speed the dashcam burned into the picture. Synchronous (call off the UI thread). With a preferred
+    /// strip only that strip is tried, so a scan can lock onto the OSD position after the first hit.
+    /// </summary>
+    public OsdSpeedRead ReadOsdSpeed(byte[] bgra, int w, int h, int preferredStripIndex = -1, bool? preferredInvert = null)
+    {
+        if (bgra is null || w < 64 || h < 48) return default;
+        InferenceSession? session = GetOrCreateSession();
+        if (session is null || _vocab.Length == 0) return default;
+        int stride = w * 4;
+        if (preferredStripIndex >= 0 && preferredStripIndex < OsdSpeedStrips.Length && preferredInvert.HasValue)
+            return TryReadOsdSpeedStrip(session, bgra, w, h, stride, preferredStripIndex, preferredInvert.Value);
+
+        foreach (bool inv in new[] { true, false })
+        {
+            for (int i = 0; i < OsdSpeedStrips.Length; i++)
+            {
+                OsdSpeedRead hit = TryReadOsdSpeedStrip(session, bgra, w, h, stride, i, inv);
+                if (hit.Found) return hit;
+            }
+        }
+        return default;
+    }
+
+    private OsdSpeedRead TryReadOsdSpeedStrip(InferenceSession session, byte[] bgra, int w, int h, int stride, int stripIdx, bool invert)
+    {
+        var (x0r, x1r, y0r, y1r) = OsdSpeedStrips[stripIdx];
+        int rx = Math.Clamp((int)Math.Round(w * x0r), 0, Math.Max(0, w - 32));
+        int rw = Math.Clamp((int)Math.Round(w * x1r) - rx, 32, w - rx);
+        int ry = Math.Clamp((int)Math.Round(h * y0r), 0, Math.Max(0, h - 14));
+        int rh = Math.Clamp((int)Math.Round(h * y1r) - ry, 14, h - ry);
+        if (!FindTextLine(bgra, stride, rx, ry, rw, rh, out int tx, out int ty, out int tw, out int th)) return default;
+
+        // A full-width status line is ~50x wider than tall; squeezing it into the recognizer's 640 px input
+        // shrinks the glyphs below what it can read. Read overlapping chunks (~14x height) instead.
+        int chunk = Math.Max(th * 14, 64);
+        int step = Math.Max(1, chunk * 2 / 3);
+        for (int cx = tx; ; cx += step)
+        {
+            int cw = Math.Min(chunk, tx + tw - cx);
+            if (cw < th * 3 && cx > tx) break;
+            byte[] crop = CropRegion(bgra, w, h, stride, cx, ty, cw, th);
+            byte[] norm = CreateContrastNormalizedBgra(crop, cw, th, cw * 4);
+            var (raw, conf) = RunSingleLineOcr(session, norm, cw, th, cw * 4, invert);
+            OsdDebugTrace?.Invoke($"strip {stripIdx} inv={invert} [{cx},{ty},{cw},{th}] conf={conf:0.00} '{raw}'");
+            if (!string.IsNullOrWhiteSpace(raw) && conf >= 0.40f)
+            {
+                OsdSpeedRead hit = ParseOsdSpeed(raw, conf, stripIdx, invert);
+                if (hit.Found) return hit;
+            }
+            if (cx + cw >= tx + tw) break;
+        }
+        return default;
+    }
+
+    /// <summary>Test hook: receives the raw text of every OSD speed OCR attempt.</summary>
+    internal static Action<string>? OsdDebugTrace;
+
+    /// <summary>
+    /// Finds the densest single text line inside a strip from horizontal-gradient energy per row, then trims
+    /// empty columns. Returns false when the strip holds no text-like structure.
+    /// </summary>
+    private static bool FindTextLine(byte[] bgra, int stride, int rx, int ry, int rw, int rh,
+        out int tx, out int ty, out int tw, out int th)
+    {
+        tx = ty = tw = th = 0;
+        if (rw < 16 || rh < 8) return false;
+        var rowE = new float[rh];
+        var colE = new float[rw];
+        for (int y = 0; y < rh; y++)
+        {
+            int o = (ry + y) * stride + rx * 4;
+            int prev = bgra[o] + 2 * bgra[o + 1] + bgra[o + 2];
+            float sum = 0;
+            for (int x = 1; x < rw; x++)
+            {
+                int i = o + x * 4;
+                int g = bgra[i] + 2 * bgra[i + 1] + bgra[i + 2];
+                int d = Math.Abs(g - prev);
+                prev = g;
+                if (d < 160) continue; // ~40 gray levels: glyph edges, not sky/asphalt texture
+                sum += d;
+            }
+            rowE[y] = sum;
+        }
+        // Best band of rows: smoothed peak, then grow while rows stay above 25% of the peak.
+        int peak = 0;
+        float best = 0;
+        for (int y = 0; y < rh; y++)
+        {
+            float v = rowE[y] + (y > 0 ? rowE[y - 1] : 0) + (y + 1 < rh ? rowE[y + 1] : 0);
+            if (v > best) { best = v; peak = y; }
+        }
+        if (best <= 0) return false;
+        float thr = rowE[peak] * 0.25f;
+        int y0 = peak, y1 = peak;
+        while (y0 > 0 && rowE[y0 - 1] >= thr) y0--;
+        while (y1 + 1 < rh && rowE[y1 + 1] >= thr) y1++;
+        int lineH = y1 - y0 + 1;
+        if (lineH < 6) return false;
+        int pad = Math.Max(2, lineH / 4);
+        y0 = Math.Max(0, y0 - pad);
+        y1 = Math.Min(rh - 1, y1 + pad);
+
+        for (int y = y0; y <= y1; y++)
+        {
+            int o = (ry + y) * stride + rx * 4;
+            int prev = bgra[o] + 2 * bgra[o + 1] + bgra[o + 2];
+            for (int x = 1; x < rw; x++)
+            {
+                int i = o + x * 4;
+                int g = bgra[i] + 2 * bgra[i + 1] + bgra[i + 2];
+                if (Math.Abs(g - prev) >= 160) colE[x] += 1;
+                prev = g;
+            }
+        }
+        int x0 = 0, x1 = rw - 1;
+        while (x0 < rw && colE[x0] == 0) x0++;
+        while (x1 > x0 && colE[x1] == 0) x1--;
+        if (x1 - x0 < lineH * 2) return false;
+        int xpad = lineH;
+        x0 = Math.Max(0, x0 - xpad);
+        x1 = Math.Min(rw - 1, x1 + xpad);
+
+        tx = rx + x0; ty = ry + y0; tw = x1 - x0 + 1; th = y1 - y0 + 1;
+        return true;
+    }
+
+    /// <summary>
+    /// Reads the number on a round speed-limit sign found by the road model. Tries a few inner crops (the red
+    /// ring and the sign's rim confuse the recognizer) and both polarities; returns null unless a plausible
+    /// limit (10..120, multiple of 10) is read.
+    /// </summary>
+    public int? ReadSpeedLimitSign(byte[] bgra, int w, int h, System.Windows.Int32Rect box)
+    {
+        if (bgra is null || box.Width < 10 || box.Height < 10) return null;
+        InferenceSession? session = GetOrCreateSession();
+        if (session is null || _vocab.Length == 0) return null;
+        int stride = w * 4;
+        var votes = new Dictionary<int, float>();
+        foreach (var (mx, my) in SpeedSignInsets)
+        {
+            int rx = Math.Clamp(box.X + (int)Math.Round(box.Width * mx), 0, w - 2);
+            int ry = Math.Clamp(box.Y + (int)Math.Round(box.Height * my), 0, h - 2);
+            int rw = Math.Clamp((int)Math.Round(box.Width * (1 - 2 * mx)), 6, w - rx);
+            int rh = Math.Clamp((int)Math.Round(box.Height * (1 - 2 * my)), 6, h - ry);
+            byte[] crop = CropRegion(bgra, w, h, stride, rx, ry, rw, rh);
+            byte[] norm = CreateContrastNormalizedBgra(crop, rw, rh, rw * 4);
+            foreach (bool inv in new[] { false, true })
+            {
+                var (raw, conf) = RunSingleLineOcr(session, norm, rw, rh, rw * 4, inv);
+                SignDebugTrace?.Invoke($"inset({mx:0.00},{my:0.00}) inv={inv} conf={conf:0.00} '{raw}'");
+                if (conf < 0.5f || ParseSpeedLimit(raw) is not int v) continue;
+                votes[v] = votes.GetValueOrDefault(v) + conf;
+            }
+        }
+        if (votes.Count == 0) return null;
+        var best = votes.MaxBy(kv => kv.Value);
+        return best.Value >= 0.9f ? best.Key : null; // at least two agreeing reads, or one very sure one
+    }
+
+    /// <summary>Test hook: raw text of every speed-limit sign OCR attempt.</summary>
+    internal static Action<string>? SignDebugTrace;
+
+    private static readonly (double X, double Y)[] SpeedSignInsets = { (0.16, 0.26), (0.10, 0.20), (0.22, 0.30) };
+
+    internal static int? ParseSpeedLimit(string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        string digits = new string(NormalizeDigitLookalikes(raw.Trim()).Where(char.IsAsciiDigit).ToArray());
+        if (digits.Length is < 2 or > 3) return null;
+        int v = int.Parse(digits, CultureInfo.InvariantCulture);
+        return v is >= 10 and <= 120 && v % 10 == 0 ? v : null;
+    }
+
+    internal static OsdSpeedRead ParseOsdSpeed(string raw, float conf, int stripIdx, bool invert)
+    {
+        Match m = RegexOsdSpeed.Match(raw);
+        if (!m.Success) return default;
+        string v = m.Groups["v"].Value;
+        if (!char.IsAsciiLetterOrDigit(v[0])) return new OsdSpeedRead(true, true, 0, m.Value, conf, stripIdx, invert);
+        if (!int.TryParse(NormalizeDigitLookalikes(v), NumberStyles.None, CultureInfo.InvariantCulture, out int speed)) return default;
+        bool mph = m.Groups["u"].Value.StartsWith("m", StringComparison.OrdinalIgnoreCase);
+        if (mph) speed = (int)Math.Round(speed * 1.609344);
+        if (speed > 250) return default;
+        return new OsdSpeedRead(true, false, speed, m.Value, conf, stripIdx, invert);
     }
 
     private static OsdTimestampRead ParseOsdTimestamp(string raw, float conf, int stripIdx, bool invert)

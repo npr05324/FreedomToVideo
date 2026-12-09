@@ -74,6 +74,8 @@ internal static class Program
             RunTest("T32 Playback color conversion and adjusted exports", () => TestColorExport(workDir));
             RunTest("T33 Review range, manual masks and atomic save", () => TestRedactionReview(workDir));
             RunTest("T34 Audio loudness graph & loud-sound (impact) detection", () => TestAudioLoudnessEvents(workDir));
+            RunTest("T35 Embedded channels select the correct frame for OCR and redaction", () => TestEmbeddedChannelCapture(workDir));
+            RunTest("T36 Blur strength changes image captures and automatic video exports", () => TestBlurStrength(workDir));
         }
         finally
         {
@@ -145,7 +147,6 @@ internal static class Program
                 settings.Current.ShowBeginnerTips = false;
                 settings.Current.Theme = AppTheme.Dark;
                 settings.Current.EditorLayoutThemeApplied = true;
-                settings.Current.PreferredEngine = EngineKind.Compatibility;
                 main = new FreedomToVideo.Views.MainWindow(settings)
                 {
                     WindowState = WindowState.Normal, Width = 1600, Height = 900, ShowInTaskbar = false, ShowActivated = false
@@ -210,7 +211,6 @@ internal static class Program
                 settings.Current.ShowBeginnerTips = false;
                 settings.Current.Theme = AppTheme.Dark;
                 settings.Current.EditorLayoutThemeApplied = true;
-                settings.Current.PreferredEngine = EngineKind.Compatibility;
                 main = new FreedomToVideo.Views.MainWindow(settings)
                 {
                     WindowState = WindowState.Normal, Width = width, Height = height, ShowInTaskbar = false, ShowActivated = false
@@ -297,7 +297,6 @@ internal static class Program
                 var settings = new SettingsService(settingsPath);
                 settings.Current.HasCompletedTutorial = true;
                 settings.Current.ShowBeginnerTips = false;
-                settings.Current.PreferredEngine = EngineKind.Compatibility;
                 main = new FreedomToVideo.Views.MainWindow(settings) { WindowState = WindowState.Normal, ShowInTaskbar = false, ShowActivated = false };
                 main.Show();
                 var vm = (FreedomToVideo.ViewModels.MainViewModel)main.DataContext;
@@ -609,6 +608,55 @@ internal static class Program
             {
                 window.Close();
             }
+        }
+    }
+
+    private static void TestBlurStrength(string workDir)
+    {
+        string ffmpeg = AppPaths.FindFfmpeg() ?? throw new FileNotFoundException("FFmpeg missing");
+        string source = Path.Combine(workDir, "blur-strength.mp4");
+        var generated = new FfmpegRunner().RunAsync(ffmpeg, new[]
+        {
+            "-y", "-f", "lavfi", "-i", "color=black:s=160x96:r=10:d=1",
+            "-vf", "drawbox=x=54:y=0:w=106:h=96:color=white:t=fill", "-c:v", "libx264", source
+        }).GetAwaiter().GetResult();
+        Assert(generated.Success, generated.Message);
+
+        BitmapSource ReadFrame(string path) => MediaEngineBase.GrabFrameViaFfmpegAsync(path, 300, 0).GetAwaiter().GetResult()
+            ?? throw new InvalidOperationException("Blur strength test could not decode a frame.");
+
+        var area = new Int32Rect(0, 0, 160, 96);
+        var region = new RedactionRegion { PixelBox = area, Style = RedactionStyle.IrreversibleBlur };
+        Assert(region.BlurStrength == RedactionBlurStrength.Standard, "The default blur strength changed.");
+        BitmapSource original = ReadFrame(source);
+        double previousImageContrast = EdgeContrast(original);
+        double previousVideoContrast = previousImageContrast;
+        var channels = new[] { new FreedomToVideo.Views.RedactedChannelSource(source, 0, 0, "CH1") };
+        foreach (RedactionBlurStrength strength in new[] { RedactionBlurStrength.Light, RedactionBlurStrength.Standard, RedactionBlurStrength.Strong })
+        {
+            region.BlurStrength = strength;
+            double imageContrast = EdgeContrast(PrivacyRedactionService.RenderRedactedImage(original, new[] { region }));
+            Assert(imageContrast < previousImageContrast, $"Image edge contrast at {strength}: {imageContrast:0.0}, previous {previousImageContrast:0.0}.");
+            previousImageContrast = imageContrast;
+
+            string output = Path.Combine(workDir, $"blur-{strength}.mp4");
+            var result = AutomaticPersonRedaction.ExportAsync(channels, 1000, output, true,
+                (_, _) => Task.FromResult<IReadOnlyList<Int32Rect>>(new[] { area }), null, default, blurStrength: strength)
+                .GetAwaiter().GetResult();
+            Assert(result == AutomaticPersonRedaction.Outcome.Saved, $"Video was not saved at {strength}.");
+            double videoContrast = EdgeContrast(ReadFrame(output));
+            Assert(videoContrast < previousVideoContrast, $"Video edge contrast at {strength}: {videoContrast:0.0}, previous {previousVideoContrast:0.0}.");
+            previousVideoContrast = videoContrast;
+        }
+
+        static double EdgeContrast(BitmapSource bitmap)
+        {
+            byte[] pixels = new byte[16 * 4 * 20];
+            bitmap.CopyPixels(new Int32Rect(46, 38, 16, 20), pixels, 16 * 4, 0);
+            double contrast = 0;
+            for (int row = 0; row < 20; row++)
+                contrast += pixels[(row * 16 + 15) * 4] - pixels[row * 16 * 4];
+            return contrast / 20;
         }
     }
 
@@ -1395,14 +1443,21 @@ internal static class Program
             roi = new Int32Rect(14, 10, 232, 60);
         }
 
-        foreach (RedactionStyle style in new[] { RedactionStyle.IrreversibleBlur, RedactionStyle.IrreversibleMosaic, RedactionStyle.SolidMask })
+        foreach (var (style, strength) in new[]
         {
-            var reg = new RedactionRegion { Index = 1, PixelBox = roi, Label = style.ToString(), Style = style };
+            (RedactionStyle.IrreversibleBlur, RedactionBlurStrength.Light),
+            (RedactionStyle.IrreversibleBlur, RedactionBlurStrength.Standard),
+            (RedactionStyle.IrreversibleBlur, RedactionBlurStrength.Strong),
+            (RedactionStyle.IrreversibleMosaic, RedactionBlurStrength.Standard),
+            (RedactionStyle.SolidMask, RedactionBlurStrength.Standard)
+        })
+        {
+            var reg = new RedactionRegion { Index = 1, PixelBox = roi, Label = style.ToString(), Style = style, BlurStrength = strength };
             BitmapSource redacted = PrivacyRedactionService.RenderRedactedImage(src, new[] { reg });
             PlateOcrResult after = KoreanPlateOcrService.Instance.RecognizeAsync(redacted).GetAwaiter().GetResult();
             Assert(!after.RecognizedText.Contains("4568", StringComparison.Ordinal) &&
                    !after.RecognizedText.Contains("123가", StringComparison.Ordinal),
-                $"Redaction {style} leaked recoverable OCR text: '{after.RecognizedText}'");
+                $"Redaction {style} ({strength}) leaked recoverable OCR text: '{after.RecognizedText}'");
         }
         if (File.Exists(samplePath))
         {
@@ -1463,6 +1518,105 @@ internal static class Program
 
         MediaMetadata meta = new FfprobeService().AnalyzeAsync(outMp4).GetAwaiter().GetResult();
         Assert(meta.VideoStreams.Count >= 1 && meta.DurationMs >= 800, "Tracked MP4 invalid metadata.");
+    }
+
+    private static void TestEmbeddedChannelCapture(string workDir)
+    {
+        string ffmpeg = AppPaths.FindFfmpeg() ?? throw new FileNotFoundException("FFmpeg missing");
+        string plate = Path.Combine(ResolveRepoRoot(), "tests", "korean_plates", "public", "images", "reflective-specimen.png");
+        string input = Path.Combine(workDir, "two-streams.mp4");
+        var generated = new FfmpegRunner().RunAsync(ffmpeg, new[]
+        {
+            "-y", "-f", "lavfi", "-i", "color=c=red:s=320x180:r=25",
+            "-loop", "1", "-i", plate, "-map", "0:v", "-map", "1:v",
+            "-filter:v:1", "scale=640:-2", "-t", "2", "-c:v", "libx264", "-pix_fmt", "yuv420p", input
+        }, TimeSpan.FromSeconds(30)).GetAwaiter().GetResult();
+        Assert(generated.Success, generated.ErrorTail);
+
+        using var engine = new EmbeddedCaptureTestEngine(input, DrawSolidPatchFrame(320, 180, Array.Empty<(Rect, Color)>()));
+        BitmapSource first = engine.CaptureBitmapAsync(false).GetAwaiter().GetResult()
+            ?? throw new InvalidOperationException("Missing first video stream.");
+        engine.SelectVideoTrack(42);
+        BitmapSource second = engine.CaptureBitmapAsync(false).GetAwaiter().GetResult()
+            ?? throw new InvalidOperationException("Missing second video stream.");
+        Assert(first.PixelWidth == 320 && second.PixelWidth == 640,
+            $"Expected distinct stream frames, got {first.PixelWidth} and {second.PixelWidth}.");
+        var samples = VideoFrameSequenceExtractor.ExtractWindowFramesAsync(input, 1000, 25, videoStreamOrdinal: 1)
+            .GetAwaiter().GetResult();
+        Assert(samples.Count > 1 && samples.All(sample => sample.Bitmap.PixelWidth == 640),
+            "Detailed plate recognition sampled the wrong stream.");
+
+        var detected = LicensePlateDetectorService.Instance.DetectAsync(second, 0.35f).GetAwaiter().GetResult();
+        Assert(detected.Detections.Count > 0, "No plate found in the selected stream.");
+        PlateOcrResult before = KoreanPlateOcrService.Instance.RecognizeAsync(second).GetAwaiter().GetResult();
+        Assert(before.RecognizedText.Contains("4568", StringComparison.Ordinal), $"Unexpected OCR: {before.RecognizedText}");
+        var region = new RedactionRegion { PixelBox = detected.Detections[0].PixelBox, Style = RedactionStyle.IrreversibleBlur };
+        BitmapSource redacted = PrivacyRedactionService.RenderRedactedImage(second, new[] { region });
+        string output = Path.Combine(workDir, "stream-two-blurred.png");
+        MediaEngineBase.SaveBitmap(redacted, output, CaptureImageFormat.Png);
+        PlateOcrResult after = KoreanPlateOcrService.Instance.RecognizeAsync(LoadFrozenBitmap(output)).GetAwaiter().GetResult();
+        Assert(!after.RecognizedText.Contains("4568", StringComparison.Ordinal), "Blurred capture retained readable plate text.");
+
+        BitmapSource grid = MultiChannelHelper.ComposeChannelGridBitmap(new[] { ("CH1", first), ("CH2", second) });
+        int cellWidth = grid.PixelWidth / 2;
+        var gridRegion = new RedactionRegion
+        {
+            PixelBox = new Int32Rect(cellWidth, 0, cellWidth, grid.PixelHeight),
+            Style = RedactionStyle.SolidMask
+        };
+        BitmapSource maskedGrid = PrivacyRedactionService.RenderRedactedImage(grid, new[] { gridRegion });
+        Assert(SamplePixel(grid, cellWidth / 2, grid.PixelHeight / 2).SequenceEqual(
+                   SamplePixel(maskedGrid, cellWidth / 2, grid.PixelHeight / 2)),
+            "Masking the second tile changed the first tile.");
+        Assert(SamplePixel(maskedGrid, cellWidth + 30, grid.PixelHeight / 2).SequenceEqual(new byte[] { 0x24, 0x1D, 0x18, 255 }),
+            "The second tile was not masked.");
+
+        static byte[] SamplePixel(BitmapSource image, int x, int y)
+        {
+            byte[] pixel = new byte[4];
+            image.CopyPixels(new Int32Rect(x, y, 1, 1), pixel, 4, 0);
+            return pixel;
+        }
+    }
+
+    private sealed class EmbeddedCaptureTestEngine : MediaEngineBase
+    {
+        private readonly BitmapSource _staleSnapshot;
+
+        public EmbeddedCaptureTestEngine(string input, BitmapSource staleSnapshot)
+        {
+            FilePath = input;
+            Position = 1000;
+            TrackId = 17;
+            Tracks.Add(new VideoTrackInfo { Id = 17, Ordinal = 0 });
+            Tracks.Add(new VideoTrackInfo { Id = 42, Ordinal = 1 });
+            _staleSnapshot = staleSnapshot;
+        }
+
+        public override EngineKind Kind => EngineKind.Precision;
+        public override string HardwareAccelerationInfo => "";
+        public override string DisplayNameKey => "";
+        public override UIElement VideoSurface => throw new NotSupportedException();
+        public override bool SupportsWpfZoom => false;
+        public override Task<bool> OpenAsync(string filePath, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public override void Play() => throw new NotSupportedException();
+        public override void Pause() => throw new NotSupportedException();
+        public override void Stop() => throw new NotSupportedException();
+        public override void StepForwardFrame() => throw new NotSupportedException();
+        public override void StepBackwardFrame() => throw new NotSupportedException();
+        public override Task<bool> TrySelectVideoTrackAsync(int trackId)
+        {
+            if (!Tracks.Any(track => track.Id == trackId)) return Task.FromResult(false);
+            TrackId = trackId;
+            return Task.FromResult(true);
+        }
+        public override Task<BitmapSource?> GrabFrameAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<BitmapSource?>(_staleSnapshot);
+        protected override void ApplyZoom() { }
+        protected override void ApplyPan() { }
+        protected override void ApplyRate() { }
+        protected override void ApplyVolume() { }
+        protected override void ApplyColorAdjustments() { }
     }
 
     private static void TestMultiChannelWorkflow(string workDir)

@@ -40,6 +40,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="ForensicSuiteRunner" />
+    <InternalsVisibleTo Include="AutoScanRunner" />
     <Resource Include="Assets\app.ico" />
     <Resource Include="Assets\Fonts\*.otf" />
     <None Include="Assets\Fonts\PretendardGOV-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />

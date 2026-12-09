@@ -1,7 +1,6 @@
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using FreedomToVideo.Engines;
 using FreedomToVideo.Models;
 
 namespace FreedomToVideo.Services;
@@ -22,7 +21,6 @@ public sealed class AppSettings
     public CaptureImageFormat CaptureFormat { get; set; } = CaptureImageFormat.Png;
     public CaptureMode CaptureMode { get; set; } = CaptureMode.Both;
     public int JumpSeconds { get; set; } = 5;
-    public EngineKind PreferredEngine { get; set; } = EngineKind.Auto;
     public bool ShowMetadataDrawer { get; set; }
     public string LastDirectory { get; set; } = string.Empty;
     public List<string> RecentFiles { get; set; } = new();

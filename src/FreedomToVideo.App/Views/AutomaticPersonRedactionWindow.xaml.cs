@@ -82,7 +82,8 @@ public partial class AutomaticPersonRedactionWindow : Window
     {
         using var work = new CancellationTokenSource();
         _work = work;
-        Find.IsEnabled = StripAudio.IsEnabled = SelectedRangeOnly.IsEnabled = false;
+        Find.IsEnabled = StripAudio.IsEnabled = SelectedRangeOnly.IsEnabled = BlurStrengthCombo.IsEnabled = false;
+        var blurStrength = BlurStrengthCombo.SelectedValue is RedactionBlurStrength strength ? strength : RedactionBlurStrength.Standard;
         var range = SelectedRangeOnly.IsChecked == true ? _selectedRange : null;
         Progress.Value = 0;
         Progress.Visibility = Visibility.Visible;
@@ -93,7 +94,8 @@ public partial class AutomaticPersonRedactionWindow : Window
         {
             var progress = new Progress<double>(percent => Progress.Value = percent);
             var result = await AutomaticPersonRedaction.ExportAsync(_sources, _durationMs,
-                draft, _stripAudio, progress, work.Token, range?.Start ?? 0, range?.End, keepUndetectedDraft: true);
+                draft, _stripAudio, progress, work.Token, range?.Start ?? 0, range?.End,
+                keepUndetectedDraft: true, blurStrength: blurStrength);
             _facesDetected = result == AutomaticPersonRedaction.Outcome.Saved;
             Save.IsEnabled = _facesDetected;
             var metadata = await new FfprobeService().AnalyzeAsync(draft, work.Token);
@@ -126,7 +128,7 @@ public partial class AutomaticPersonRedactionWindow : Window
         {
             if (_draft is null) DeleteDraft(draft);
             _work = null;
-            Find.IsEnabled = StripAudio.IsEnabled = SelectedRangeOnly.IsEnabled = _draft is null;
+            Find.IsEnabled = StripAudio.IsEnabled = SelectedRangeOnly.IsEnabled = BlurStrengthCombo.IsEnabled = _draft is null;
             Progress.Visibility = Visibility.Collapsed;
         }
     }
