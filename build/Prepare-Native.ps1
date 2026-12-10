@@ -201,7 +201,12 @@ function Ensure-AiModels {
         @{ File = 'korean_ppocrv5_mobile_rec.onnx'; Url = 'https://huggingface.co/monkt/paddleocr-onnx/resolve/main/languages/korean/rec.onnx'; MinBytes = 1MB },
         @{ File = 'korean_ppocrv5_dict.txt'; Url = 'https://huggingface.co/monkt/paddleocr-onnx/resolve/main/languages/korean/dict.txt'; MinBytes = 10KB },
         @{ File = 'yolox_nano.onnx'; Url = 'https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_nano.onnx'; MinBytes = 1MB },
-        @{ File = 'face_detection_yunet_2023mar.onnx'; Url = 'https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx'; MinBytes = 150KB }
+        @{ File = 'face_detection_yunet_2023mar.onnx'; Url = 'https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx'; MinBytes = 150KB },
+        @{ File = 'ftv_kr_road.onnx'; Url = 'https://github.com/npr05324/FreedomToVideo/releases/download/models-v3/ftv_kr_road.onnx'; MinBytes = 5MB },
+        @{ File = 'ftv_kr_road_scene.onnx'; Url = 'https://github.com/npr05324/FreedomToVideo/releases/download/models-v3/ftv_kr_road_scene.onnx'; MinBytes = 100KB },
+        @{ File = 'ftv_kr_road_debris.onnx'; Url = 'https://github.com/npr05324/FreedomToVideo/releases/download/models-v3/ftv_kr_road_debris.onnx'; MinBytes = 5MB },
+        @{ File = 'ftv_kr_road_landmark.onnx'; Url = 'https://github.com/npr05324/FreedomToVideo/releases/download/models-v3/ftv_kr_road_landmark.onnx'; MinBytes = 5MB },
+        @{ File = 'ftv_kr_cargo_hazard.onnx'; Url = 'https://github.com/npr05324/FreedomToVideo/releases/download/models-v3/ftv_kr_cargo_hazard.onnx'; MinBytes = 5MB }
     )
     foreach ($m in $models) {
         $dest = Join-Path $dir $m.File
@@ -234,6 +239,11 @@ $required = @(
     'models\korean_ppocrv5_dict.txt',
     'models\yolox_nano.onnx',
     'models\face_detection_yunet_2023mar.onnx',
+    'models\ftv_kr_road.onnx',
+    'models\ftv_kr_road_scene.onnx',
+    'models\ftv_kr_road_debris.onnx',
+    'models\ftv_kr_road_landmark.onnx',
+    'models\ftv_kr_cargo_hazard.onnx',
     '..\installer\VC_redist.x64.exe'
 )
 foreach ($relative in $required) {

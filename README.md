@@ -230,7 +230,7 @@ VC++ 재배포 패키지 같은 외부 바이너리는 용량과 라이선스 �
 git clone <저장소 주소>
 cd <저장소 폴더>
 
-# 빌드·실행에 필요한 DLL/모델/설치 구성요소 받기 (약 300MB)
+# 빌드·실행에 필요한 DLL/모델/설치 구성요소 받기 (약 340MB)
 powershell -ExecutionPolicy Bypass -File .\build\Get-Dependencies.ps1
 
 # (선택) 인터넷이 없는 PC에서 빌드할 때 필요한 NuGet 패키지까지 받기 (추가 약 570MB)
@@ -245,14 +245,13 @@ powershell -ExecutionPolicy Bypass -File .\build\Get-Dependencies.ps1 -VerifyOnl
 | FFmpeg n9.0.2 (x64) GPL shared | `third_party/native/x64/ffmpeg` | BtbN FFmpeg-Builds (GitHub, 날짜 고정 빌드) | GPL-3.0 |
 | LibVLC 3.0.24 + 경량 플러그인 | `third_party/native/x64/libvlc` | nuget.org `VideoLAN.LibVLC.Windows` | LGPL-2.1 |
 | MediaInfoLib 26.10 | `third_party/native/x64/mediainfo` | nuget.org `MediaInfo.Core.Native` | BSD-2-Clause |
-| AI 모델 11개 파일 (공개 6개 + 한국 교통위반 내장 5개) | `third_party/native/models` | GitHub / Hugging Face 원 저자 배포본 (`ftv_kr_*.onnx` 5종은 `local` 항목) | MIT / Apache-2.0 / BSD-3 / GPL-3.0 |
+| AI 모델 11개 파일 (공개 6개 + 한국 교통위반 내장 5개) | `third_party/native/models` | GitHub / Hugging Face 원 저자 배포본 · 본 저장소 릴리스(`models-v3`) | MIT / Apache-2.0 / BSD-3 / GPL-3.0 |
 | VC++ 재배포 패키지 (x64) | `third_party/installer` | Microsoft (aka.ms) | Microsoft 재배포 라이선스 |
 | NuGet 패키지 42개 (`-IncludeNuGet`, .NET 10 대상·x64 런타임 팩 포함) | `third_party/nuget` | nuget.org | 각 패키지 라이선스 |
 
 - 받은 파일은 모두 `build/dependencies.lock.json`에 기록된 **SHA-256 해시와 대조**합니다.
   값이 다르면 빌드를 멈춥니다. VC++ 재배포 패키지만은 Microsoft가 같은 주소에서
-  새 버전으로 바꾸기 때문에 다를 때 경고만 하며, 한국 도로 내장 모델(`ftv_kr_*.onnx`, `local` 항목)은
-  파일이 있을 때 SHA-256을 엄격히 검증하고 없을 때는 경고 후 건너뜁니다.
+  새 버전으로 바꾸기 때문에 다를 때 경고만 합니다.
 - 이미 있는 파일은 다시 받지 않습니다. 새로 받으려면 `-Force`를 붙이세요.
 - Microsoft DirectML 패키지(`microsoft.ai.directml`)는 독점 DLL이 들어 있어 이 저장소와
   설치 파일 어디에도 재배포하지 않습니다. 빌드할 때는 nuget.org에서 받고,

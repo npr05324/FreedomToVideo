@@ -114,31 +114,31 @@
                        "path":  "third_party/native/models/ftv_kr_cargo_hazard.onnx",
                        "size":  10161349,
                        "sha256":  "d362fdc664696ad36879a5de71b468fc905a9e23a5ce287a168621420561134e",
-                       "source":  "local"
+                       "source":  "pinned"
                    },
                    {
                        "path":  "third_party/native/models/ftv_kr_road.onnx",
                        "size":  10168128,
                        "sha256":  "6a58fbc71abc432f981482b423f83f376f26c209a0b0c5725bf504bf0825b418",
-                       "source":  "local"
+                       "source":  "pinned"
                    },
                    {
                        "path":  "third_party/native/models/ftv_kr_road_debris.onnx",
                        "size":  10160185,
                        "sha256":  "0ac6aced271be5d479b3d219490feb1c2bce484bc3b623c4ef07ffa178960ac2",
-                       "source":  "local"
+                       "source":  "pinned"
                    },
                    {
                        "path":  "third_party/native/models/ftv_kr_road_landmark.onnx",
                        "size":  10167169,
                        "sha256":  "67ed23644b24406f934a46e7d3253c33725c385037273f32d254ad42669d7e25",
-                       "source":  "local"
+                       "source":  "pinned"
                    },
                    {
                        "path":  "third_party/native/models/ftv_kr_road_scene.onnx",
                        "size":  245320,
                        "sha256":  "b52dbd564e3076b8fcd57bc14e9bdc88cd79b02853d24bb890bc164acc5c4455",
-                       "source":  "local"
+                       "source":  "pinned"
                    },
                    {
                        "path":  "third_party/native/models/korean_ppocrv5_dict.txt",

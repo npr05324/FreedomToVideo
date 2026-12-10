@@ -104,8 +104,6 @@ function Get-TrackedNativeFiles {
 function Get-SourceKind([string]$relativePath) {
     # Rolling source: the aka.ms VC++ redistributable links always serve the newest build.
     if ($relativePath -match '/installer/') { return 'rolling' }
-    # Locally trained Korean traffic-violation ONNX models (not hosted on external upstreams).
-    if ($relativePath -match '/native/models/ftv_kr_.*\.onnx$') { return 'local' }
     return 'pinned'
 }
 
