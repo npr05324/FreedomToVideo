@@ -2,12 +2,10 @@
 ;  영상에 자유를 - 교통 관련 영상을 위한 영상 시청툴
 ;  Inno Setup 6 installer script
 ;
-;  One setup EXE contains:
+;  One 64-bit setup EXE contains:
 ;    * Self-contained x64 .NET 10 app + x64 FFmpeg/LibVLC/MediaInfo/DirectML/AI models
-;    * Self-contained x86 .NET 10 app + x86 FFmpeg/LibVLC/MediaInfo/AI models
-;    * Offline Microsoft Visual C++ Redistributable installers (VC++ is installed when missing or older)
+;    * Offline Microsoft Visual C++ x64 Redistributable installer (installed when missing or older)
 ;
-;  The correct architecture is selected automatically on the target PC.
 ;  Nothing is downloaded during installation.
 ; ============================================================================
 
@@ -72,15 +70,12 @@ OutputDir={#OutputDir}
 OutputBaseFilename={#SetupName}
 SetupIconFile={#IconFile}
 UninstallDisplayIcon={app}\{#AppExe}
-Compression=lzma2/max
+Compression=lzma2/ultra64
 SolidCompression=yes
+LZMAUseSeparateProcess=yes
 WizardStyle=modern
 PrivilegesRequired=admin
-#ifdef TestBuild
 ArchitecturesAllowed=x64os
-#else
-ArchitecturesAllowed=x86 x64
-#endif
 ArchitecturesInstallIn64BitMode=x64os
 MinVersion=10.0.14393
 CloseApplications=yes
@@ -105,19 +100,12 @@ Name: "{app}\logs"; Permissions: users-modify
 
 [Files]
 ; 64-bit application payload
-Source: "{#SourceRoot}\x64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: Is64BitInstallMode
-; 32-bit application payload
-#ifndef TestBuild
-Source: "{#SourceRoot}\x86\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: not Is64BitInstallMode
-#endif
+Source: "{#SourceRoot}\x64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
-; Offline prerequisite installers (selected architecture only; app already bundles self-contained .NET 10 runtime).
+; Offline prerequisite installer (x64; app already bundles self-contained .NET 10 runtime).
 ; Run from AfterInstall rather than [Run] so the exit code is visible: when the old runtime
 ; is in use, the redistributable finishes with 3010 and Setup must ask for a restart.
-Source: "{#RedistDir}\VC_redist.x64.exe"; DestDir: "{tmp}\redist"; Flags: deleteafterinstall; Check: Is64BitInstallMode; AfterInstall: InstallVCRedist('x64')
-#ifndef TestBuild
-Source: "{#RedistDir}\VC_redist.x86.exe"; DestDir: "{tmp}\redist"; Flags: deleteafterinstall; Check: not Is64BitInstallMode; AfterInstall: InstallVCRedist('x86')
-#endif
+Source: "{#RedistDir}\VC_redist.x64.exe"; DestDir: "{tmp}\redist"; Flags: deleteafterinstall; AfterInstall: InstallVCRedist('x64')
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"

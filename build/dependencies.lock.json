@@ -105,118 +105,40 @@
                        "source":  "pinned"
                    },
                    {
-                       "path":  "third_party/native/x86/ffmpeg/avcodec-60.dll",
-                       "size":  38691840,
-                       "sha256":  "de671544cb9faf1bde8b0ad89cf0f891ced9f20c68d00369abd5604513b47956",
-                       "source":  "pinned"
-                   },
-                   {
-                       "path":  "third_party/native/x86/ffmpeg/avdevice-60.dll",
-                       "size":  4281344,
-                       "sha256":  "31697a05275db7ddefb3ca3577cc2d9133ace265823981d848fd8b099e5efa2e",
-                       "source":  "pinned"
-                   },
-                   {
-                       "path":  "third_party/native/x86/ffmpeg/avfilter-9.dll",
-                       "size":  23910400,
-                       "sha256":  "4f2b3a2f08b86737eb84fe2e6770b89a13c0c1fcbca4052a0ef9ead481b40a00",
-                       "source":  "pinned"
-                   },
-                   {
-                       "path":  "third_party/native/x86/ffmpeg/avformat-60.dll",
-                       "size":  16909312,
-                       "sha256":  "113dee01e45811298754822f6e42005e225bac67e665cb49b4fc493671061215",
-                       "source":  "pinned"
-                   },
-                   {
-                       "path":  "third_party/native/x86/ffmpeg/avutil-58.dll",
-                       "size":  2123776,
-                       "sha256":  "ba99ebdc94ec400d3c6e031c9a5c66dd7290f014fa5ab137b035be6f27bd8249",
-                       "source":  "pinned"
-                   },
-                   {
-                       "path":  "third_party/native/x86/ffmpeg/FFMPEG-LICENSE.txt",
-                       "size":  35147,
-                       "sha256":  "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
-                       "source":  "pinned"
-                   },
-                   {
-                       "path":  "third_party/native/x86/ffmpeg/ffmpeg.exe",
-                       "size":  374272,
-                       "sha256":  "7acad49cb42a15d1b3b2459be78251e546b205eb55cf7b8f006952d8aac8db88",
-                       "source":  "pinned"
-                   },
-                   {
-                       "path":  "third_party/native/x86/ffmpeg/ffprobe.exe",
-                       "size":  190464,
-                       "sha256":  "9fe6d61e17aaf049d969a1bc942e520ff6572d61911b4b326bf7cd6bf42080ba",
-                       "source":  "pinned"
-                   },
-                   {
-                       "path":  "third_party/native/x86/ffmpeg/postproc-57.dll",
-                       "size":  72704,
-                       "sha256":  "3eee2088d1c0724f34ca3b33d939253f0bb1f50963645bb4c29458c17bea0a84",
-                       "source":  "pinned"
-                   },
-                   {
-                       "path":  "third_party/native/x86/ffmpeg/swresample-4.dll",
-                       "size":  512000,
-                       "sha256":  "3bc430dd794fbc72206e27ff4614a897da46b05fe294437fc31c7881c37089a4",
-                       "source":  "pinned"
-                   },
-                   {
-                       "path":  "third_party/native/x86/ffmpeg/swscale-7.dll",
-                       "size":  507392,
-                       "sha256":  "3c79626a9441c087893881e2bc73b0d779bed6f71486053620864f9840cdc064",
-                       "source":  "pinned"
-                   },
-                   {
-                       "path":  "third_party/native/x86/mediainfo/brotlicommon.dll",
-                       "size":  212992,
-                       "sha256":  "b5c65904c1ee4c7126d43590af18d914280ba418446790b89cbc8f15bb7958b1",
-                       "source":  "pinned"
-                   },
-                   {
-                       "path":  "third_party/native/x86/mediainfo/brotlidec.dll",
-                       "size":  122368,
-                       "sha256":  "dc616237cf9bfbaf62b5b873fe6b9b3ca10f82af1d41d2632cd9b3979cc06264",
-                       "source":  "pinned"
-                   },
-                   {
-                       "path":  "third_party/native/x86/mediainfo/brotlienc.dll",
-                       "size":  688640,
-                       "sha256":  "18b3a59b754fbdcf5f595944a6d79a4f819b7ba83156229590c4b124ab20a424",
-                       "source":  "pinned"
-                   },
-                   {
-                       "path":  "third_party/native/x86/mediainfo/libcrypto-4.dll",
-                       "size":  5220864,
-                       "sha256":  "8f3554bdc0910c5266245a800cb2f2191443b5541f2dd336714e05e0bafaeb6a",
-                       "source":  "pinned"
-                   },
-                   {
-                       "path":  "third_party/native/x86/mediainfo/libmediainfo.dll",
-                       "size":  7928320,
-                       "sha256":  "0b2130a78423f2b4a9454913fe3fecd98ae1ab7d7414f677ae7847086a27ca91",
-                       "source":  "pinned"
-                   },
-                   {
-                       "path":  "third_party/native/x86/libvlc/libvlc.dll",
-                       "size":  184768,
-                       "sha256":  "0eac5ccd4c57a52318d4872d54921a226bb1ec2663edbfe20a0fb4c930bd9444",
-                       "source":  "pinned"
-                   },
-                   {
-                       "path":  "third_party/native/x86/libvlc/libvlccore.dll",
-                       "size":  3133896,
-                       "sha256":  "92fee94eaef57ed6ae806d213963eb78c911f37ba689cbb1a90ca4a0123ca5e1",
-                       "source":  "pinned"
-                   },
-                   {
                        "path":  "third_party/native/models/face_detection_yunet_2023mar.onnx",
                        "size":  232589,
                        "sha256":  "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
                        "source":  "pinned"
+                   },
+                   {
+                       "path":  "third_party/native/models/ftv_kr_cargo_hazard.onnx",
+                       "size":  10161349,
+                       "sha256":  "d362fdc664696ad36879a5de71b468fc905a9e23a5ce287a168621420561134e",
+                       "source":  "local"
+                   },
+                   {
+                       "path":  "third_party/native/models/ftv_kr_road.onnx",
+                       "size":  10168128,
+                       "sha256":  "6a58fbc71abc432f981482b423f83f376f26c209a0b0c5725bf504bf0825b418",
+                       "source":  "local"
+                   },
+                   {
+                       "path":  "third_party/native/models/ftv_kr_road_debris.onnx",
+                       "size":  10160185,
+                       "sha256":  "0ac6aced271be5d479b3d219490feb1c2bce484bc3b623c4ef07ffa178960ac2",
+                       "source":  "local"
+                   },
+                   {
+                       "path":  "third_party/native/models/ftv_kr_road_landmark.onnx",
+                       "size":  10167169,
+                       "sha256":  "67ed23644b24406f934a46e7d3253c33725c385037273f32d254ad42669d7e25",
+                       "source":  "local"
+                   },
+                   {
+                       "path":  "third_party/native/models/ftv_kr_road_scene.onnx",
+                       "size":  245320,
+                       "sha256":  "b52dbd564e3076b8fcd57bc14e9bdc88cd79b02853d24bb890bc164acc5c4455",
+                       "source":  "local"
                    },
                    {
                        "path":  "third_party/native/models/korean_ppocrv5_dict.txt",
@@ -252,12 +174,6 @@
                        "path":  "third_party/installer/VC_redist.x64.exe",
                        "size":  25635768,
                        "sha256":  "cc0ff0eb1dc3f5188ae6300faef32bf5beeba4bdd6e8e445a9184072096b713b",
-                       "source":  "rolling"
-                   },
-                   {
-                       "path":  "third_party/installer/VC_redist.x86.exe",
-                       "size":  13953392,
-                       "sha256":  "0c09f2611660441084ce0df425c51c11e147e6447963c3690f97e0b25c55ed64",
                        "source":  "rolling"
                    }
                ],
@@ -329,22 +245,28 @@
                       "sha256":  "a0dba5ee37a07a173bc2739f01fee4c530c686e00bf3a3f7508972d6592511f3"
                   },
                   {
-                      "id":  "microsoft.aspnetcore.app.runtime.win-x86",
-                      "version":  "10.0.13",
-                      "size":  12224740,
-                      "sha256":  "c9702946de8676fe7f6ecb1cd725934aa9848248994eec05168be5332f9e9683"
-                  },
-                  {
                       "id":  "microsoft.extensions.dependencyinjection.abstractions",
                       "version":  "10.0.12",
                       "size":  283719,
                       "sha256":  "4664fab0ac4b56b8935333f59ee9e7801c8ab96de7c57cb3b6eb8192a5a61c55"
                   },
                   {
+                      "id":  "microsoft.extensions.dependencyinjection.abstractions",
+                      "version":  "8.0.2",
+                      "size":  278862,
+                      "sha256":  "51f2df1100245f10da54f0bb7e813f277155117777d4fbbab902214e27372606"
+                  },
+                  {
                       "id":  "microsoft.extensions.logging.abstractions",
                       "version":  "10.0.12",
                       "size":  807511,
                       "sha256":  "34eaaa60afb61ed3d86e2e2669eae0c690d0e237e8a7066ba5bdb45a386709e7"
+                  },
+                  {
+                      "id":  "microsoft.extensions.logging.abstractions",
+                      "version":  "8.0.3",
+                      "size":  802188,
+                      "sha256":  "e4c498d5a13051b4577a148f1d8c3470167215c507e2392069b75dc61322bb74"
                   },
                   {
                       "id":  "microsoft.ml.onnxruntime.directml",
@@ -365,12 +287,6 @@
                       "sha256":  "503712375103bd93aa6ab51d1b64c134ac131e002540ec818b447dfe72c52174"
                   },
                   {
-                      "id":  "microsoft.netcore.app.host.win-x86",
-                      "version":  "10.0.13",
-                      "size":  4897348,
-                      "sha256":  "552ef49fa228bb5d5be9e6aff628ea486e67444a731c00ec74563e76fa7d171a"
-                  },
-                  {
                       "id":  "microsoft.netcore.app.ref",
                       "version":  "10.0.13",
                       "size":  7188694,
@@ -383,12 +299,6 @@
                       "sha256":  "c66885d464697be75676b4d1fbca38b8806f3af01d65d27205b3f06add094444"
                   },
                   {
-                      "id":  "microsoft.netcore.app.runtime.win-x86",
-                      "version":  "10.0.13",
-                      "size":  36766708,
-                      "sha256":  "260562c5b81270323b24f07cb38c28a8e12f56293157ea05bae16575948c9316"
-                  },
-                  {
                       "id":  "microsoft.windowsdesktop.app.ref",
                       "version":  "10.0.13",
                       "size":  7717232,
@@ -399,12 +309,6 @@
                       "version":  "10.0.13",
                       "size":  39195063,
                       "sha256":  "af044758d6bc23eca96b60c9ce13b38f211c3e736eef9458de3cadbbd3e20ff2"
-                  },
-                  {
-                      "id":  "microsoft.windowsdesktop.app.runtime.win-x86",
-                      "version":  "10.0.13",
-                      "size":  36731965,
-                      "sha256":  "cf6cf0cd47e07483f85485f703898e70831e3c4b2a49ee2f36debc424931b11d"
                   },
                   {
                       "id":  "microsoft.xaml.behaviors.wpf",

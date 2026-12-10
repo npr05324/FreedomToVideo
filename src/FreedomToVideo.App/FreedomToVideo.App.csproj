@@ -5,9 +5,9 @@
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <Platform Condition="'$(Platform)' == ''">x64</Platform>
-    <Platforms>x86;x64</Platforms>
+    <Platforms>x64</Platforms>
     <PlatformTarget>$(Platform)</PlatformTarget>
-    <RuntimeIdentifiers>win-x86;win-x64</RuntimeIdentifiers>
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
     <SelfContained>false</SelfContained>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- Early Windows 10 builds can terminate CoreCLR at startup when the x64 apphost advertises CET. -->
@@ -50,10 +50,10 @@
   </ItemGroup>
 
   <!--
-    Native runtime layout (both architectures are produced by the release build):
-      <output>\runtime\native\{x64|x86}\ffmpeg\
-      <output>\runtime\native\{x64|x86}\libvlc\
-      <output>\runtime\native\{x64|x86}\mediainfo\
+    Native runtime layout (x64 distribution):
+      <output>\runtime\native\x64\ffmpeg\
+      <output>\runtime\native\x64\libvlc\
+      <output>\runtime\native\x64\mediainfo\
     Nothing is ever downloaded at application runtime.
   -->
   <ItemGroup>

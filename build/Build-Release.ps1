@@ -4,18 +4,18 @@
     One-command release build for 영상에 자유를 (Freedom to Video).
 
 .DESCRIPTION
-    Produces:
+    Produces (64-bit x64 distribution):
       artifacts/publish/x64                 x64 application + x64 natives
-      artifacts/publish/x86                 x86 application + x86 natives
       artifacts/sbom/sbom.json              CycloneDX 1.5 JSON (NuGet + native)
       artifacts/sbom/sbom.xml               CycloneDX 1.5 XML
+      artifacts/sbom/sbom-x64.{json,xml,pdf}
       artifacts/sbom/SBOM_Report_영상에자유를.pdf
       artifacts/installer/FreedomToVideo_Setup.exe
       artifacts/installer/FreedomToVideo_Test_x64.exe
       artifacts/SHA256SUMS.txt
 
-    The setup embeds the self-contained .NET Desktop Runtime for both architectures
-    and the offline VC++ redistributables. No network access is required on the target PC.
+    The setup embeds the self-contained .NET Desktop Runtime for x64
+    and the offline VC++ x64 redistributable. No network access is required on the target PC.
 
 .PARAMETER Offline
     Never download anything. Uses third_party/native, third_party/nuget and
@@ -105,9 +105,13 @@ try {
     & $dotnet build @sbomArgs
     if ($LASTEXITCODE -ne 0) { throw 'SBOM tool build failed.' }
 
-    foreach ($arch in @('x64', 'x86')) {
+    $staleX86Publish = Join-Path $publishRoot 'x86'
+    if (Test-Path $staleX86Publish) { Remove-Item $staleX86Publish -Recurse -Force }
+    Get-ChildItem $sbomDir -Filter 'sbom-x86.*' -File -ErrorAction SilentlyContinue | Remove-Item -Force
+
+    foreach ($arch in @('x64')) {
         Write-Step "Publishing $arch application"
-        $rid = if ($arch -eq 'x64') { 'win-x64' } else { 'win-x86' }
+        $rid = 'win-x64'
         $outDirAbs = Join-Path $publishRoot $arch
         $outDirRel = "artifacts\publish\$arch"
         if (Test-Path $outDirAbs) { Remove-Item $outDirAbs -Recurse -Force }
@@ -171,6 +175,15 @@ try {
         foreach ($mdl in @('yolo-v9-t-512-license-plates-end2end.onnx','realesr_general_x4v3.onnx','korean_ppocrv5_mobile_rec.onnx','korean_ppocrv5_dict.txt','yolox_nano.onnx','face_detection_yunet_2023mar.onnx')) {
             if (-not (Test-Path (Join-Path $outDirAbs "runtime\models\$mdl"))) { throw "Missing bundled AI model $mdl in $outDirAbs" }
         }
+        $bundledKrModels = 0
+        foreach ($mdl in @('ftv_kr_road.onnx','ftv_kr_road_scene.onnx','ftv_kr_road_debris.onnx','ftv_kr_road_landmark.onnx','ftv_kr_cargo_hazard.onnx')) {
+            $srcKr = Join-Path $root "third_party\native\models\$mdl"
+            if (Test-Path $srcKr) {
+                if (-not (Test-Path (Join-Path $outDirAbs "runtime\models\$mdl"))) { throw "Missing bundled Korean road AI model $mdl in $outDirAbs" }
+                $bundledKrModels++
+            }
+        }
+        Write-Step "Verified $bundledKrModels Korean traffic-violation AI model(s) in $outDirAbs\runtime\models"
     }
 
     if (-not $SkipSbom) {
@@ -223,7 +236,7 @@ try {
         if (Test-Path $sbomPdfAsciiAbs) { Move-Item $sbomPdfAsciiAbs $sbomPdfKoreanAbs -Force }
         if (-not (Test-Path $sbomPdfKoreanAbs)) { throw "SBOM PDF not found: $sbomPdfKoreanAbs" }
 
-        foreach ($arch in @('x64', 'x86')) {
+        foreach ($arch in @('x64')) {
             & $dotnet run --project $sbomProjectRel -c Release --no-build -- `
                 --assets $assetsRel --native $nativeManifestRel --version $Version --architecture $arch `
                 --json "artifacts/sbom/sbom-$arch.json" --xml "artifacts/sbom/sbom-$arch.xml" `
@@ -237,7 +250,7 @@ try {
     }
 
     if (-not $SkipInstaller) {
-        Write-Step 'Building integrated x86/x64 and x64 test offline installers'
+        Write-Step 'Building x64 release and test offline installers'
 
         $isccCandidates = @()
         $isccCommand = Get-Command iscc -ErrorAction SilentlyContinue
@@ -298,7 +311,7 @@ try {
 
 ============================================================
  BUILD COMPLETE
- Publish : $publishRoot\{x64,x86}
+ Publish : $publishRoot\x64
  SBOM    : $sbomPdfKoreanAbs
  Setup   : $installerOut\FreedomToVideo_Setup.exe
  Test    : $installerOut\FreedomToVideo_Test_x64.exe

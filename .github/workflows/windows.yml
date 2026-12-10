@@ -56,7 +56,7 @@ jobs:
         shell: pwsh
         run: |
           $failed = $false
-          foreach ($arch in 'x86', 'x64') {
+          foreach ($arch in @('x64')) {
             $output = dotnet restore FreedomToVideo.sln --configfile build/NuGet.Audit.config --force-evaluate -p:Platform=$arch -p:NuGetAudit=true -p:NuGetAuditMode=all -p:NuGetAuditLevel=low '-warnaserror:NU1900,NU1905' 2>&1
             $restoreExit = $LASTEXITCODE
             foreach ($line in $output) {
@@ -105,7 +105,7 @@ jobs:
           ./build/Build-Release.ps1 -Version $env:PACKAGE_VERSION -Offline
           $delivery = (New-Item -ItemType Directory -Path delivery).FullName
           Copy-Item artifacts/installer/FreedomToVideo_Setup.exe, artifacts/installer/FreedomToVideo_Test_x64.exe, artifacts/sbom/sbom.json, artifacts/sbom/sbom.xml -Destination $delivery
-          foreach ($arch in 'x86', 'x64') {
+          foreach ($arch in @('x64')) {
             Copy-Item "artifacts/sbom/sbom-$arch.json", "artifacts/sbom/sbom-$arch.xml", "artifacts/sbom/sbom-$arch.pdf" -Destination $delivery
           }
           $sbomPdf = Get-Item -Path artifacts/sbom/SBOM_Report_*.pdf

@@ -12,15 +12,6 @@
     },
     {
       "type": "library",
-      "name": "FFmpeg (GPL shared, win32)",
-      "architecture": "x86",
-      "version": "n6.0",
-      "license": "GPL-3.0-or-later",
-      "purl": "pkg:generic/ffmpeg@6.0?arch=x86&distro=windows",
-      "description": "Lossless remuxing and ffprobe for 32-bit installations."
-    },
-    {
-      "type": "library",
       "name": "VideoLAN LibVLC (Windows)",
       "version": "3.0.24",
       "license": "LGPL-2.1-or-later",
@@ -145,7 +136,47 @@
       "version": "2023mar",
       "license": "MIT",
       "purl": "pkg:generic/opencv-zoo-yunet@2023mar",
-      "description": "Offline lightweight face detection ONNX weights used strictly for privacy redaction."
+      "description": "Offline lightweight face detection ONNX weights (WIDER FACE weights) used strictly for privacy redaction."
+    },
+    {
+      "type": "data",
+      "name": "ftv_kr_road.onnx (Korean Road Signal & Object Model)",
+      "version": "3.0",
+      "license": "Apache-2.0",
+      "purl": "pkg:generic/ftv-kr-road@3.0",
+      "description": "Offline traffic signal, vehicle, pedestrian, and speed-sign YOLOX-Tiny ONNX weights trained on NIA AI Hub dataset 188 (validated on 187). 본 모델은 한국지능정보사회진흥원의 Aihub 의 데이터셋을 학습한 결과물임을 고지합니다."
+    },
+    {
+      "type": "data",
+      "name": "ftv_kr_road_scene.onnx (Korean Road Lane & Crosswalk Model)",
+      "version": "3.0",
+      "license": "GPL-3.0-only",
+      "purl": "pkg:generic/ftv-kr-road-scene@3.0",
+      "description": "Offline lane color/solidity, stop-line, and crosswalk segmentation ONNX weights trained on NIA AI Hub datasets 196 and 197. 본 모델은 한국지능정보사회진흥원의 Aihub 의 데이터셋을 학습한 결과물임을 고지합니다."
+    },
+    {
+      "type": "data",
+      "name": "ftv_kr_road_debris.onnx (Road Debris & Obstacle Model)",
+      "version": "3.0",
+      "license": "Apache-2.0",
+      "purl": "pkg:generic/ftv-kr-road-debris@3.0",
+      "description": "Offline static road debris and obstacle YOLOX-Tiny ONNX weights trained on NIA AI Hub datasets 178 and 179. 본 모델은 한국지능정보사회진흥원의 Aihub 의 데이터셋을 학습한 결과물임을 고지합니다."
+    },
+    {
+      "type": "data",
+      "name": "ftv_kr_road_landmark.onnx (Road Landmark & School-Zone Model)",
+      "version": "3.0",
+      "license": "Apache-2.0",
+      "purl": "pkg:generic/ftv-kr-road-landmark@3.0",
+      "description": "Offline school-zone, speed-limit, no-lane-change, U-turn, stop-line, crosswalk, and safety-zone marking YOLOX-Tiny ONNX weights trained on NIA AI Hub dataset 654. 본 모델은 한국지능정보사회진흥원의 Aihub 의 데이터셋을 학습한 결과물임을 고지합니다."
+    },
+    {
+      "type": "data",
+      "name": "ftv_kr_cargo_hazard.onnx (Cargo Hazard & Overload Model)",
+      "version": "3.0",
+      "license": "Apache-2.0",
+      "purl": "pkg:generic/ftv-kr-cargo-hazard@3.0",
+      "description": "Offline unsecured cargo and overloaded truck YOLOX-Tiny ONNX weights trained on NIA AI Hub dataset 530. 본 모델은 한국지능정보사회진흥원의 Aihub 의 데이터셋을 학습한 결과물임을 고지합니다."
     }
   ]
 }

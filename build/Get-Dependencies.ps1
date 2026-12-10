@@ -10,11 +10,11 @@
       powershell -ExecutionPolicy Bypass -File .\build\Get-Dependencies.ps1
 
     It fills third_party/ with:
-      native/x64|x86/ffmpeg     FFmpeg GPL shared builds (ffmpeg.exe, ffprobe.exe, av*.dll)
-      native/x64|x86/libvlc     LibVLC 3.0.24 (from the VideoLAN NuGet package)
-      native/x64|x86/mediainfo  MediaInfoLib 26.10 (from the MediaInfo NuGet package)
-      native/models             ONNX models (plates, OCR, super-resolution, road objects, faces)
-      installer                 VC++ redistributables bundled into the setup EXE
+      native/x64/ffmpeg         FFmpeg n9.0.2 GPL shared build (ffmpeg.exe, ffprobe.exe, av*.dll)
+      native/x64/libvlc         LibVLC 3.0.24 (from the VideoLAN NuGet package, pruned)
+      native/x64/mediainfo      MediaInfoLib 26.10 (from the MediaInfo NuGet package)
+      native/models             ONNX models (plates, OCR, super-resolution, road objects, faces, Korean road)
+      installer                 VC++ x64 redistributable bundled into the setup EXE
       nuget                     (-IncludeNuGet only) NuGet packages for air-gapped builds
 
     Every downloaded file is hashed (SHA-256) and compared with the lock file.
@@ -84,7 +84,7 @@ function Split-NupkgName([string]$fileName) {
 # pinned NuGet source package, so only the two core LibVLC DLLs are listed individually.
 function Get-TrackedNativeFiles {
     $files = @()
-    foreach ($arch in 'x64', 'x86') {
+    foreach ($arch in @('x64')) {
         foreach ($sub in 'ffmpeg', 'mediainfo') {
             $dir = Join-Path $thirdParty "native\$arch\$sub"
             if (Test-Path $dir) { $files += Get-ChildItem $dir -File }
@@ -94,16 +94,18 @@ function Get-TrackedNativeFiles {
             if (Test-Path $p) { $files += Get-Item $p }
         }
     }
-    foreach ($sub in 'native\models', 'installer') {
-        $dir = Join-Path $thirdParty $sub
-        if (Test-Path $dir) { $files += Get-ChildItem $dir -File }
-    }
+    $modelsDir = Join-Path $thirdParty 'native\models'
+    if (Test-Path $modelsDir) { $files += Get-ChildItem $modelsDir -File }
+    $vcX64 = Join-Path $thirdParty 'installer\VC_redist.x64.exe'
+    if (Test-Path $vcX64) { $files += Get-Item $vcX64 }
     return $files
 }
 
 function Get-SourceKind([string]$relativePath) {
     # Rolling source: the aka.ms VC++ redistributable links always serve the newest build.
     if ($relativePath -match '/installer/') { return 'rolling' }
+    # Locally trained Korean traffic-violation ONNX models (not hosted on external upstreams).
+    if ($relativePath -match '/native/models/ftv_kr_.*\.onnx$') { return 'local' }
     return 'pinned'
 }
 
@@ -165,6 +167,9 @@ foreach ($entry in $lock.native) {
     if (-not (Test-Path $path)) {
         if ($entry.source -eq 'rolling') {
             Write-Warn "Not present (rolling source): $($entry.path)"
+            $warnings++
+        } elseif ($entry.source -eq 'local') {
+            Write-Warn "Not present (local trained model): $($entry.path)"
             $warnings++
         } else {
             $errors.Add("Missing: $($entry.path)")

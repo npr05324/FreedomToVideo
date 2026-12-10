@@ -9,10 +9,9 @@
 
     Layout:
       third_party/native/x64/ffmpeg     (FFmpeg 9 shared, x64)
-      third_party/native/x86/ffmpeg     (FFmpeg 6 shared, x86)
-      third_party/native/{arch}/libvlc  (LibVLC 3.0.24, pruned desktop playback plugins)
-      third_party/native/{arch}/mediainfo
-      third_party/installer             (VC++ offline installers)
+      third_party/native/x64/libvlc     (LibVLC 3.0.24, pruned desktop playback plugins)
+      third_party/native/x64/mediainfo
+      third_party/installer             (VC++ x64 offline installer)
 #>
 [CmdletBinding()]
 param(
@@ -96,11 +95,25 @@ function Optimize-VlcPayload([string]$dir) {
         'access\libsmb_plugin.dll', 'access\libftp_plugin.dll', 'access\libhttp_plugin.dll',
         'access\libhttps_plugin.dll', 'access\libvnc_plugin.dll', 'access\libaccess_mms_plugin.dll',
         'access\libvcd_plugin.dll', 'access\librtsp_plugin.dll',
-        'misc\libgnutls_plugin.dll', 'demux\libadaptive_plugin.dll',
+        'misc\libgnutls_plugin.dll',
+        'demux\libadaptive_plugin.dll', 'demux\libgme_plugin.dll', 'demux\libmod_plugin.dll',
+        'demux\libmpc_plugin.dll', 'demux\libsid_plugin.dll',
+        'meta_engine\libtaglib_plugin.dll',
+        'audio_filter\libspatialaudio_plugin.dll',
+        'stream_extractor\libarchive_plugin.dll',
+        'video_output\libcaca_plugin.dll', 'video_output\libglwin32_plugin.dll', 'video_output\libgl_plugin.dll',
+        'video_output\libwgl_plugin.dll', 'video_output\libglinterop_dxva2_plugin.dll', 'video_output\libdirect3d9_plugin.dll',
+        'video_output\libdirectdraw_plugin.dll', 'video_output\libwingdi_plugin.dll', 'video_output\libflaschen_plugin.dll',
+        'spu\libremoteosd_plugin.dll', 'spu\librss_plugin.dll', 'spu\libmosaic_plugin.dll',
+        'spu\libaudiobargraph_v_plugin.dll', 'spu\liblogo_plugin.dll', 'spu\libmarq_plugin.dll',
+        'video_filter\libanaglyph_plugin.dll', 'video_filter\libball_plugin.dll', 'video_filter\libbluescreen_plugin.dll',
+        'video_filter\liboldmovie_plugin.dll', 'video_filter\libpsychedelic_plugin.dll', 'video_filter\libpuzzle_plugin.dll',
+        'video_filter\libripple_plugin.dll', 'video_filter\libvhs_plugin.dll', 'video_filter\libwave_plugin.dll',
         'codec\libx264_plugin.dll', 'codec\libx26410b_plugin.dll', 'codec\libx265_plugin.dll',
         'codec\libaom_plugin.dll', 'codec\liblibass_plugin.dll', 'codec\libzvbi_plugin.dll',
         'codec\libschroedinger_plugin.dll', 'codec\libtheora_plugin.dll',
-        'codec\libtwolame_plugin.dll', 'codec\libshine_plugin.dll', 'codec\libkate_plugin.dll'
+        'codec\libtwolame_plugin.dll', 'codec\libshine_plugin.dll', 'codec\libkate_plugin.dll',
+        'codec\libfluidsynth_plugin.dll'
     )
     foreach ($rel in $unusedPlugins) {
         $fp = Join-Path (Join-Path $dir 'plugins') $rel
@@ -202,35 +215,26 @@ function Ensure-AiModels {
 }
 
 Ensure-Ffmpeg 'x64'
-Ensure-Ffmpeg 'x86'
 Ensure-Vlc 'x64'
-Ensure-Vlc 'x86'
 Ensure-MediaInfo 'x64'
-Ensure-MediaInfo 'x86'
 Ensure-AiModels
 
 Ensure-Redist 'VC_redist.x64.exe' 'https://aka.ms/vs/17/release/vc_redist.x64.exe'
-Ensure-Redist 'VC_redist.x86.exe' 'https://aka.ms/vs/17/release/vc_redist.x86.exe'
 
 # Integrity checks: fail early rather than producing a broken installer.
 $required = @(
     'x64\ffmpeg\ffmpeg.exe',
     'x64\ffmpeg\ffprobe.exe',
     'x64\ffmpeg\avcodec-63.dll',
-    'x86\ffmpeg\ffmpeg.exe',
-    'x86\ffmpeg\avcodec-60.dll',
     'x64\libvlc\libvlc.dll',
-    'x86\libvlc\libvlc.dll',
     'x64\mediainfo\libmediainfo.dll',
-    'x86\mediainfo\libmediainfo.dll',
     'models\yolo-v9-t-512-license-plates-end2end.onnx',
     'models\realesr_general_x4v3.onnx',
     'models\korean_ppocrv5_mobile_rec.onnx',
     'models\korean_ppocrv5_dict.txt',
     'models\yolox_nano.onnx',
     'models\face_detection_yunet_2023mar.onnx',
-    '..\installer\VC_redist.x64.exe',
-    '..\installer\VC_redist.x86.exe'
+    '..\installer\VC_redist.x64.exe'
 )
 foreach ($relative in $required) {
     $path = Join-Path $native $relative
