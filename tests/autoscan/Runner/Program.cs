@@ -23,6 +23,8 @@ internal static class Program
         if (args is ["--self-test"]) return AutoScanRegression.Run();
         if (args is ["--self-test", "--with-window"]) return AutoScanRegression.Run(verifyWindow: true);
         if (args is ["--app-snapshot", var sc, var so]) return AppSnapshot.Run(sc, so);
+        if (args is ["--readme-shots", var ro]) return ReadmeScreenshots.Run(ro);
+        if (args is ["--ui-audit", var auditClip, var auditDir]) return UiAudit.Run(auditClip, auditDir);
         if (args is ["--kr-image", var ki]) return KrImage(ki);
         if (args is ["--osd-image", var oi]) return OsdImage(oi);
         if (args is ["--lane-speed", var lv, ..]) return LaneSpeed(lv, args.Length > 2 ? double.Parse(args[2], CultureInfo.InvariantCulture) : 0);

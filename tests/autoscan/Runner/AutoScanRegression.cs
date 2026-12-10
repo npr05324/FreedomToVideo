@@ -73,7 +73,9 @@ internal static class AutoScanRegression
                 throw new InvalidOperationException($"Expected two decoded frames and no events; got {result.FramesAnalyzed} frames and {result.Events.Count} events.");
             Console.WriteLine("PASS: valid video reaches EOF and returns its two decoded frames.");
             VerifyMultiStream(multiInput, redacted, segment);
+            VerifyDiagnosticPrivacy();
             if (verifyWindow && !AppSnapshot.VerifyChannelSwitch(multiInput)) return 1;
+            if (verifyWindow && !AppSnapshot.VerifyPreOpenAnalysisFlow(multiInput)) return 1;
             return 0;
         }
         catch (Exception ex)
@@ -89,6 +91,25 @@ internal static class AutoScanRegression
             File.Delete(redacted);
             File.Delete(segment);
         }
+    }
+
+    private static void VerifyDiagnosticPrivacy()
+    {
+        const string privatePath = @"C:\Users\private-user\evidence-407.mp4";
+        ErrorDiagnostic diagnostic;
+        try { throw new IOException($"Cannot read {privatePath}"); }
+        catch (IOException ex) { diagnostic = DiagnosticReportService.Describe(ex, nameof(VerifyDiagnosticPrivacy)); }
+
+        string preview = DiagnosticReportService.Render(diagnostic);
+        string mail = Uri.UnescapeDataString(DiagnosticReportService.DraftUri(preview).AbsoluteUri);
+        if (!mail.StartsWith("mailto:npr05324@police.go.kr?", StringComparison.Ordinal) ||
+            !mail.Contains(preview, StringComparison.Ordinal) ||
+            !preview.Contains("System.IO.IOException", StringComparison.Ordinal) ||
+            !preview.Contains("HRESULT: 0x", StringComparison.Ordinal) ||
+            mail.Contains("evidence-407", StringComparison.Ordinal) ||
+            mail.Contains("private-user", StringComparison.Ordinal))
+            throw new InvalidOperationException("The diagnostic draft is missing required details or contains private input.");
+        Console.WriteLine("PASS: the email draft contains the reviewed diagnostics and omits private input details.");
     }
 
     private static void VerifyMultiStream(string input, string output, string segment)

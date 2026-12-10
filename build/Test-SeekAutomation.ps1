@@ -160,7 +160,7 @@ function Get-TimeTexts {
 }
 
 try {
-    $process = Start-Process -FilePath $ExePath -ArgumentList "`"$VideoPath`"" -PassThru
+    $process = Start-Process -FilePath $ExePath -ArgumentList "`"$VideoPath`"", "--no-analysis-prompt" -PassThru
     $root = $null
     $slider = $null
     $mainHwnd = [IntPtr]::Zero

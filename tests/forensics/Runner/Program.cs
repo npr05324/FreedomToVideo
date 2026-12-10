@@ -76,6 +76,7 @@ internal static class Program
             RunTest("T34 Audio loudness graph & loud-sound (impact) detection", () => TestAudioLoudnessEvents(workDir));
             RunTest("T35 Embedded channels select the correct frame for OCR and redaction", () => TestEmbeddedChannelCapture(workDir));
             RunTest("T36 Blur strength changes image captures and automatic video exports", () => TestBlurStrength(workDir));
+            RunTest("T37 Extended 12-major AI decoders & timeline violation rules", TestExtendedMajorViolationDetectorsAndRules);
         }
         finally
         {
@@ -946,6 +947,47 @@ internal static class Program
             frames, new Point(200, 40), new Point(200, 240), new Int32Rect(80, 110, 44, 34)).GetAwaiter().GetResult();
         Assert(cross.Crossed, "Expected car trajectory crossing yellow centerline.");
         Assert(cross.FirstCrossingSec is >= 0.7 and <= 1.3, $"Unexpected crossing time {cross.FirstCrossingSec}");
+
+        static LineCrossingSample[] Contacts(params double[] positions) => positions
+            .Select((y, index) => new LineCrossingSample(index * 0.5, new Point(0, y), 0))
+            .ToArray();
+        LineCrossingSample[] otherVehicle = Contacts(100, 100, 100, 100, 100, 100, 100);
+        Assert(ViolationAssistService.FindImageOrderChange(
+            Contacts(85, 85, 85, 101, 110, 112, 114), otherVehicle) == 2,
+            "Sustained change in image order should be reported at its first sample.");
+        Assert(ViolationAssistService.FindImageOrderChange(
+            Contacts(85, 85, 85, 113, 85, 85, 85), otherVehicle) is null,
+            "One tracking outlier must not count as an order change.");
+
+        var logits = new Microsoft.ML.OnnxRuntime.Tensors.DenseTensor<float>(new[] { 1, 8, 288, 512 });
+        logits.Buffer.Span.Fill(-8);
+        Assert(RoadSceneDetector.Decode(logits) == default, "An empty scene must not generate marking geometry.");
+        for (int y = 180; y < 201; y++)
+            for (int x = 180; x < 320; x++)
+                logits[0, 2, y, x] = 8;
+        for (int y = 250; y < 270; y++)
+            for (int x = 25; x < 175; x++)
+                logits[0, 2, y, x] = 8;
+        for (int y = 215; y < 218; y++)
+            for (int x = 150; x < 360; x++)
+                logits[0, 1, y, x] = 8;
+        RoadSceneGeometry geometry = RoadSceneDetector.Decode(logits);
+        Assert(geometry.Crosswalk == new Rect(180 / 512.0, 180 / 288.0, 140 / 512.0, 21 / 288.0),
+            "Crosswalk decoding should select the central marking and exclude the side-road marking.");
+        Assert(geometry.StopLine == new Rect(150 / 512.0, 215 / 288.0, 210 / 512.0, 3 / 288.0),
+            "Stop-line decoding must retain the source-normalized marking bounds.");
+        var reference = (new Point(0.5, 0.5), new Point(0.5, 0.9));
+        for (int y = 150; y < 220; y++)
+        {
+            logits[0, 0, y, 256] = 8;
+            logits[0, 7, y, 256] = 8;
+        }
+        Assert(RoadSceneDetector.Decode(logits, reference).YellowLaneDashed is null,
+            "A dotted line without yellow classification must not influence the center-line rule.");
+        for (int y = 150; y < 220; y++)
+            logits[0, 4, y, 256] = 8;
+        Assert(RoadSceneDetector.Decode(logits, reference).YellowLaneDashed is true,
+            "Aligned yellow dotted pixels should corroborate the center-line style.");
     }
 
     private static void TestTrafficLightSync()
@@ -2314,5 +2356,337 @@ internal static class Program
         Assert(det is not null && !string.IsNullOrEmpty(snap.DeviceSummaryText),
             "AI hardware probe / ONNX inference check failed without bundled DirectML.dll.");
 
+    }
+
+    private static void TestExtendedMajorViolationDetectorsAndRules()
+    {
+        // 1. RoadSceneDetector solid white line & yellow centerline fitting
+        var logits = new Microsoft.ML.OnnxRuntime.Tensors.DenseTensor<float>(new[] { 1, 8, 288, 512 });
+        logits.Buffer.Span.Fill(-8);
+        for (int y = 140; y < 250; y++)
+        {
+            logits[0, 0, y, 360] = 8;
+            logits[0, 3, y, 360] = 8;
+            logits[0, 6, y, 360] = 8;
+        }
+        RoadSceneGeometry solidGeom = RoadSceneDetector.Decode(logits);
+        Assert(solidGeom.SolidWhiteLane is { } sl && Math.Abs(sl.Start.X - 360.0 / 512.0) < 0.03,
+            "Solid white lane was not extracted from channels 0+3+6.");
+        for (int y = 140; y < 250; y++) logits[0, 7, y, 360] = 8;
+        Assert(RoadSceneDetector.Decode(logits).SolidWhiteLane is null,
+            "Dotted white line should not be reported as a solid white lane.");
+
+        // 2. YOLOX-Tiny raw decoders: debris (1 class), landmark (7 classes), cargo hazard (2 classes)
+        static Microsoft.ML.OnnxRuntime.Tensors.DenseTensor<float> MakeYolox(int classes, params (int gx, int gy, int cls, float obj, float prob, float wExp, float hExp)[] items)
+        {
+            var t = new Microsoft.ML.OnnxRuntime.Tensors.DenseTensor<float>(new[] { 1, 8400, 5 + classes });
+            foreach (var (gx, gy, cls, obj, prob, wExp, hExp) in items)
+            {
+                int row = gy * 80 + gx;
+                t[0, row, 0] = 0.5f;
+                t[0, row, 1] = 0.5f;
+                t[0, row, 2] = MathF.Log(wExp);
+                t[0, row, 3] = MathF.Log(hExp);
+                t[0, row, 4] = obj;
+                t[0, row, 5 + cls] = prob;
+            }
+            return t;
+        }
+
+        var debrisOut = MakeYolox(1, (40, 30, 0, 0.9f, 0.9f, 6f, 4f));
+        var debris = RoadDebrisDetector.Decode(debrisOut, 640, 0.5f, 1280, 720);
+        Assert(debris.Count == 1 && debris[0].PixelBox.Width > 80 && debris[0].PixelBox.Height > 50,
+            "RoadDebrisDetector failed to decode synthetic YOLOX output.");
+
+        var lmOut = MakeYolox(7, (20, 45, 0, 0.9f, 0.85f, 8f, 6f), (30, 55, 2, 0.85f, 0.80f, 4f, 12f), (50, 50, 3, 0.85f, 0.80f, 6f, 6f));
+        var landmarks = RoadLandmarkDetector.Decode(lmOut, 640, 1.0f, 640, 480);
+        Assert(landmarks.Count == 3 &&
+               landmarks.Any(l => l.Class == RoadLandmarkClass.SchoolZoneMarking) &&
+               landmarks.Any(l => l.Class == RoadLandmarkClass.NoLaneChangeLine) &&
+               landmarks.Any(l => l.Class == RoadLandmarkClass.UTurnZone),
+            "RoadLandmarkDetector failed to decode expected 7-class detections.");
+
+        var cargoOut = MakeYolox(2, (35, 35, 0, 0.9f, 0.9f, 12f, 12f), (35, 35, 1, 0.7f, 0.8f, 12f, 12f));
+        var cargo = CargoHazardDetector.Decode(cargoOut, 640, 1.0f, 640, 480);
+        Assert(cargo.Count == 1 && cargo[0].Class == CargoHazardClass.UnsecuredCargo,
+            "CargoHazardDetector class-agnostic NMS should retain only the highest-confidence cargo hazard.");
+
+        // 3. Overtaking (solid-line crossing & two-vehicle depth-order reversal)
+        var solidFrames = new List<AutoViolationScanService.FrameObs>();
+        for (int i = 0; i < 6; i++)
+        {
+            double x = 0.55 - i * 0.04;
+            solidFrames.Add(new AutoViolationScanService.FrameObs
+            {
+                T = i * 0.5,
+                Motion = 8,
+                SolidWhiteLane = (new Point(0.47, 0.45), new Point(0.47, 0.92)),
+                NoLaneChangeLine = true,
+                Vehicles = { new NormalizedRect(x - 0.06, 0.62, 0.12, 0.15) }
+            });
+        }
+        var solidTracks = AutoViolationScanService.BuildVehicleTracks(solidFrames);
+        var solidEv = AutoViolationScanService.FindOvertakingEvents(solidFrames, solidTracks).ToList();
+        Assert(solidEv.Count == 1 && solidEv[0].Kind == AutoViolationKind.OvertakingViolation &&
+               solidEv[0].LineNormalized.HasValue && solidEv[0].VehicleBox.HasValue,
+            "Solid-line lane-change event was not detected.");
+
+        var passFrames = new List<AutoViolationScanService.FrameObs>();
+        for (int i = 0; i < 6; i++)
+        {
+            double p = i / 5.0;
+            // Vehicle A starts closer/left (0.34, bottom 0.86) and pulls ahead into B's corridor (0.52, bottom 0.60)
+            double ax = 0.34 + p * 0.18, ay = 0.70 - p * 0.24;
+            // Vehicle B stays around center (0.54, bottom 0.75..0.72)
+            double bx = 0.54, by = 0.58 - p * 0.03;
+            passFrames.Add(new AutoViolationScanService.FrameObs
+            {
+                T = i * 0.5,
+                Motion = 8,
+                Vehicles = { new NormalizedRect(ax - 0.06, ay, 0.12, 0.16), new NormalizedRect(bx - 0.06, by, 0.12, 0.15) }
+            });
+        }
+        var passTracks = AutoViolationScanService.BuildVehicleTracks(passFrames);
+        var passEv = AutoViolationScanService.FindOvertakingEvents(passFrames, passTracks).ToList();
+        Assert(passEv.Any(e => e.Kind == AutoViolationKind.OvertakingViolation && e.ComparisonVehicleBox.HasValue),
+            "Two-vehicle overtaking depth-order swap was not detected.");
+
+        // 4. Other-vehicle crosswalk failure-to-yield & School-zone AI marking speeding
+        var cwFrames = new List<AutoViolationScanService.FrameObs>();
+        for (int i = 0; i < 3; i++)
+        {
+            cwFrames.Add(new AutoViolationScanService.FrameObs
+            {
+                T = i * 0.5,
+                Motion = 0, // camera car stopped while other car drives through crosswalk with pedestrian
+                SchoolZoneMarking = true,
+                Crosswalk = new AutoViolationScanService.CrosswalkObs { Left = 0.2, Right = 0.8, Top = 0.62, Bottom = 0.78 },
+                Pedestrians = { new NormalizedRect(0.45, 0.54, 0.05, 0.14) },
+                Vehicles = { new NormalizedRect(0.28 + i * 0.04, 0.58, 0.12, 0.14) }
+            });
+        }
+        var cwTracks = AutoViolationScanService.BuildVehicleTracks(cwFrames);
+        var cwOther = AutoViolationScanService.FindCrosswalkPedestrianEvents(cwFrames, cwTracks).ToList();
+        Assert(cwOther.Any(e => e.Subject == AutoViolationSubject.OtherVehicle && e.HasPossibleSchoolZoneContext && e.VehicleBox.HasValue),
+            "Other-vehicle crosswalk violation with school-zone context was not detected.");
+
+        var szSpeeds = new[] { new SpeedSample(0, 42), new SpeedSample(1000, 44) };
+        var szEv = AutoViolationScanService.FindSpeedingEvents(cwFrames, szSpeeds, null).ToList();
+        Assert(szEv.Any(e => e.Kind == AutoViolationKind.SchoolZoneSpeeding && e.HasPossibleSchoolZoneContext),
+            "AI school-zone road marking did not trigger SchoolZoneSpeeding over 30 km/h.");
+
+        // 5. Cargo hazard: debris with preceding vehicle vs standalone debris + unsecured truck
+        var cargoFrames = new List<AutoViolationScanService.FrameObs>
+        {
+            new() { T = 0.0, Motion = 6, Vehicles = { new NormalizedRect(0.42, 0.48, 0.16, 0.18) },
+                    CargoHazards = { (new NormalizedRect(0.42, 0.48, 0.16, 0.18), CargoHazardClass.UnsecuredCargo) } },
+            new() { T = 0.5, Motion = 6, Vehicles = { new NormalizedRect(0.42, 0.47, 0.16, 0.18) },
+                    CargoHazards = { (new NormalizedRect(0.42, 0.47, 0.16, 0.18), CargoHazardClass.UnsecuredCargo) } },
+            new() { T = 1.0, Motion = 6, Debris = { new NormalizedRect(0.48, 0.68, 0.06, 0.06) },
+                    CargoHazards = { (new NormalizedRect(0.42, 0.46, 0.16, 0.18), CargoHazardClass.UnsecuredCargo) } },
+            new() { T = 1.5, Motion = 6, Debris = { new NormalizedRect(0.48, 0.69, 0.06, 0.06) } },
+            // Separate later debris with no preceding vehicle
+            new() { T = 10.0, Motion = 6, Debris = { new NormalizedRect(0.50, 0.72, 0.06, 0.06) } },
+            new() { T = 10.5, Motion = 6, Debris = { new NormalizedRect(0.50, 0.73, 0.06, 0.06) } }
+        };
+        var cargoTracks = AutoViolationScanService.BuildVehicleTracks(cargoFrames);
+        var cargoEv = AutoViolationScanService.FindCargoHazardEvents(cargoFrames, cargoTracks).ToList();
+        Assert(cargoEv.Any(e => e.HazardBox.HasValue && e.VehicleBox.HasValue && e.Subject == AutoViolationSubject.OtherVehicle),
+            "Debris following a preceding vehicle should link its VehicleBox.");
+        Assert(cargoEv.Any(e => e.StartMs >= 8000 && e.HazardBox.HasValue && !e.VehicleBox.HasValue),
+            "Standalone road debris must not fabricate a VehicleBox origin.");
+        Assert(cargoEv.Any(e => !e.HazardBox.HasValue && e.VehicleBox.HasValue && e.Subject == AutoViolationSubject.OtherVehicle),
+            "Repeated unsecured-cargo truck detections were not flagged.");
+
+        // 6. MergeEvents preserves ComparisonVehicleBox & HazardBox & DoorBox
+        var mergedEv = AutoViolationScanService.MergeEvents(new List<AutoViolationEvent>
+        {
+            new() { Kind = AutoViolationKind.CargoHazard, Subject = AutoViolationSubject.RecordingVehicle, StartMs = 1000, AnchorMs = 1000, EndMs = 2000, Confidence = 0.4 },
+            new() { Kind = AutoViolationKind.CargoHazard, Subject = AutoViolationSubject.RecordingVehicle, StartMs = 1500, AnchorMs = 1500, EndMs = 2500, Confidence = 0.7, HazardBox = new NormalizedRect(0.1, 0.7, 0.05, 0.05), DoorBox = new NormalizedRect(0.2, 0.5, 0.04, 0.10) }
+        });
+        Assert(mergedEv.Count == 1 && mergedEv[0].HazardBox.HasValue && mergedEv[0].DoorBox.HasValue, "MergeEvents dropped HazardBox/DoorBox.");
+
+        // 7. Railroad crossing (#5): moving without stop (positive) vs full stop before tracks (negative) + pixel detector
+        var rrGo = new List<AutoViolationScanService.FrameObs>();
+        for (int i = 0; i < 4; i++)
+        {
+            rrGo.Add(new AutoViolationScanService.FrameObs
+            {
+                T = i * 0.5,
+                Motion = 8.0,
+                SpeedKmh = 35,
+                Railroad = new AutoViolationScanService.RailroadObs { BarrierScore = 0.80, TrackScore = 0.72, RailY = 0.70, CrossingBox = new Rect(0.2, 0.35, 0.6, 0.04) }
+            });
+        }
+        var rrGoEv = AutoViolationScanService.FindRailroadCrossingEvents(rrGo, AutoViolationScanService.BuildVehicleTracks(rrGo)).ToList();
+        Assert(rrGoEv.Any(e => e.Kind == AutoViolationKind.RailroadCrossingViolation && e.LineNormalized.HasValue && e.StopLineBox.HasValue),
+            "Moving camera car crossing railroad without stopping was not flagged.");
+
+        var rrStop = new List<AutoViolationScanService.FrameObs>();
+        for (int i = 0; i < 4; i++)
+        {
+            rrStop.Add(new AutoViolationScanService.FrameObs
+            {
+                T = i * 0.5,
+                Motion = i is 1 or 2 ? 0.0 : 5.0,
+                SpeedKmh = i is 1 or 2 ? 0 : 12,
+                Railroad = new AutoViolationScanService.RailroadObs { BarrierScore = 0.80, TrackScore = 0.72, RailY = 0.70 }
+            });
+        }
+        Assert(AutoViolationScanService.FindRailroadCrossingEvents(rrStop, AutoViolationScanService.BuildVehicleTracks(rrStop)).Count() == 0,
+            "Vehicle stopping at railroad crossing must not be flagged.");
+
+        // Synthetic pixel test for yellow/dark barrier bars + parallel horizontal tracks
+        {
+            const int pw = 160, ph = 90;
+            byte[] buf = new byte[pw * ph * 4];
+            for (int y = 30; y <= 39; y++)
+            {
+                for (int x = 24; x < 136; x++)
+                {
+                    bool yellow = ((x - 24) / 14) % 2 == 0;
+                    int idx = (y * pw + x) * 4;
+                    buf[idx] = yellow ? (byte)20 : (byte)25;
+                    buf[idx + 1] = yellow ? (byte)200 : (byte)25;
+                    buf[idx + 2] = yellow ? (byte)240 : (byte)25;
+                    buf[idx + 3] = 255;
+                }
+            }
+            for (int x = 24; x < 136; x++)
+            {
+                foreach (int ry in new[] { 58, 59, 60, 68, 69, 70 })
+                {
+                    int idx = (ry * pw + x) * 4;
+                    buf[idx] = 160; buf[idx + 1] = 160; buf[idx + 2] = 160; buf[idx + 3] = 255;
+                }
+            }
+            var rrPxObs = new AutoViolationScanService.FrameObs();
+            AutoViolationScanService.DetectRailroadCrossing(buf, pw, ph, rrPxObs, new List<Int32Rect>());
+            Assert(rrPxObs.Railroad is { BarrierScore: >= 0.55, TrackScore: >= 0.40 },
+                $"Synthetic railroad barrier + parallel track pixel detector failed (barrier={rrPxObs.Railroad?.BarrierScore}, track={rrPxObs.Railroad?.TrackScore}).");
+        }
+
+        // 8. Sidewalk intrusion (#9): moving vehicle crossing curb vs stationary parked vehicle
+        var swMove = new List<AutoViolationScanService.FrameObs>();
+        for (int i = 0; i < 6; i++)
+        {
+            double cx = 0.54 + i * 0.055; // crosses right curb (~0.66) moving onto sidewalk side
+            swMove.Add(new AutoViolationScanService.FrameObs
+            {
+                T = i * 0.5,
+                Motion = 5.0,
+                Sidewalk = new AutoViolationScanService.SidewalkObs { IsRightSide = true, Start = new Point(0.56, 0.58), End = new Point(0.72, 0.92), HasPedestrian = true },
+                Vehicles = { new NormalizedRect(cx - 0.06, 0.62, 0.12, 0.16) }
+            });
+        }
+        var swMoveEv = AutoViolationScanService.FindSidewalkIntrusionEvents(swMove, AutoViolationScanService.BuildVehicleTracks(swMove)).ToList();
+        Assert(swMoveEv.Any(e => e.Kind == AutoViolationKind.SidewalkIntrusion && e.LineNormalized.HasValue && e.VehicleBox.HasValue),
+            "Moving vehicle crossing onto sidewalk was not flagged.");
+
+        var swParked = new List<AutoViolationScanService.FrameObs>();
+        for (int i = 0; i < 6; i++)
+        {
+            swParked.Add(new AutoViolationScanService.FrameObs
+            {
+                T = i * 0.5,
+                Motion = 0.0,
+                Sidewalk = new AutoViolationScanService.SidewalkObs { IsRightSide = true, Start = new Point(0.56, 0.58), End = new Point(0.72, 0.92) },
+                Vehicles = { new NormalizedRect(0.68, 0.62, 0.12, 0.16) }
+            });
+        }
+        Assert(!AutoViolationScanService.FindSidewalkIntrusionEvents(swParked, AutoViolationScanService.BuildVehicleTracks(swParked)).Any(),
+            "Stationary parked vehicle near curb must not be flagged as sidewalk intrusion.");
+
+        // 9. Open-door departure (#10): asymmetric flank jump + departure vs symmetric lighting flash
+        static float[] ConstPatch(float v) => Enumerable.Repeat(v, 36).ToArray();
+        var odFrames = new List<AutoViolationScanService.FrameObs>();
+        for (int i = 0; i < 6; i++)
+        {
+            bool opened = i >= 2;
+            double x = i < 2 ? 0.35 : 0.35 + (i - 1) * 0.025;
+            double y = i < 2 ? 0.55 : 0.55 - (i - 1) * 0.01;
+            double w = opened ? 0.165 : 0.13;
+            var box = new NormalizedRect(x, y, w, 0.18);
+            odFrames.Add(new AutoViolationScanService.FrameObs
+            {
+                T = i * 0.4,
+                Motion = 0.5,
+                Vehicles = { box },
+                VehicleAppearances =
+                {
+                    new AutoViolationScanService.VehicleAppearance
+                    {
+                        Box = box,
+                        LeftFlank = ConstPatch(0.30f),
+                        RightFlank = ConstPatch(opened ? 0.62f : 0.30f)
+                    }
+                }
+            });
+        }
+        var odEv = AutoViolationScanService.FindOpenDoorDepartureEvents(odFrames, AutoViolationScanService.BuildVehicleTracks(odFrames)).ToList();
+        Assert(odEv.Any(e => e.Kind == AutoViolationKind.OpenDoorDeparture && e.VehicleBox.HasValue && e.DoorBox.HasValue),
+            "Asymmetric door opening followed by departure was not detected.");
+
+        var odSym = new List<AutoViolationScanService.FrameObs>();
+        for (int i = 0; i < 6; i++)
+        {
+            double x = i < 2 ? 0.35 : 0.35 + (i - 1) * 0.02;
+            var box = new NormalizedRect(x, 0.55, 0.13, 0.18);
+            float patchVal = i >= 2 ? 0.55f : 0.30f; // global symmetric lighting change on BOTH sides
+            odSym.Add(new AutoViolationScanService.FrameObs
+            {
+                T = i * 0.4,
+                Motion = 0.5,
+                Vehicles = { box },
+                VehicleAppearances =
+                {
+                    new AutoViolationScanService.VehicleAppearance
+                    {
+                        Box = box,
+                        LeftFlank = ConstPatch(patchVal),
+                        RightFlank = ConstPatch(patchVal)
+                    }
+                }
+            });
+        }
+        Assert(!AutoViolationScanService.FindOpenDoorDepartureEvents(odSym, AutoViolationScanService.BuildVehicleTracks(odSym)).Any(),
+            "Symmetric illumination change on both flanks must not trigger OpenDoorDeparture.");
+
+        // 10. Irregular weaving (#8 indirect): >= 3 oscillations vs smooth single lane change
+        var wvPos = new List<AutoViolationScanService.FrameObs>();
+        double[] wvOffsets = { 0.46, 0.50, 0.54, 0.50, 0.45, 0.50, 0.55, 0.50, 0.45, 0.50, 0.54, 0.50, 0.46 };
+        for (int i = 0; i < wvOffsets.Length; i++)
+        {
+            wvPos.Add(new AutoViolationScanService.FrameObs
+            {
+                T = i * 0.35,
+                Motion = 6.0,
+                Vehicles = { new NormalizedRect(wvOffsets[i] - 0.07, 0.58, 0.14, 0.16) }
+            });
+        }
+        var wvPosEv = AutoViolationScanService.FindIrregularWeavingEvents(wvPos, AutoViolationScanService.BuildVehicleTracks(wvPos)).ToList();
+        Assert(wvPosEv.Any(e => e.Kind == AutoViolationKind.IrregularWeaving && e.VehicleBox.HasValue),
+            "Repeated lateral weaving (>= 3 reversals) was not detected.");
+
+        var wvNeg = new List<AutoViolationScanService.FrameObs>();
+        for (int i = 0; i < 10; i++)
+        {
+            wvNeg.Add(new AutoViolationScanService.FrameObs
+            {
+                T = i * 0.45,
+                Motion = 6.0,
+                Vehicles = { new NormalizedRect(0.35 + i * 0.015, 0.58, 0.12, 0.16) }
+            });
+        }
+        Assert(!AutoViolationScanService.FindIrregularWeavingEvents(wvNeg, AutoViolationScanService.BuildVehicleTracks(wvNeg)).Any(),
+            "Smooth single lane change must not be flagged as IrregularWeaving.");
+
+        // 11. Scan duration estimator sanity
+        var estShort = AutoViolationScanService.EstimateScanDuration(60_000);
+        var estLong = AutoViolationScanService.EstimateScanDuration(1_800_000);
+        Assert(estShort.EstimatedFrames == 180 && estShort.MinSeconds > 0 && estShort.MaxSeconds > estShort.MinSeconds &&
+               estLong.EstimatedFrames == 3600 && estLong.MaxSeconds > estShort.MaxSeconds &&
+               !string.IsNullOrWhiteSpace(AutoViolationScanService.FormatEstimatedRange(estShort)),
+            "EstimateScanDuration produced invalid bounds or frame counts.");
     }
 }
