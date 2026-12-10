@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Media.Imaging;
 using FreedomToVideo.Models;
+using FreedomToVideo.Services;
 
 namespace FreedomToVideo.Forensics;
 
@@ -46,7 +47,7 @@ public sealed class MultiFrameStackResult
     public bool UsedMedian { get; init; }
     public double AverageShiftPx { get; init; }
     public double ProcessingMs { get; init; }
-    public string Summary => $"연속 {AlignedFrameCount}프레임 {(UsedMedian ? "중앙값" : "평균")} 정합 합성 · 평균 정렬 변위 {AverageShiftPx:0.0}px";
+    public string Summary => LanguageManager.Pick($"연속 {AlignedFrameCount}프레임 {(UsedMedian ? "중앙값" : "평균")} 정합 합성 · 평균 정렬 변위 {AverageShiftPx:0.0}px", $"{AlignedFrameCount} frames aligned and combined ({(UsedMedian ? "median" : "mean")}) · average shift {AverageShiftPx:0.0}px");
 }
 
 public sealed class SignalLampAnalysisResult
@@ -311,15 +312,15 @@ public sealed class RedactionRegion
     public int ChannelIndex { get; set; }
     public string StyleDisplayName => Style switch
     {
-        RedactionStyle.IrreversibleBlur => "AI 복원 불가 블러",
-        RedactionStyle.IrreversibleMosaic => "비가역 난수 모자이크",
-        RedactionStyle.SolidMask => "완전 단색 가림",
-        RedactionStyle.Mosaic => "모자이크",
-        RedactionStyle.Blur => "블러",
-        _ => "AI 복원 불가 블러"
+        RedactionStyle.IrreversibleBlur => LanguageManager.Pick("AI 복원 불가 블러", "Unrecoverable blur"),
+        RedactionStyle.IrreversibleMosaic => LanguageManager.Pick("비가역 난수 모자이크", "Irreversible random mosaic"),
+        RedactionStyle.SolidMask => LanguageManager.Pick("완전 단색 가림", "Solid fill"),
+        RedactionStyle.Mosaic => LanguageManager.Pick("모자이크", "Mosaic"),
+        RedactionStyle.Blur => LanguageManager.Pick("블러", "Blur"),
+        _ => LanguageManager.Pick("AI 복원 불가 블러", "Unrecoverable blur")
     };
     public string DisplayTitle =>
-        $"#{Index} {Label} ({PixelBox.Width}×{PixelBox.Height} · {StyleDisplayName}{(TrackMotion ? " · 추적" : "")})";
+        $"#{Index} {Label} ({PixelBox.Width}×{PixelBox.Height} · {StyleDisplayName}{(TrackMotion ? LanguageManager.Pick(" · 추적", " · tracked") : "")})";
 }
 
 public sealed class ForensicSessionBundle

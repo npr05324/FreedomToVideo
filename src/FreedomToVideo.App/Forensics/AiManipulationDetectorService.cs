@@ -81,12 +81,12 @@ public static class AiManipulationDetectorService
         if (c2paAiDeclared)
         {
             rawScore += 85;
-            findings.Add(new AiManipulationFinding(null, "C2PA 매니페스트 (구조·문자열 기준 · 암호학적 서명 미검증)", "높음", 85, c2paSummary));
+            findings.Add(new AiManipulationFinding(null, LanguageManager.Pick("C2PA 매니페스트 (구조·문자열 기준 · 암호학적 서명 미검증)", "C2PA manifest (structure and text only · signature not verified)"), LanguageManager.Pick("높음", "High"), 85, c2paSummary));
         }
         else if (c2paDetected)
         {
             rawScore += 10;
-            findings.Add(new AiManipulationFinding(null, "C2PA 매니페스트 (구조·문자열 기준 · 암호학적 서명 미검증)", "참고", 10, c2paSummary));
+            findings.Add(new AiManipulationFinding(null, LanguageManager.Pick("C2PA 매니페스트 (구조·문자열 기준 · 암호학적 서명 미검증)", "C2PA manifest (structure and text only · signature not verified)"), LanguageManager.Pick("참고", "Note"), 10, c2paSummary));
         }
 
         bool addedAiMeta = false;
@@ -100,16 +100,16 @@ public static class AiManipulationDetectorService
                 {
                     addedAiMeta = true;
                     rawScore += 65;
-                    findings.Add(new AiManipulationFinding(null, "AI 도구 메타", "높음", 65,
-                        $"컨테이너·인코더 태그에서 AI 생성/편집 도구 흔적 발견: {label}"));
+                    findings.Add(new AiManipulationFinding(null, LanguageManager.Pick("AI 도구 메타", "AI tool metadata"), LanguageManager.Pick("높음", "High"), 65,
+                        LanguageManager.Pick($"컨테이너·인코더 태그에서 AI 생성/편집 도구 흔적 발견: {label}", $"Container or encoder tags mention an AI generation/editing tool: {label}")));
                 }
             }
             else if (!addedNleMeta)
             {
                 addedNleMeta = true;
                 rawScore += 15;
-                findings.Add(new AiManipulationFinding(null, "편집 도구 메타", "참고", 15,
-                    $"외부 비선형 편집 소프트웨어 경유 흔적: {label}"));
+                findings.Add(new AiManipulationFinding(null, LanguageManager.Pick("편집 도구 메타", "Editing tool metadata"), LanguageManager.Pick("참고", "Note"), 15,
+                    LanguageManager.Pick($"외부 비선형 편집 소프트웨어 경유 흔적: {label}", $"Signs of passing through editing software: {label}")));
             }
         }
 
@@ -122,8 +122,8 @@ public static class AiManipulationDetectorService
         double faceMismatchScore = 0;
         bool faceBoundaryPerformed = false;
         string windowText = frames.Count >= 2
-            ? $"{frames[0].TimestampSec:0.0}~{frames[^1].TimestampSec:0.0}초 ({frames.Count}프레임 표본)"
-            : $"{frames.Count}프레임 (신호 비교 미수행)";
+            ? LanguageManager.Pick($"{frames[0].TimestampSec:0.0}~{frames[^1].TimestampSec:0.0}초 ({frames.Count}프레임 표본)", $"{frames[0].TimestampSec:0.0}–{frames[^1].TimestampSec:0.0}s ({frames.Count} sample frames)")
+            : LanguageManager.Pick($"{frames.Count}프레임 (신호 비교 미수행)", $"{frames.Count} frames (signal comparison not run)");
 
         if (frames.Count >= 2)
         {
@@ -149,18 +149,18 @@ public static class AiManipulationDetectorService
         int finalScore = Math.Clamp(rawScore, 0, 100);
         string riskLevel = finalScore switch
         {
-            >= 70 => "높음",
-            >= 42 => "주의",
-            >= 18 => "참고",
-            _ => "낮음"
+            >= 70 => LanguageManager.Pick("높음", "High"),
+            >= 42 => LanguageManager.Pick("주의", "Caution"),
+            >= 18 => LanguageManager.Pick("참고", "Note"),
+            _ => LanguageManager.Pick("낮음", "Low")
         };
 
-        string headline = riskLevel switch
+        string headline = finalScore switch
         {
-            "높음" => $"AI 생성·편집 시그니처 강함 (위험도 {finalScore}/100)",
-            "주의" => $"AI 편집·부분 합성 의심 신호 검출 (위험도 {finalScore}/100)",
-            "참고" => $"일반 편집·재압축 또는 경미한 이상 징후 (위험도 {finalScore}/100)",
-            _ => $"AI 생성·편집 특이 징후 미검출 (위험도 {finalScore}/100)"
+            >= 70 => LanguageManager.Pick($"AI 생성·편집 시그니처 강함 (위험도 {finalScore}/100)", $"Strong signs of AI generation or editing (risk {finalScore}/100)"),
+            >= 42 => LanguageManager.Pick($"AI 편집·부분 합성 의심 신호 검출 (위험도 {finalScore}/100)", $"Possible AI editing or partial synthesis (risk {finalScore}/100)"),
+            >= 18 => LanguageManager.Pick($"일반 편집·재압축 또는 경미한 이상 징후 (위험도 {finalScore}/100)", $"Ordinary editing, re-compression or minor anomalies (risk {finalScore}/100)"),
+            _ => LanguageManager.Pick($"AI 생성·편집 특이 징후 미검출 (위험도 {finalScore}/100)", $"No signs of AI generation or editing (risk {finalScore}/100)")
         };
 
         return new AiManipulationResult
@@ -181,7 +181,7 @@ public static class AiManipulationDetectorService
             FaceBoundaryMismatchScore = Math.Round(faceMismatchScore, 2),
             Findings = findings.Take(40).ToList(),
             ProcessingMs = sw.Elapsed.TotalMilliseconds,
-            Summary = $"{headline} · C2PA={(c2paDetected ? (c2paAiDeclared ? "AI선언(서명미검증)" : "구조있음(서명미검증)") : "미검출")} · 도구={(detectedTools.Count > 0 ? string.Join(", ", detectedTools) : "없음")} · 범위={windowText} · {sw.Elapsed.TotalMilliseconds:0}ms"
+            Summary = LanguageManager.Pick($"{headline} · C2PA={(c2paDetected ? (c2paAiDeclared ? "AI선언(서명미검증)" : "구조있음(서명미검증)") : "미검출")} · 도구={(detectedTools.Count > 0 ? string.Join(", ", detectedTools) : "없음")} · 범위={windowText} · {sw.Elapsed.TotalMilliseconds:0}ms", $"{headline} · C2PA={(c2paDetected ? (c2paAiDeclared ? "AI declared (signature not verified)" : "present (signature not verified)") : "none")} · tools={(detectedTools.Count > 0 ? string.Join(", ", detectedTools) : "none")} · range={windowText} · {sw.Elapsed.TotalMilliseconds:0}ms")
         };
     }
 
@@ -283,16 +283,16 @@ public static class AiManipulationDetectorService
         if (aiDeclared)
         {
             summary = tools.Count > 0
-                ? $"C2PA/JUMBF AI 생성·합성 선언(trainedAlgorithmicMedia) 검출 · 식별 도구: {string.Join(", ", tools.Distinct(StringComparer.OrdinalIgnoreCase))}"
-                : "C2PA/JUMBF 표준 AI 생성·합성 매니페스트(trainedAlgorithmicMedia) 검출";
+                ? LanguageManager.Pick($"C2PA/JUMBF AI 생성·합성 선언(trainedAlgorithmicMedia) 검출 · 식별 도구: {string.Join(", ", tools.Distinct(StringComparer.OrdinalIgnoreCase))}", $"C2PA/JUMBF declares AI generation (trainedAlgorithmicMedia) · tools: {string.Join(", ", tools.Distinct(StringComparer.OrdinalIgnoreCase))}")
+                : LanguageManager.Pick("C2PA/JUMBF 표준 AI 생성·합성 매니페스트(trainedAlgorithmicMedia) 검출", "C2PA/JUMBF manifest declares AI generation (trainedAlgorithmicMedia)");
         }
         else if (hasC2pa)
         {
-            summary = "C2PA/JUMBF 출처 매니페스트 존재 (AI 생성 직접 선언 없음)";
+            summary = LanguageManager.Pick("C2PA/JUMBF 출처 매니페스트 존재 (AI 생성 직접 선언 없음)", "C2PA/JUMBF provenance manifest present (no AI generation declared)");
         }
         else
         {
-            summary = "C2PA/JUMBF 인증 매니페스트 미검출";
+            summary = LanguageManager.Pick("C2PA/JUMBF 인증 매니페스트 미검출", "No C2PA/JUMBF manifest");
         }
 
         return (hasC2pa, aiDeclared, summary, tools.Distinct(StringComparer.OrdinalIgnoreCase).ToList());
@@ -537,8 +537,8 @@ public static class AiManipulationDetectorService
         {
             int pts = maxSpectralRatio >= 7.5 ? 25 : 18;
             scoreImpact += pts;
-            findings.Add(new AiManipulationFinding(null, "주파수 스펙트럼", "주의", pts,
-                $"생성 신경망 업샘플링 유사 주기 피크 비율 검출 (피크비 {maxSpectralRatio:0.0}x)"));
+            findings.Add(new AiManipulationFinding(null, LanguageManager.Pick("주파수 스펙트럼", "Frequency spectrum"), LanguageManager.Pick("주의", "Caution"), pts,
+                LanguageManager.Pick($"생성 신경망 업샘플링 유사 주기 피크 비율 검출 (피크비 {maxSpectralRatio:0.0}x)", $"Periodic peaks like those from generative upsampling (peak ratio {maxSpectralRatio:0.0}x)")));
         }
 
         double noiseNorm = 0;
@@ -548,16 +548,16 @@ public static class AiManipulationDetectorService
             noiseNorm = Math.Max(noiseNorm, Math.Clamp(1.0 - first.RatioVsMedian, 0.0, 1.0));
             int pts = smoothOutlierFrames.Count >= 3 ? 28 : 22;
             scoreImpact += pts;
-            findings.Add(new AiManipulationFinding(first.Ts, "공간 노이즈 불일치", "주의", pts,
-                $"주변 질감 대비 국소 과도 평활(인페인팅/지우기 의심) 영역 지속 감지 ({smoothOutlierFrames.Count}프레임, 위치 {first.GridX * 12 + 6}%×{first.GridY * 16 + 8}%)"));
+            findings.Add(new AiManipulationFinding(first.Ts, LanguageManager.Pick("공간 노이즈 불일치", "Noise mismatch"), LanguageManager.Pick("주의", "Caution"), pts,
+                LanguageManager.Pick($"주변 질감 대비 국소 과도 평활(인페인팅/지우기 의심) 영역 지속 감지 ({smoothOutlierFrames.Count}프레임, 위치 {first.GridX * 12 + 6}%×{first.GridY * 16 + 8}%)", $"An area stays unusually smooth compared with its surroundings (possible inpainting or erasing) ({smoothOutlierFrames.Count} frames, at {first.GridX * 12 + 6}%×{first.GridY * 16 + 8}%)")));
         }
         else if (highNoiseOutlierFrames.Count >= 2)
         {
             var first = highNoiseOutlierFrames[0];
             noiseNorm = Math.Max(noiseNorm, Math.Clamp((first.RatioVsMedian - 2.0) / 3.0, 0.0, 1.0));
             scoreImpact += 20;
-            findings.Add(new AiManipulationFinding(first.Ts, "공간 노이즈 불일치", "주의", 20,
-                $"주변과 노이즈 패턴이 크게 다른 국소 합성 영역 감지 ({highNoiseOutlierFrames.Count}프레임, 비율 {first.RatioVsMedian:0.0}x)"));
+            findings.Add(new AiManipulationFinding(first.Ts, LanguageManager.Pick("공간 노이즈 불일치", "Noise mismatch"), LanguageManager.Pick("주의", "Caution"), 20,
+                LanguageManager.Pick($"주변과 노이즈 패턴이 크게 다른 국소 합성 영역 감지 ({highNoiseOutlierFrames.Count}프레임, 비율 {first.RatioVsMedian:0.0}x)", $"An area's noise pattern differs strongly from its surroundings (possible compositing) ({highNoiseOutlierFrames.Count} frames, ratio {first.RatioVsMedian:0.0}x)")));
         }
 
         double avgShimmer = shimmerPairs > 0 ? shimmerSum / shimmerPairs : 0;
@@ -565,8 +565,8 @@ public static class AiManipulationDetectorService
         if (shimmerPairs >= 2 && avgShimmer >= 0.72)
         {
             scoreImpact += 16;
-            findings.Add(new AiManipulationFinding(null, "시간축 미세 떨림", "참고", 16,
-                $"정적 영역의 프레임 간 고주파 미세 질감 변동(디퓨전 보일링 유사 패턴, {avgShimmer:0.00})"));
+            findings.Add(new AiManipulationFinding(null, LanguageManager.Pick("시간축 미세 떨림", "Temporal shimmer"), LanguageManager.Pick("참고", "Note"), 16,
+                LanguageManager.Pick($"정적 영역의 프레임 간 고주파 미세 질감 변동(디퓨전 보일링 유사 패턴, {avgShimmer:0.00})", $"Fine texture flickers between frames in still areas (like diffusion 'boiling', {avgShimmer:0.00})")));
         }
 
         return new SignalAnalysisSummary(spectralNorm, noiseNorm, flickerNorm, scoreImpact, findings);
@@ -817,8 +817,8 @@ public static class AiManipulationDetectorService
 
                 if ((ratio < 0.38 && ringMean >= 3.5) || (ratio > 2.65 && inMean >= 4.0))
                 {
-                    findings.Add(new AiManipulationFinding(sf.TimestampSec, "얼굴 경계 분석", "주의", 20,
-                        $"얼굴 내부와 배경 경계 간 노이즈 편차 검출 (내부/배경 비 {ratio:0.00}x)"));
+                    findings.Add(new AiManipulationFinding(sf.TimestampSec, LanguageManager.Pick("얼굴 경계 분석", "Face edge"), LanguageManager.Pick("주의", "Caution"), 20,
+                        LanguageManager.Pick($"얼굴 내부와 배경 경계 간 노이즈 편차 검출 (내부/배경 비 {ratio:0.00}x)", $"Noise differs between the face and its background edge (inside/background {ratio:0.00}x)")));
                     return (maxMismatch, findings);
                 }
             }

@@ -51,7 +51,7 @@ public static class TemporalForensicsService
                     {
                         ptsDiscontinuities++;
                         if (findings.Count < 80)
-                            findings.Add(new TemporalAnomalyFinding(dtsList[i], "DTS 역전", "주의", $"디코딩 타임스탬프 역행 ({ddts * 1000:0.0} ms)"));
+                            findings.Add(new TemporalAnomalyFinding(dtsList[i], LanguageManager.Pick("DTS 역전", "DTS reversal"), LanguageManager.Pick("주의", "Caution"), LanguageManager.Pick($"디코딩 타임스탬프 역행 ({ddts * 1000:0.0} ms)", $"Decode timestamp went backward ({ddts * 1000:0.0} ms)")));
                     }
                 }
             }
@@ -83,8 +83,8 @@ public static class TemporalForensicsService
                         double missingApprox = Math.Max(1, Math.Round(dt / medianDt) - 1);
                         if (findings.Count < 80)
                         {
-                            findings.Add(new TemporalAnomalyFinding(displayPts[i], "프레임/시간 공백", "주의",
-                                $"표시 간격({expectedIntervalMs:0.0} ms) 대비 {dt * 1000:0.0} ms 공백 (약 {missingApprox:0}프레임 누락 의심)"));
+                            findings.Add(new TemporalAnomalyFinding(displayPts[i], LanguageManager.Pick("프레임/시간 공백", "Frame/time gap"), LanguageManager.Pick("주의", "Caution"),
+                                LanguageManager.Pick($"표시 간격({expectedIntervalMs:0.0} ms) 대비 {dt * 1000:0.0} ms 공백 (약 {missingApprox:0}프레임 누락 의심)", $"{dt * 1000:0.0} ms gap vs. {expectedIntervalMs:0.0} ms interval (about {missingApprox:0} frames may be missing)")));
                         }
                     }
                 }
@@ -107,8 +107,8 @@ public static class TemporalForensicsService
                         if (findings.Count < 80)
                         {
                             double ts = keyIndices[i] < ptsList.Count ? ptsList[keyIndices[i]] : 0;
-                            findings.Add(new TemporalAnomalyFinding(ts, "GOP 구조 이상", "참고",
-                                $"기준 키프레임 주기({medianGop:0}F)와 상이한 간격({gops[i]}F) — 구간 편집·재압축 가능성"));
+                            findings.Add(new TemporalAnomalyFinding(ts, LanguageManager.Pick("GOP 구조 이상", "Irregular GOP"), LanguageManager.Pick("참고", "Note"),
+                                LanguageManager.Pick($"기준 키프레임 주기({medianGop:0}F)와 상이한 간격({gops[i]}F) — 구간 편집·재압축 가능성", $"Key-frame interval {gops[i]}F differs from the usual {medianGop:0}F — possible cut or re-compression")));
                         }
                     }
                 }
@@ -136,14 +136,14 @@ public static class TemporalForensicsService
                         if (ssim > 0.9994 && mad < 0.35)
                         {
                             dupCount++;
-                            findings.Add(new TemporalAnomalyFinding(ts, "정지/복제 프레임", "참고",
-                                $"직전 프레임과 거의 동일 (SSIM={ssim:0.0000}, MAD={mad:0.00})"));
+                            findings.Add(new TemporalAnomalyFinding(ts, LanguageManager.Pick("정지/복제 프레임", "Frozen/duplicate frame"), LanguageManager.Pick("참고", "Note"),
+                                LanguageManager.Pick($"직전 프레임과 거의 동일 (SSIM={ssim:0.0000}, MAD={mad:0.00})", $"Almost identical to the previous frame (SSIM={ssim:0.0000}, MAD={mad:0.00})")));
                         }
                         else if (ssim < 0.38 && mad > 35.0)
                         {
                             cutCount++;
-                            findings.Add(new TemporalAnomalyFinding(ts, "급격한 장면 점프", "주의",
-                                $"프레임 간 구조 급변 (SSIM={ssim:0.000}, MAD={mad:0.0})"));
+                            findings.Add(new TemporalAnomalyFinding(ts, LanguageManager.Pick("급격한 장면 점프", "Sudden scene jump"), LanguageManager.Pick("주의", "Caution"),
+                                LanguageManager.Pick($"프레임 간 구조 급변 (SSIM={ssim:0.000}, MAD={mad:0.0})", $"Sudden structural change between frames (SSIM={ssim:0.000}, MAD={mad:0.0})")));
                         }
                         prev = cur;
                     }
@@ -156,11 +156,11 @@ public static class TemporalForensicsService
 
             sw.Stop();
             findings = findings.OrderBy(f => f.TimestampSec).Take(80).ToList();
-            string truncNote = truncated ? $" (앞부분 {ptsList.Count:N0}패킷·약 {inspectedDurationSec:0.0}s까지 상한/시간 제한으로 점검)" : string.Empty;
-            string ssimNote = ssimPerformed ? "" : " · 프레임 유사도(SSIM) 미수행(구간 프레임 미추출)";
+            string truncNote = truncated ? LanguageManager.Pick($" (앞부분 {ptsList.Count:N0}패킷·약 {inspectedDurationSec:0.0}s까지 상한/시간 제한으로 점검)", $" (checked the first {ptsList.Count:N0} packets, about {inspectedDurationSec:0.0}s, due to limits)") : string.Empty;
+            string ssimNote = ssimPerformed ? "" : LanguageManager.Pick(" · 프레임 유사도(SSIM) 미수행(구간 프레임 미추출)", " · frame similarity (SSIM) not run (no range frames)");
             string summary = findings.Count == 0
-                ? $"총 {ptsList.Count:N0}개 패킷 점검 완료{truncNote} · DTS/표시PTS 공백·GOP 이상 없음{ssimNote}"
-                : $"총 {ptsList.Count:N0}개 패킷 점검{truncNote} · 특이사항 {findings.Count}건 (공백/역전 {ptsDiscontinuities}, GOP {gopAnomalies}, 복제 {dupCount}, 급변 {cutCount}){ssimNote}";
+                ? LanguageManager.Pick($"총 {ptsList.Count:N0}개 패킷 점검 완료{truncNote} · DTS/표시PTS 공백·GOP 이상 없음{ssimNote}", $"Checked {ptsList.Count:N0} packets{truncNote} · no DTS/PTS gaps or GOP anomalies{ssimNote}")
+                : LanguageManager.Pick($"총 {ptsList.Count:N0}개 패킷 점검{truncNote} · 특이사항 {findings.Count}건 (공백/역전 {ptsDiscontinuities}, GOP {gopAnomalies}, 복제 {dupCount}, 급변 {cutCount}){ssimNote}", $"Checked {ptsList.Count:N0} packets{truncNote} · {findings.Count} finding(s) (gaps/reversals {ptsDiscontinuities}, GOP {gopAnomalies}, duplicates {dupCount}, jumps {cutCount}){ssimNote}");
 
             return new TemporalForensicsResult
             {

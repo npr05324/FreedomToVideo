@@ -1,3 +1,4 @@
+using FreedomToVideo.Services;
 using System.Windows;
 using System.Windows.Media.Imaging;
 
@@ -147,17 +148,17 @@ public static class HomographyMeasurementService
             decel = (v2 - v1) / midDt;
         }
 
-        string decelText = decel is double aVal ? $" · 가속도 {aVal:+0.00;-0.00;0.00} m/s²" : string.Empty;
+        string decelText = decel is double aVal ? LanguageManager.Pick($" · 가속도 {aVal:+0.00;-0.00;0.00} m/s²", $" · acceleration {aVal:+0.00;-0.00;0.00} m/s²") : string.Empty;
         double? excess = speedLimitKmh is double lim && lim > 0 ? avgSpeed - lim : null;
         bool over20 = excess is double ex && ex > 20.0;
         bool lbOver20 = speedLimitKmh is double lim2 && lim2 > 0 && (avgSpeed - avgUnc - lim2) > 20.0;
         string limitText = speedLimitKmh is double limVal && limVal > 0
             ? (over20
-                ? $" · 제한 {limVal:0}km/h 대비 +{excess:0.0}km/h (12대 중과실 +20km/h 초과 참고{(lbOver20 ? " · 오차하한도 초과" : "")})"
-                : $" · 제한 {limVal:0}km/h 대비 {excess:+0.0;-0.0;0.0}km/h")
+                ? LanguageManager.Pick($" · 제한 {limVal:0}km/h 대비 +{excess:0.0}km/h (12대 중과실 +20km/h 초과 참고{(lbOver20 ? " · 오차하한도 초과" : "")})", $" · +{excess:0.0} km/h over the {limVal:0} km/h limit (major-offense threshold is +20 km/h{(lbOver20 ? " · even at the low end of the error range" : "")})")
+                : LanguageManager.Pick($" · 제한 {limVal:0}km/h 대비 {excess:+0.0;-0.0;0.0}km/h", $" · {excess:+0.0;-0.0;0.0} km/h vs. the {limVal:0} km/h limit"))
             : string.Empty;
 
-        string summary = $"평균 속도 {avgSpeed:0.0} km/h (±{avgUnc:0.0} km/h 오차범위) · 총 이동 {totalDist:0.00} m / {totalDt:0.00}초{decelText}{limitText}";
+        string summary = LanguageManager.Pick($"평균 속도 {avgSpeed:0.0} km/h (±{avgUnc:0.0} km/h 오차범위) · 총 이동 {totalDist:0.00} m / {totalDt:0.00}초{decelText}{limitText}", $"Average speed {avgSpeed:0.0} km/h (±{avgUnc:0.0} km/h) · moved {totalDist:0.00} m in {totalDt:0.00}s{decelText}{limitText}");
 
         return new HomographyMeasurementResult
         {
@@ -230,7 +231,7 @@ public static class HomographyMeasurementService
                 }
             }
             if (maxVal < 1e-10)
-                throw new InvalidOperationException("선택한 4개 기준점이 일직선상이거나 호모그래피를 구성할 수 없습니다.");
+                throw new InvalidOperationException(LanguageManager.Pick("선택한 4개 기준점이 일직선상이거나 호모그래피를 구성할 수 없습니다.", "The 4 reference points are in a line or can't define a perspective correction (homography)."));
 
             if (pivot != col)
             {

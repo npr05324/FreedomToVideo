@@ -1,3 +1,4 @@
+using FreedomToVideo.Services;
 using System.Buffers;
 using System.Diagnostics;
 using System.Windows;
@@ -56,11 +57,11 @@ public static class ViolationAssistService
             sw.Stop();
 
             string blinkDesc = blinkDetected
-                ? $"방향지시등 점멸 대역(1~2Hz) 감지 (주파수 {peakHz:0.00} Hz, 대역비 {bandRatio * 100:0}%)"
-                : $"1~2Hz 주기적 점멸 신호 미검출 (변동폭 {modulation * 100:0.0}%, 대역비 {bandRatio * 100:0}%)";
+                ? LanguageManager.Pick($"방향지시등 점멸 대역(1~2Hz) 감지 (주파수 {peakHz:0.00} Hz, 대역비 {bandRatio * 100:0}%)", $"Turn signal blinking (1–2 Hz) detected ({peakHz:0.00} Hz, band share {bandRatio * 100:0}%)")
+                : LanguageManager.Pick($"1~2Hz 주기적 점멸 신호 미검출 (변동폭 {modulation * 100:0.0}%, 대역비 {bandRatio * 100:0}%)", $"No regular 1–2 Hz blinking (variation {modulation * 100:0.0}%, band share {bandRatio * 100:0}%)");
             string brakeDesc = brakeOnset is double bSec
-                ? $" · 제동등 급상승 {bSec:0.00}초"
-                : " · 제동등 급변 미검출";
+                ? LanguageManager.Pick($" · 제동등 급상승 {bSec:0.00}초", $" · brake light on at {bSec:0.00}s")
+                : LanguageManager.Pick(" · 제동등 급변 미검출", " · no brake light change");
 
             return new SignalLampAnalysisResult
             {
@@ -165,6 +166,31 @@ public static class ViolationAssistService
         }
     }
 
+    // Image-space order is a review cue for forward-facing views. Sustained separation on
+    // both sides avoids treating a single noisy position at an overlap as an order change.
+    internal static double? FindImageOrderChange(
+        IReadOnlyList<LineCrossingSample> target, IReadOnlyList<LineCrossingSample> other)
+    {
+        if (target.Count != other.Count) return null;
+        int runSide = 0, stableSide = 0, runLength = 0;
+        double runStart = 0;
+        for (int i = 0; i < target.Count; i++)
+        {
+            double delta = target[i].ContactPoint.Y - other[i].ContactPoint.Y;
+            int side = Math.Abs(delta) >= 6 ? Math.Sign(delta) : 0;
+            if (side != runSide)
+            {
+                runSide = side;
+                runStart = target[i].TimestampSec;
+                runLength = 0;
+            }
+            if (side == 0 || ++runLength < 3) continue;
+            if (stableSide != 0 && stableSide != side) return runStart;
+            stableSide = side;
+        }
+        return null;
+    }
+
     public static async Task<LineCrossingResult> AnalyzeLineCrossingAsync(
         IReadOnlyList<SampledVideoFrame> frames,
         Point lineStart,
@@ -236,8 +262,8 @@ public static class ViolationAssistService
 
                 sw.Stop();
                 string summary = hasCrossed
-                    ? $"기준선 통과(침범) 의심 시점: {firstCrossSec:0.00}초 · 통과 후 체류 {dwellSec:0.00}초 · 최대 변위 {maxPenetration:0.0}px"
-                    : "선택 구간 내 기준선 반대편 통과 미검출";
+                    ? LanguageManager.Pick($"기준선 통과(침범) 의심 시점: {firstCrossSec:0.00}초 · 통과 후 체류 {dwellSec:0.00}초 · 최대 변위 {maxPenetration:0.0}px", $"Possible line crossing at {firstCrossSec:0.00}s · stayed across {dwellSec:0.00}s · max depth {maxPenetration:0.0}px")
+                    : LanguageManager.Pick("선택 구간 내 기준선 반대편 통과 미검출", "No crossing of the reference line in this range");
 
                 return new LineCrossingResult
                 {
@@ -296,9 +322,9 @@ public static class ViolationAssistService
 
             string summary = redOnsetSec is double r0
                 ? (deltaAfterRed is double d
-                    ? $"적색 등화 시점 {r0:0.00}초 · 정지선 통과 {stopLinePassSec:0.00}초 (적색 점등 대비 {(d >= 0 ? "+" : "")}{d:0.00}초)"
-                    : $"적색 등화 시점: {r0:0.00}초 (정지선 통과 시점을 함께 지정하면 경과시간 자동 산출)")
-                : "지정 신호등 영역에서 적색 점등 전환을 검출하지 못했습니다.";
+                    ? LanguageManager.Pick($"적색 등화 시점 {r0:0.00}초 · 정지선 통과 {stopLinePassSec:0.00}초 (적색 점등 대비 {(d >= 0 ? "+" : "")}{d:0.00}초)", $"Red from {r0:0.00}s · stop line crossed at {stopLinePassSec:0.00}s ({(d >= 0 ? "+" : "")}{d:0.00}s after red)")
+                    : LanguageManager.Pick($"적색 등화 시점: {r0:0.00}초 (정지선 통과 시점을 함께 지정하면 경과시간 자동 산출)", $"Red from {r0:0.00}s (enter the stop-line time to get the elapsed time)"))
+                : LanguageManager.Pick("지정 신호등 영역에서 적색 점등 전환을 검출하지 못했습니다.", "No change to red found in the traffic light area.");
 
             return new TrafficLightSyncResult
             {

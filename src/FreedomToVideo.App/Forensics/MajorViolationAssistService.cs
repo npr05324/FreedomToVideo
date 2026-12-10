@@ -1,3 +1,4 @@
+using FreedomToVideo.Services;
 using System.Buffers;
 using System.Diagnostics;
 using System.Windows;
@@ -107,12 +108,12 @@ public static class MajorViolationAssistService
         bool stopped = HasZeroMotionHold(vehCenters);
         sw.Stop();
 
-        string zoneTag = isSchoolZone ? "어린이보호구역 횡단보도" : "횡단보도";
+        string zoneTag = isSchoolZone ? LanguageManager.Pick("어린이보호구역 횡단보도", "School-zone crosswalk") : LanguageManager.Pick("횡단보도", "Crosswalk");
         string summary = pedFrames == 0
-            ? $"{zoneTag} 영역 내 보행자 미감지 (YOLOX 오프라인 점검)"
+            ? LanguageManager.Pick($"{zoneTag} 영역 내 보행자 미감지 (YOLOX 오프라인 점검)", $"{zoneTag}: no pedestrians detected (offline YOLOX check)")
             : (riskFrames > 0
-                ? $"{zoneTag} 보행자 감지 {pedFrames}프레임 · 차량 근접/동시진입 의심 {riskFrames}프레임 (최초 {firstRiskSec:0.00}초, 정지유무: {(stopped ? "정지 관찰됨" : "무정지 통과 의심")})"
-                : $"{zoneTag} 보행자 감지 {pedFrames}프레임 · 위험 근접 미검출 (정지유무: {(stopped ? "일시정지 관찰" : "관찰중")})");
+                ? LanguageManager.Pick($"{zoneTag} 보행자 감지 {pedFrames}프레임 · 차량 근접/동시진입 의심 {riskFrames}프레임 (최초 {firstRiskSec:0.00}초, 정지유무: {(stopped ? "정지 관찰됨" : "무정지 통과 의심")})", $"{zoneTag}: pedestrians in {pedFrames} frames · vehicle close or entering at the same time in {riskFrames} frames (first at {firstRiskSec:0.00}s, {(stopped ? "stopped" : "possibly passed without stopping")})")
+                : LanguageManager.Pick($"{zoneTag} 보행자 감지 {pedFrames}프레임 · 위험 근접 미검출 (정지유무: {(stopped ? "일시정지 관찰" : "관찰중")})", $"{zoneTag}: pedestrians in {pedFrames} frames · no risky approach ({(stopped ? "stopped" : "still watching")})"));
 
         return new CrosswalkPedestrianResult
         {
@@ -217,10 +218,10 @@ public static class MajorViolationAssistService
                 sw.Stop();
 
                 string summary = stopped
-                    ? $"정지선 전방 일시정지 확인 (정지 유지 {maxStopRunSec:0.00}초 · 최소 이동 {minSpeed:0.0}px/s)"
+                    ? LanguageManager.Pick($"정지선 전방 일시정지 확인 (정지 유지 {maxStopRunSec:0.00}초 · 최소 이동 {minSpeed:0.0}px/s)", $"Stopped before the stop line (held {maxStopRunSec:0.00}s · slowest {minSpeed:0.0}px/s)")
                     : (passedSec is double pSec
-                        ? $"정지선 전방 일시정지 미확인 — 통과 {pSec:0.00}초 (최소 이동 {(minSpeed < double.MaxValue ? minSpeed : 0):0.0}px/s)"
-                        : $"구간 내 완전 정지 미확인 (최대 정지유지 {maxStopRunSec:0.00}초, 정지선 미통과)");
+                        ? LanguageManager.Pick($"정지선 전방 일시정지 미확인 — 통과 {pSec:0.00}초 (최소 이동 {(minSpeed < double.MaxValue ? minSpeed : 0):0.0}px/s)", $"No stop before the stop line — crossed at {pSec:0.00}s (slowest {(minSpeed < double.MaxValue ? minSpeed : 0):0.0}px/s)")
+                        : LanguageManager.Pick($"구간 내 완전 정지 미확인 (최대 정지유지 {maxStopRunSec:0.00}초, 정지선 미통과)", $"No full stop in range (longest stop {maxStopRunSec:0.00}s, stop line not crossed)"));
 
                 return new FullStopCheckResult
                 {
@@ -296,8 +297,8 @@ public static class MajorViolationAssistService
             sw.Stop();
 
             string summary = dropped
-                ? $"후방 감시 영역 내 하향 이탈 물체 의심 ({firstDropSec:0.00}초 시작, 하향 변위 +{downwardShift:0.0}px)"
-                : "지정 후방 영역에서 뚜렷한 화물 하향 낙하 궤적이 검출되지 않았습니다.";
+                ? LanguageManager.Pick($"후방 감시 영역 내 하향 이탈 물체 의심 ({firstDropSec:0.00}초 시작, 하향 변위 +{downwardShift:0.0}px)", $"Something may be falling from the rear watch area (from {firstDropSec:0.00}s, down +{downwardShift:0.0}px)")
+                : LanguageManager.Pick("지정 후방 영역에서 뚜렷한 화물 하향 낙하 궤적이 검출되지 않았습니다.", "No clear falling-cargo path in the rear watch area.");
 
             return new CargoDropResult
             {
@@ -387,8 +388,8 @@ public static class MajorViolationAssistService
                 sw.Stop();
 
                 string summary = risk
-                    ? $"개문·차량 이동 동시 발생 의심 ({firstEventSec:0.00}초, 도어 변화 {maxDoorDelta * 100:0.0}%, 차량 이동 {totalVehMotion:0.0}px)"
-                    : $"개문 후 출발 정황 미검출 (도어 최대 변화 {maxDoorDelta * 100:0.0}%, 차량 이동 {totalVehMotion:0.0}px)";
+                    ? LanguageManager.Pick($"개문·차량 이동 동시 발생 의심 ({firstEventSec:0.00}초, 도어 변화 {maxDoorDelta * 100:0.0}%, 차량 이동 {totalVehMotion:0.0}px)", $"Door open while the vehicle moves ({firstEventSec:0.00}s, door change {maxDoorDelta * 100:0.0}%, vehicle moved {totalVehMotion:0.0}px)")
+                    : LanguageManager.Pick($"개문 후 출발 정황 미검출 (도어 최대 변화 {maxDoorDelta * 100:0.0}%, 차량 이동 {totalVehMotion:0.0}px)", $"No departure with the door open (max door change {maxDoorDelta * 100:0.0}%, vehicle moved {totalVehMotion:0.0}px)");
 
                 return new OpenDoorDepartureResult
                 {
@@ -487,8 +488,8 @@ public static class MajorViolationAssistService
                 sw.Stop();
 
                 string summary = suspected
-                    ? $"[간접 행동 정황] 좌우 사행 진동 {reversals}회 · 진폭 {peakToPeak:0.0}px 관찰 (음주/졸음 단정 불가 — 생체·현장 측정 별도 필요)"
-                    : $"[간접 행동 정황] 뚜렷한 반복 사행 주행 없음 (진동 {reversals}회, 진폭 {peakToPeak:0.0}px)";
+                    ? LanguageManager.Pick($"[간접 행동 정황] 좌우 사행 진동 {reversals}회 · 진폭 {peakToPeak:0.0}px 관찰 (음주/졸음 단정 불가 — 생체·현장 측정 별도 필요)", $"[Indirect] Weaving {reversals} times · amplitude {peakToPeak:0.0}px (not proof of drunk or drowsy driving — needs separate testing)")
+                    : LanguageManager.Pick($"[간접 행동 정황] 뚜렷한 반복 사행 주행 없음 (진동 {reversals}회, 진폭 {peakToPeak:0.0}px)", $"[Indirect] No clear repeated weaving ({reversals} swings, amplitude {peakToPeak:0.0}px)");
 
                 return new WeavingBehaviorResult
                 {

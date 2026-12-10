@@ -332,6 +332,7 @@ public static class ForensicReferencePdfExporter
             activeCategories.Add("경량 AI · 개인정보 비식별");
         }
 
+        using IDisposable korean = Services.LanguageManager.UseKorean();
         return AcademicReferences.All
             .Where(r => !string.Equals(r.Category, "UI/UX 인간공학", StringComparison.Ordinal) &&
                         activeCategories.Contains(r.Category))

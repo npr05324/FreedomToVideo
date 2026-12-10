@@ -1,3 +1,4 @@
+using FreedomToVideo.Services;
 using System.Diagnostics;
 using System.Numerics;
 
@@ -40,7 +41,7 @@ public static class AudioForensicsService
                     StartSec = startSec,
                     DurationSec = 0,
                     ProcessingMs = sw.Elapsed.TotalMilliseconds,
-                    Summary = "분석할 오디오 트랙이 없거나 길이가 너무 짧습니다."
+                    Summary = LanguageManager.Pick("분석할 오디오 트랙이 없거나 길이가 너무 짧습니다.", "There is no audio track, or it is too short to analyze.")
                 };
             }
 
@@ -91,17 +92,17 @@ public static class AudioForensicsService
             }
 
             var peaks = new List<AudioPeakEvent>();
-            CollectBandPeaks(envTimes, rmsList, lowBand, "충격음 의심", minSeparationSec: 0.45, thresholdSigma: 3.0, minAbs: 0.08, peaks);
-            CollectBandPeaks(envTimes, rmsList, hornBand, "경적음 대역(350~650Hz)", minSeparationSec: 0.55, thresholdSigma: 3.2, minAbs: 0.10, peaks);
-            CollectBandPeaks(envTimes, rmsList, skidBand, "타이어 마찰 대역(1~3kHz)", minSeparationSec: 0.55, thresholdSigma: 3.4, minAbs: 0.12, peaks);
+            CollectBandPeaks(envTimes, rmsList, lowBand, LanguageManager.Pick("충격음 의심", "Possible impact"), minSeparationSec: 0.45, thresholdSigma: 3.0, minAbs: 0.08, peaks);
+            CollectBandPeaks(envTimes, rmsList, hornBand, LanguageManager.Pick("경적음 대역(350~650Hz)", "Horn band (350–650 Hz)"), minSeparationSec: 0.55, thresholdSigma: 3.2, minAbs: 0.10, peaks);
+            CollectBandPeaks(envTimes, rmsList, skidBand, LanguageManager.Pick("타이어 마찰 대역(1~3kHz)", "Tire skid band (1–3 kHz)"), minSeparationSec: 0.55, thresholdSigma: 3.4, minAbs: 0.12, peaks);
 
             peaks = peaks.OrderBy(p => p.TimestampSec).Take(24).ToList();
             sw.Stop();
 
             double dur = pcm.Length / (double)sampleRate;
             string summary = peaks.Count > 0
-                ? $"오디오 {dur:0.1}초 분석 완료 · 특이 음향 피크 {peaks.Count}건 검출"
-                : $"오디오 {dur:0.1}초 분석 완료 · 두드러진 충격·경적 피크 없음";
+                ? LanguageManager.Pick($"오디오 {dur:0.1}초 분석 완료 · 특이 음향 피크 {peaks.Count}건 검출", $"Analyzed {dur:0.1}s of audio · {peaks.Count} notable peak(s)")
+                : LanguageManager.Pick($"오디오 {dur:0.1}초 분석 완료 · 두드러진 충격·경적 피크 없음", $"Analyzed {dur:0.1}s of audio · no notable impact or horn peaks");
 
             return new AudioAnalysisResult
             {
@@ -149,7 +150,7 @@ public static class AudioForensicsService
                 lastPeakSec = ts;
 
                 double db = 20.0 * Math.Log10(Math.Max(1e-5, rms[i]));
-                output.Add(new AudioPeakEvent(ts, label, db, $"대역 에너지 {band[i]:0.00} (RMS {db:0.0} dBFS)"));
+                output.Add(new AudioPeakEvent(ts, label, db, LanguageManager.Pick($"대역 에너지 {band[i]:0.00} (RMS {db:0.0} dBFS)", $"Band energy {band[i]:0.00} (RMS {db:0.0} dBFS)")));
             }
         }
     }
