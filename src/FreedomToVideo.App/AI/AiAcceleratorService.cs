@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Windows;
 using Microsoft.ML.OnnxRuntime;
+using FreedomToVideo.Services;
 
 namespace FreedomToVideo.AI;
 
@@ -33,12 +34,12 @@ public sealed class HardwareProbeSnapshot
         {
             // GPUs/NPUs are not probed below 1903, so "not detected" would be misleading there.
             if (OsBuild < AiAcceleratorService.DirectMlMinimumOsBuild)
-                return $"CPU 전용 환경 (GPU/NPU 가속은 Windows 10 1903 이상 필요, 현재 빌드 {OsBuild})";
+                return LanguageManager.Pick($"CPU 전용 환경 (GPU/NPU 가속은 Windows 10 1903 이상 필요, 현재 빌드 {OsBuild})", $"CPU only (GPU/NPU acceleration needs Windows 10 1903 or later; this is build {OsBuild})");
 
             var parts = new List<string>();
             if (HasNpu) parts.Add($"NPU: {string.Join(", ", Npus)}");
             if (Gpus.Count > 0) parts.Add($"GPU: {string.Join(", ", Gpus.Select(g => g.Description))}");
-            if (parts.Count == 0) parts.Add("CPU 전용 환경 (별도 GPU/NPU 미감지)");
+            if (parts.Count == 0) parts.Add(LanguageManager.Pick("CPU 전용 환경 (별도 GPU/NPU 미감지)", "CPU only (no GPU/NPU found)"));
             return string.Join("  |  ", parts);
         }
     }
@@ -65,7 +66,8 @@ public sealed class AiAcceleratorService
     private HardwareProbeSnapshot? _hardware;
     private int _dmlPreloadAttempted;
     private volatile bool _dmlRuntimeFailed;
-    private string _activeSummary = "CPU (초기화 대기)";
+    private string? _activeSummary;
+    private bool _reinitPending;
     private volatile AiAccelerationMode _mode = AiAccelerationMode.Auto;
 
     private AiAcceleratorService() { }
@@ -76,14 +78,17 @@ public sealed class AiAcceleratorService
         set => _mode = value;
     }
 
-    public string ActiveSummary => _activeSummary;
+    public string ActiveSummary => _activeSummary ?? (_reinitPending
+        ? LanguageManager.Pick("CPU (재초기화 대기)", "CPU (pending re-init)")
+        : LanguageManager.Pick("CPU (초기화 대기)", "CPU (not initialized yet)"));
 
     public bool IsDirectMlRuntimeFailed => _dmlRuntimeFailed;
 
     public void ResetRuntimeFailureFlag()
     {
         _dmlRuntimeFailed = false;
-        _activeSummary = "CPU (재초기화 대기)";
+        _activeSummary = null;
+        _reinitPending = true;
     }
 
     public HardwareProbeSnapshot GetHardwareSnapshot()
@@ -123,6 +128,7 @@ public sealed class AiAcceleratorService
                     var npuSession = NpuDirectMlProvider.CreateSession(modelPath, BuildDirectMlOptions, hw.HasNpu, out string npuName);
                     activeProvider = $"DirectML NPU ({npuName})";
                     _activeSummary = activeProvider;
+                    _reinitPending = false;
                     usingDirectMl = true;
                     Services.AppLog.Info($"AI session [DirectML NPU]: {System.IO.Path.GetFileName(modelPath)} on {npuName}");
                     return npuSession;
@@ -143,6 +149,7 @@ public sealed class AiAcceleratorService
                     var gpuSession = new InferenceSession(modelPath, gpuOpts);
                     activeProvider = $"DirectML GPU ({gpu.Description})";
                     _activeSummary = activeProvider;
+                    _reinitPending = false;
                     usingDirectMl = true;
                     Services.AppLog.Info($"AI session [DirectML GPU #{gpu.DeviceId}]: {System.IO.Path.GetFileName(modelPath)} on {gpu.Description}");
                     return gpuSession;
@@ -158,9 +165,13 @@ public sealed class AiAcceleratorService
         InferenceSession cpu = new(modelPath, cpuOpts);
         // x86 never uses DirectML, so every acceleration preference ends here with the same label.
         activeProvider = !Environment.Is64BitProcess && _mode != AiAccelerationMode.CpuOnly
-            ? "CPU (32비트 x86 안정 모드)"
+            ? LanguageManager.Pick("CPU (32비트 x86 안정 모드)", "CPU (32-bit x86 safe mode)")
             : "CPU (ONNX Runtime)";
-        if (_activeSummary == "CPU (초기화 대기)") _activeSummary = activeProvider;
+        if (_activeSummary is null)
+        {
+            _activeSummary = activeProvider;
+            _reinitPending = false;
+        }
         usingDirectMl = false;
         Services.AppLog.Info($"AI session [{activeProvider}]: {System.IO.Path.GetFileName(modelPath)}");
         return cpu;
@@ -170,8 +181,9 @@ public sealed class AiAcceleratorService
     {
         _dmlRuntimeFailed = true;
         Services.AppLog.Warn($"Switching AI model {System.IO.Path.GetFileName(modelPath)} to CPU fallback: {reason}");
-        activeProvider = "CPU (DirectML 예외 자동 폴백)";
+        activeProvider = LanguageManager.Pick("CPU (DirectML 예외 자동 폴백)", "CPU (fell back after a DirectML error)");
         _activeSummary = activeProvider;
+        _reinitPending = false;
         using SessionOptions cpuOpts = BuildCpuOptions();
         return new InferenceSession(modelPath, cpuOpts);
     }
@@ -425,6 +437,8 @@ public sealed class ManagedOnnxSession : IDisposable
     private volatile bool _usingDirectMl;
     private volatile bool _disposed;
 
+    private volatile string? _activeProvider;
+
     public ManagedOnnxSession(Func<string> modelPathProvider, string defaultInputName, bool allowHardwareAcceleration = true)
     {
         _modelPathProvider = modelPathProvider;
@@ -433,7 +447,7 @@ public sealed class ManagedOnnxSession : IDisposable
     }
 
     public string InputName { get; private set; }
-    public string ActiveProvider { get; private set; } = "대기 중";
+    public string ActiveProvider => _activeProvider ?? LanguageManager.Pick("대기 중", "Waiting");
     public bool UsingDirectMl => _usingDirectMl;
     public bool IsModelFilePresent => System.IO.File.Exists(_modelPathProvider());
 
@@ -452,6 +466,7 @@ public sealed class ManagedOnnxSession : IDisposable
                 _session = null;
                 _initAttempted = false;
                 _usingDirectMl = false;
+                _activeProvider = null;
             }
         }
     }
@@ -481,7 +496,7 @@ public sealed class ManagedOnnxSession : IDisposable
                     _initAttempted = false;
                     _usingDirectMl = false;
                     _session = AiAcceleratorService.Instance.CreateCpuFallbackSession(path, ex.Message, out string provider);
-                    ActiveProvider = provider;
+                    _activeProvider = provider;
                     InputName = _session.InputMetadata.Keys.FirstOrDefault() ?? InputName;
                     session = _session;
                 }
@@ -511,7 +526,7 @@ public sealed class ManagedOnnxSession : IDisposable
                     out string provider,
                     out bool usedDml);
                 _usingDirectMl = usedDml;
-                ActiveProvider = provider;
+                _activeProvider = provider;
                 InputName = _session.InputMetadata.Keys.FirstOrDefault() ?? InputName;
                 return _session;
             }

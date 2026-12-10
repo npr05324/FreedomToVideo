@@ -64,22 +64,36 @@ public static class AppPaths
     public static string RoadObjectDetectorModelPath => Path.Combine(ModelsDirectory, "yolox_nano.onnx");
 
     /// <summary>
-    /// Optional Korean-road model (YOLOX-Nano fine-tuned on AI Hub signal data, 14 classes). It is NOT part of
-    /// the bundled runtime\models set (AI Hub data terms); it is looked up in FTV_KR_ROAD_MODEL, then the user's
-    /// %LOCALAPPDATA%\FreedomToVideo\Models folder. Missing file = rule-based signal finder is used.
+    /// Korean-road model (YOLOX-Tiny fine-tuned on AI Hub 188 signal/road data, 15 classes).
+    /// Looked up in FTV_KR_ROAD_MODEL, %LOCALAPPDATA%\FreedomToVideo\Models, and finally the bundled runtime\models folder.
     /// </summary>
-    public static string KoreanRoadModelPath
+    public static string KoreanRoadModelPath => OptionalUserModelPath("FTV_KR_ROAD_MODEL", "ftv_kr_road.onnx");
+
+    /// <summary>AI Hub 196/197 road-marking segmentation model (lanes, stop line, crosswalk).</summary>
+    public static string KoreanRoadSceneModelPath => OptionalUserModelPath("FTV_KR_ROAD_SCENE_MODEL", "ftv_kr_road_scene.onnx");
+
+    /// <summary>AI Hub 178/179 static road debris / obstacle detector.</summary>
+    public static string KoreanRoadDebrisModelPath => OptionalUserModelPath("FTV_KR_ROAD_DEBRIS_MODEL", "ftv_kr_road_debris.onnx");
+
+    /// <summary>AI Hub 654 road-landmark detector (school zone, no-lane-change, U-turn, crosswalk, stop line).</summary>
+    public static string KoreanRoadLandmarkModelPath => OptionalUserModelPath("FTV_KR_ROAD_LANDMARK_MODEL", "ftv_kr_road_landmark.onnx");
+
+    /// <summary>AI Hub 530 cargo hazard / unsecured-load truck detector.</summary>
+    public static string KoreanCargoHazardModelPath => OptionalUserModelPath("FTV_KR_CARGO_HAZARD_MODEL", "ftv_kr_cargo_hazard.onnx");
+
+    private static string OptionalUserModelPath(string envVarName, string fileName)
     {
-        get
-        {
-            string? overridePath = Environment.GetEnvironmentVariable("FTV_KR_ROAD_MODEL");
-            if (!string.IsNullOrWhiteSpace(overridePath)) return overridePath;
-            return Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                ApplicationName,
-                "Models",
-                "ftv_kr_road.onnx");
-        }
+        string? overridePath = Environment.GetEnvironmentVariable(envVarName);
+        if (!string.IsNullOrWhiteSpace(overridePath)) return overridePath;
+
+        string userPath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            ApplicationName,
+            "Models",
+            fileName);
+        if (File.Exists(userPath)) return userPath;
+
+        return Path.Combine(ModelsDirectory, fileName);
     }
 
     public static string FaceDetectorModelPath => Path.Combine(ModelsDirectory, "face_detection_yunet_2023mar.onnx");
@@ -411,7 +425,7 @@ public static class AppPaths
     public static string ToSafeLocalFileInput(string path)
     {
         if (!IsSafeLocalFilePath(path))
-            throw new InvalidOperationException($"차단된 비로컬/네트워크 경로입니다: {path}");
+            throw new InvalidOperationException(LanguageManager.Pick($"차단된 비로컬/네트워크 경로입니다: {path}", $"Network or non-local paths are blocked: {path}"));
         return Path.GetFullPath(path);
     }
 
@@ -424,7 +438,7 @@ public static class AppPaths
             if (string.IsNullOrWhiteSpace(src)) continue;
             string srcFull = Path.GetFullPath(src);
             if (string.Equals(dstFull, srcFull, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("원본 증거 파일과 동일한 경로로 덮어쓸 수 없습니다. 다른 파일 이름을 지정해 주세요.");
+                throw new InvalidOperationException(LanguageManager.Pick("원본 증거 파일과 동일한 경로로 덮어쓸 수 없습니다. 다른 파일 이름을 지정해 주세요.", "You can't overwrite the original evidence file. Choose a different file name."));
         }
     }
 

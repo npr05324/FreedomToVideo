@@ -41,9 +41,9 @@ public sealed class KoreanRoadDetection
 }
 
 /// <summary>
-/// Optional detector fine-tuned for Korean dashcam views: vehicles, pedestrians and the lit state of
+/// Detector fine-tuned for Korean dashcam views: vehicles, pedestrians, speed-limit signs, and the lit state of
 /// horizontal vehicle signal heads (red / yellow / green / red+left / green+left), trained on the AI Hub
-/// "신호등-도로표지판 인지 영상(수도권)" data. Used only when <see cref="AppPaths.KoreanRoadModelPath"/> exists;
+/// "신호등-도로표지판 인지 영상(수도권)" data. Uses the bundled or overridden <see cref="AppPaths.KoreanRoadModelPath"/>;
 /// the input size is read from the model (square YOLOX letterbox, raw grid output).
 /// </summary>
 public sealed class KoreanRoadDetectorService : IDisposable
@@ -59,6 +59,7 @@ public sealed class KoreanRoadDetectorService : IDisposable
 
     public bool IsReady => File.Exists(AppPaths.KoreanRoadModelPath);
     public string ActiveProvider => _onnx.ActiveProvider;
+    public void ResetSession() => _onnx.ResetSession();
 
     /// <summary>Runs the model on a BGRA frame. Signals use a lower threshold because far heads are small.</summary>
     public IReadOnlyList<KoreanRoadDetection> Detect(byte[] bgra, int width, int height, float minConfidence = 0.35f, float minSignalConfidence = 0.30f)

@@ -202,14 +202,14 @@ public sealed class RoadObjectDetectorService : IDisposable
 
     private static string MapClassLabel(int clsId) => clsId switch
     {
-        0 => "보행자",
-        1 => "자전거",
-        2 => "승용차",
-        3 => "이륜차",
-        5 => "버스",
-        7 => "화물차",
-        9 => "신호등",
-        _ => "기타"
+        0 => LanguageManager.Pick("보행자", "pedestrian"),
+        1 => LanguageManager.Pick("자전거", "bicycle"),
+        2 => LanguageManager.Pick("승용차", "car"),
+        3 => LanguageManager.Pick("이륜차", "motorcycle"),
+        5 => LanguageManager.Pick("버스", "bus"),
+        7 => LanguageManager.Pick("화물차", "truck"),
+        9 => LanguageManager.Pick("신호등", "traffic light"),
+        _ => LanguageManager.Pick("기타", "other")
     };
 
     private static IReadOnlyList<RoadObjectDetection> ApplyClassNms(List<RoadObjectDetection> items, float iouThresh)
