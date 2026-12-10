@@ -7,9 +7,8 @@
 
 | 파일 | 다운로드 |
 |---|---|
-| 정식 오프라인 설치 파일 (32비트·64비트 통합) | [EXE](https://github.com/npr05324/FreedomToVideo/releases/latest/download/FreedomToVideo_Setup.exe) |
-| 테스트 오프라인 설치 파일 (64비트) | [EXE](https://github.com/npr05324/FreedomToVideo/releases/latest/download/FreedomToVideo_Test_x64.exe) |
-| 32비트 SBOM (x86) | [PDF](https://github.com/npr05324/FreedomToVideo/releases/latest/download/sbom-x86.pdf) · [JSON](https://github.com/npr05324/FreedomToVideo/releases/latest/download/sbom-x86.json) · [XML](https://github.com/npr05324/FreedomToVideo/releases/latest/download/sbom-x86.xml) |
+| 정식 오프라인 설치 파일 (64비트, x64) | [EXE](https://github.com/npr05324/FreedomToVideo/releases/latest/download/FreedomToVideo_Setup.exe) |
+| 테스트 오프라인 설치 파일 (64비트, x64) | [EXE](https://github.com/npr05324/FreedomToVideo/releases/latest/download/FreedomToVideo_Test_x64.exe) |
 | 64비트 SBOM (x64) | [PDF](https://github.com/npr05324/FreedomToVideo/releases/latest/download/sbom-x64.pdf) · [JSON](https://github.com/npr05324/FreedomToVideo/releases/latest/download/sbom-x64.json) · [XML](https://github.com/npr05324/FreedomToVideo/releases/latest/download/sbom-x64.xml) |
 | 다운로드 검증용 SHA-256 | [체크섬](https://github.com/npr05324/FreedomToVideo/releases/latest/download/SHA256SUMS.txt) |
 
@@ -25,7 +24,7 @@
 
 > **안내 및 면책**
 > - 이 프로그램은 개인이 개인 시간에 만든 오픈소스 프로젝트이며, 어떤 정부 기관·수사 기관의 공식 도구가 아니고 그 기관들과 무관합니다.
-> - 번호판 판독, 얼굴 감지·블러, 위변조 참고 분석, 큰 소리 지점 표시 등 모든 분석 결과는 **참고용**입니다. 정확성을 보증하지 않으며, 증거 판단은 원본 영상과 전문가 검토로 하시기 바랍니다 (GPL-3.0 제15·16조, 무보증).
+> - 번호판 판독, 얼굴 감지·블러, 12대 중과실 자동 검토 후보, 위변조 참고 분석, 큰 소리 지점 표시 등 모든 분석 결과는 **참고용**입니다. 정확성을 보증하지 않으며, 증거 판단은 원본 영상과 전문가 검토로 하시기 바랍니다 (GPL-3.0 제15·16조, 무보증).
 > - 타인이 촬영된 영상을 처리·공유할 때의 개인정보 보호 책임은 사용자에게 있습니다. 공유 전에는 얼굴·번호판 가림 기능을 활용하세요.
 > - 프로그램은 인터넷에 연결하지 않으며, 영상과 분석 결과를 외부로 보내지 않습니다.
 
@@ -35,35 +34,73 @@ C# WPF (.NET 10)로 작성된 Windows 데스크톱 미디어 분석 애플리케
 
 ## 화면으로 보는 사용법
 
-### 영상 열기와 프레임 탐색
+### 영상 열기 전 타임라인 AI 분석 안내
 
-![익명화된 도로 영상이 열린 앱에서 타임라인과 프레임 이동 버튼이 보이는 화면](docs/readme-images/playback.jpg)
+![영상을 열기 전 예상 소요 시간과 12대 중과실 분석 범위를 안내하고 분석 후 열기 또는 바로 열기를 선택하는 화면](docs/readme-images/analysis-prompt.jpg)
 
-**열기**(`Ctrl+O`)를 누르거나 영상을 앱 창에 끌어다 놓으세요. `Space`로 재생과 일시정지를 전환하고, 일시정지 상태에서 `,` / `.` 키로 한 프레임씩 이동할 수 있습니다. 화면을 확대하려면 영상 위에서 마우스 휠을 돌리세요.
+영상(2초 이상)을 열면 먼저 길이·해상도·하드웨어 가속 상태와 **예상 소요 시간**을 안내합니다. **분석 후 영상 열기**를 선택하면 12대 중과실·충격 의심 구간과 큰 소리 지점을 먼저 스캔한 뒤 타임라인에 표시된 상태로 플레이어가 열립니다. 바로 재생하려면 **분석 없이 바로 열기**를 누르고, 필요할 때 왼쪽 패널의 **타임라인 분석**으로 언제든 다시 실행할 수 있습니다. (무인 자동화 실행 시 `--no-analysis-prompt` 또는 `FTV_SKIP_ANALYSIS_PROMPT=1`로 안내 창을 생략할 수 있습니다.)
+
+### 멀티트랙 타임라인과 위반 의심 구간 검토
+
+![에디터형 멀티트랙 타임라인, 왼쪽 검토할 구간 패널, 상단 메뉴와 도로 영상이 함께 표시된 메인 화면](docs/readme-images/playback.jpg)
+
+상단 앱바에서 **열기**(`Ctrl+O`)를 누르거나 파일을 창에 끌어다 놓으세요. `Space`로 재생과 일시정지를 전환하고, 일시정지 상태에서 `,` / `.` 키로 한 프레임씩 이동할 수 있습니다.
+
+- **왼쪽 탐색 패널**: **큰 소리** · **북마크** · **검토할 구간** 탭으로 의심 구간을 바로 찾아갑니다. 겹치는 후보도 유형 필터와 이전/다음 버튼으로 빠짐없이 확인할 수 있습니다.
+- **멀티트랙 타임라인**: **마커**(북마크·큰 소리) · **AI 의심**(구간 막대 및 기준 시점) · **속도** · **번호판** · **영상** 썸네일 · **소리** 파형 트랙을 한눈에 보고 `Ctrl+휠` 또는 `+` / `-`로 확대, `Z`로 전체 보기를 전환합니다.
+
+### 12대 중과실 전문 분석 워크벤치
+
+![전문 분석 워크벤치에서 AI가 자동 지정한 신호등 영역과 정지선 기준선, 12대 중과실 프리셋이 표시된 화면](docs/readme-images/ai-review-workbench.jpg)
+
+검토할 구간을 선택한 뒤 **상세 검토**를 누르거나 `Ctrl+F`를 누르면 **전문 분석 (참고용)** 창이 열립니다. AI가 찾은 신호등·정지선·중앙선·횡단보도·보도 경계·개문 차량·적재불량 영역과 기준선이 자동으로 채워져 바로 검증할 수 있습니다.
+
+- **6개 분석 탭**: `1. 위반 보조`(12대 중과실 보조 및 깜빡이·제동등) · `2. 속도·거리 계측`(4점 호모그래피 항공뷰 변환) · `3. 음향 분석` · `4. 무결성 점검`(AI 위변조·프레임 이상 참고 분석) · `5. 가림 처리`(얼굴·번호판 블러 반출) · `6. 참고자료 PDF` 내보내기
 
 ### 영상 보정
 
 ![오른쪽 영상 보정 패널에 회전·반전, 판독 프리셋, 밝기·대비·채도 조절이 표시된 화면](docs/readme-images/video-adjustments.jpg)
 
-**영상 보정**(`Ctrl+K`)을 열어 밝기·대비·채도를 조절하거나, 화면에 맞춰 **야간 증폭**, **역광 억제**, **번호판 고대비**를 선택하세요. **색상 보정 전 보기**로 적용 전 화면을 확인할 수 있습니다.
+**영상 보정**(`Ctrl+K`)을 열어 밝기·대비·채도를 조절하거나, 화면에 맞춰 **야간 증폭**, **역광 억제**, **번호판 고대비**를 선택하세요. **색상 보정 전 보기**와 `90° 회전` · `좌우/상하 반전`을 지원합니다.
 
 ### AI 번호판 읽기
 
-![공개 번호판 견본을 분석한 뒤 오른쪽 패널에 판독 후보가 표시된 화면](docs/readme-images/plate-reading.jpg)
+![공개 반사필름 번호판 견본을 분석한 뒤 타임라인 번호판 마커와 오른쪽 패널 후보가 표시된 화면](docs/readme-images/plate-reading.jpg)
 
-번호판이 가장 선명한 프레임에서 **번호판 읽기**(`Ctrl+L`)를 누르세요. 오른쪽 패널에 표시된 후보를 영상과 대조하세요. 후보가 불분명하면 **상세 판독**을 눌러 다시 살펴볼 수 있습니다.
+번호판이 가장 선명한 프레임에서 **번호판 읽기**(`Ctrl+L`)를 누르세요. PC 오프라인 AI로 번호판을 탐지·판독해 타임라인 **번호판** 트랙에 녹색 마커를 남기고 오른쪽 패널에 후보를 표시합니다. 불분명한 경우 **상세 판독**으로 초해상도(Real-ESRGAN)·다중 프레임 복원을 적용할 수 있습니다.
 
 ### 캡처와 구간 저장
 
-현재 장면은 **프레임 캡처**(`Ctrl+S`)로 저장하세요. 짧은 클립이 필요하면 시작점에서 **A 설정**, 끝점에서 **B 설정**을 누른 다음 **구간 저장**(`Ctrl+Shift+S`)으로 MP4를 만드세요.
+현재 장면은 **프레임 캡처**(`C` 또는 `Ctrl+S`)로 원본 해상도 PNG/JPG/BMP 저장하거나 `Ctrl+C`로 클립보드에 복사할 수 있습니다. 짧은 클립이 필요하면 시작점에서 **A 설정**(`A`), 끝점에서 **B 설정**(`B`)을 누른 다음 **구간 저장**(`Ctrl+Shift+S`)으로 MP4를 만드세요.
 
-화면 예시에 사용한 샘플은 SamaAI의 익명화된 도로 프레임을 MP4로 변환한 영상과 공개 반사필름 번호판 견본입니다. [도로 프레임 출처](https://huggingface.co/datasets/SamaAI/sama-drives-california) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · [번호판 견본 출처](https://commons.wikimedia.org/wiki/File:Republic_of_Korea_euro_license_plate.jpg)
+화면 예시에 사용한 샘플은 SamaAI의 익명화된 도로 프레임을 MP4로 변환한 공개 영상과 공개 반사필름 번호판 견본(`123가 4568`)입니다(타임라인 검토 화면의 위반 의심 후보와 워크벤치 영역은 공개 샘플 위에 시연용으로 구성한 예시입니다). [도로 프레임 출처](https://huggingface.co/datasets/SamaAI/sama-drives-california) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · [번호판 견본 출처](https://commons.wikimedia.org/wiki/File:Republic_of_Korea_euro_license_plate.jpg)
 
 ---
 
 ## 1. 주요 기능
 
-### 다채널 동시 보기 (NEW)
+### 사전 타임라인 AI 분석 및 12대 중과실 자동 검토
+- **열기 전 분석 선택**: 영상을 열기 전에 길이·프레임·가속기 기준으로 예상 소요 시간을 계산해 보여 주며, **분석 후 영상 열기** / **분석 없이 바로 열기**를 고를 수 있습니다.
+- **시각 분석 가능한 12대 중과실 자동 탐색**:
+  - **직접 탐지(10종)**: 신호위반, 중앙선 침범, 속도위반(+20km/h 참고), 앞지르기·끼어들기 위반, 철길건널목 통과 위반, 횡단보도 보행자 보호의무 위반, 보도 침범, 개문 발차(승객 추락방지), 어린이보호구역 안전운전의무 위반, 화물 적재불량·낙하물
+  - **간접 참고(1종) 및 충격 감지**: 음주·약물 운전 자체는 영상만으로 판별할 수 없어 급격한 지그재그 **사행 주행(참고)** 후보로 표시하며, 급격한 큰 소리+화면 충격은 **충격 의심** 후보로 함께 탐지합니다. (무면허 운전은 영상 판별 불가)
+- **다중 레인·겹침 후보 유지**: 같은 시점에 여러 차량이나 복수 법규 위반 의심이 겹쳐도 각 후보를 합치지 않고 타임라인(최대 3개 시각 레인 + 클릭 메뉴)과 **검토할 구간** 패널에 개별 유지합니다. 유형별 필터, 이전/다음 후보 이동, 명시적 **A–B로 설정**, **상세 검토**(워크벤치 AI 영역 자동 입력)를 지원합니다.
+
+### 전문 분석 워크벤치 (`Ctrl+F`) 및 개인정보 비식별
+- **6개 분석 탭**:
+  1. **위반 보조**: 12대 중과실 프리셋 10종 + **깜빡이·제동등** 점멸 주기 분석 + AI 자동 ROI/기준선 입력
+  2. **속도·거리 계측**: 도로 4점 호모그래피 항공뷰 보정 및 점선·규격 기반 주행 속도·거리 참고 계측
+  3. **음향 분석**: 급격한 큰 소리(경적·충돌 의심) 및 주파수 기반 이벤트 검토
+  4. **무결성 점검**: 블랙박스 OSD/연속성·프레임 이상 및 AI 합성·위변조 참고 지표 점검
+  5. **가림 처리**: YuNet 얼굴 자동 탐지 블러 및 지정 영역 번호판/인물 모자이크 MP4 반출 (**얼굴 블러** 단축 버튼 포함)
+  6. **참고자료 PDF**: 타임라인 후보·주요 프레임·계측 요약이 포함된 참고자료 PDF(오프라인 `Pretendard GOV` 폰트 임베드) 생성
+
+### 에디터형 멀티트랙 타임라인 및 탐색 패널
+- **6개 동기화 트랙**: `마커`(북마크·큰 소리) · `AI 의심` · `속도`(블랙박스 OSD/차선 추정 km/h) · `번호판` · `영상`(썸네일 스트립) · `소리`(음량 파형·충돌 피크)
+- **좌측 3탭 탐색 패널**: **큰 소리**(`N`/`Shift+N`, 1초 전 프리롤 점프) · **북마크**(`T`/`Ctrl+B`, `Alt+←`/`→`) · **검토할 구간**
+- **확대·맞춤**: 타임라인 마그네틱 확대/축소(`Ctrl+휠`, `+`/`-`) 및 전체 보기(`Z`)
+
+### 다채널 동시 보기
 - 파일 안에 비디오 스트림이 2개 이상이면 **모든 스트림을 한 화면에 동시에** 표시합니다.
 - 전방/후방/좌측/우측 측방 등 4채널 이상도 Uniform Grid로 자동 배치합니다.
 - 각 타일은 독립적으로 휠 확대/드래그 이동이 가능하며, `선택` 버튼으로 활성 채널을
@@ -137,6 +174,27 @@ C# WPF (.NET 10)로 작성된 Windows 데스크톱 미디어 분석 애플리케
 - 앱바의 🌙/☀ 버튼 또는 `Ctrl+D`로 즉시 전환, 설정은 다음 실행에도 유지
 - FHD/QHD/UHD 및 125~200% DPI에서 반응형 레이아웃
 
+### 내장 AI 모델 및 학습 데이터셋
+
+모든 AI 추론은 외부 통신 없이 오프라인 ONNX Runtime(DirectML / CPU)으로 실행되며, 앱과 설치 파일에는 **원본 학습 데이터셋(영상·이미지·라벨)이 포함되지 않고 학습된 추론용 `.onnx` 모델 파일 11개(10종)만 내장**됩니다.
+
+> **AI Hub 데이터셋 고지:** **본 모델은 한국지능정보사회진흥원의 Aihub 의 데이터셋을 학습한 결과물임을 고지합니다.**
+
+| 구분 | 모델 파일 | 기반 구조 | 역할 | 학습·검증 데이터셋 | 라이선스 |
+|---|---|---|---|---|---|
+| 공개 모델 | `yolo-v9-t-512-license-plates-end2end.onnx` | YOLOv9t (open-image-models 0.6.0) | 차량·이륜차 번호판 탐지 | 공개 번호판 데이터셋 배포 가중치 | MIT |
+| 공개 모델 | `realesr_general_x4v3.onnx` | Real-ESRGAN Compact x4v3 | 번호판 4배 초해상도 보정 | DF2K / OST 배포 가중치 | BSD-3-Clause |
+| 공개 모델 | `korean_ppocrv5_mobile_rec.onnx` + `korean_ppocrv5_dict.txt` | PaddleOCR PP-OCRv5 Mobile | 한국어 번호판·OSD 문자 인식(OCR) | 한국어 문자 인식 데이터셋 배포 가중치 | Apache-2.0 |
+| 공개 모델 | `yolox_nano.onnx` | Megvii YOLOX-Nano 0.1.1rc0 | 일반 보행자·차량 객체 감지(폴백) | MS COCO 2017 배포 가중치 | Apache-2.0 |
+| 공개 모델 | `face_detection_yunet_2023mar.onnx` | OpenCV Zoo YuNet 2023mar | 개인정보 비식별용 얼굴 탐지 | WIDER FACE 배포 가중치 | MIT |
+| 한국 도로 모델 | `ftv_kr_road.onnx` | YOLOX-Tiny (`v3`, 960×960) | 신호등 상태(적/황/녹/좌회전)·차량·보행자·속도표지 | AI Hub **188**(신호등-도로표지판 인지 영상 수도권) 학습 · **187**(비수도권) 검증 | Apache-2.0 / GPL-3.0 |
+| 한국 도로 모델 | `ftv_kr_road_scene.onnx` | 경량 8채널 세그멘테이션 CNN (`v3`, 512×288) | 차선 색상(백/황/청)·실선/점선·정지선·횡단보도 영역 | AI Hub **196·197**(차선·횡단보도·정지선 인지 영상 주·야간) | GPL-3.0 |
+| 한국 도로 모델 | `ftv_kr_road_debris.onnx` | YOLOX-Tiny (`v3`, 640×640) | 도로 위 정적 장애물·낙하물 감지 | AI Hub **178·179**(이상물체/도로 위 장애물 인지 영상) | Apache-2.0 / GPL-3.0 |
+| 한국 도로 모델 | `ftv_kr_road_landmark.onnx` | YOLOX-Tiny (`v3`, 640×640) | 어린이보호구역·속도제한·진로변경제한선·유턴 노면표시 | AI Hub **654**(도로 로드마크 인식 주행 영상) | Apache-2.0 / GPL-3.0 |
+| 한국 도로 모델 | `ftv_kr_cargo_hazard.onnx` | YOLOX-Tiny (`v3`, 640×640) | 화물 적재불량·과적 차량 감지 | AI Hub **530**(과적차량 도로 위험 데이터) | Apache-2.0 / GPL-3.0 |
+
+- 한국 도로 모델 5종은 정성·리콜 확인 시 AI Hub **71944**(교통법규 위반 상황 업사이클링) 검증 이미지를 함께 활용해 평가했으며, 필요 시 `FTV_KR_*` 환경변수 또는 `%LOCALAPPDATA%\FreedomToVideo\Models\` 경로로 사용자 모델을 우선 적용할 수 있습니다.
+
 ---
 
 ## 2. 지원 포맷
@@ -155,11 +213,11 @@ C# WPF (.NET 10)로 작성된 Windows 데스크톱 미디어 분석 애플리케
 ## 3. 빠른 시작
 
 ### 요구 사항
-- Windows 11 또는 .NET 10 지원 목록에 있는 Windows 10 LTSC/Enterprise 에디션. [Microsoft 지원 OS 목록](https://github.com/dotnet/core/blob/main/release-notes/10.0/supported-os.md)
-- 설치 프로그램의 최소 빌드는 1607(Build 14393)입니다. 1803과 20H2에서 수정된 .NET 10 배포본의 실기 검증이 남아 있습니다. 1903 미만에서는 AI 기능이
+- **64비트(x64) Windows 11** 또는 .NET 10 지원 목록에 있는 64비트 Windows 10 LTSC/Enterprise 에디션. [Microsoft 지원 OS 목록](https://github.com/dotnet/core/blob/main/release-notes/10.0/supported-os.md)
+- 설치 프로그램의 최소 빌드는 1607(Build 14393)이며 64비트 OS 전용입니다. 1803과 20H2에서 수정된 .NET 10 배포본의 실기 검증이 남아 있습니다. 1903 미만에서는 AI 기능이
   GPU/NPU 가속 없이 CPU로 동작합니다. 자세한 내용과 탐색 진단: [docs/WINDOWS10.md](docs/WINDOWS10.md)
 - .NET 10 런타임 (앱에 포함, 별도 설치 불필요)
-- VC++ 2015-2022 재배포 패키지 (없거나 오래됐으면 설치 파일이 자동 설치)
+- VC++ 2015-2022 재배포 패키지 x64 (없거나 오래됐으면 설치 파일이 자동 설치)
 - 빌드 PC는 `global.json`에 고정된 .NET SDK 10.0.402와 Inno Setup 6이 필요합니다. Inno Setup은 설치 파일 생성에 사용합니다.
 
 ### 의존성 파일 받기 (저장소를 처음 받은 뒤 1회)
@@ -175,7 +233,7 @@ cd <저장소 폴더>
 # 빌드·실행에 필요한 DLL/모델/설치 구성요소 받기 (약 300MB)
 powershell -ExecutionPolicy Bypass -File .\build\Get-Dependencies.ps1
 
-# (선택) 인터넷이 없는 PC에서 빌드할 때 필요한 NuGet 패키지까지 받기 (추가 약 650MB)
+# (선택) 인터넷이 없는 PC에서 빌드할 때 필요한 NuGet 패키지까지 받기 (추가 약 570MB)
 powershell -ExecutionPolicy Bypass -File .\build\Get-Dependencies.ps1 -IncludeNuGet
 
 # 이미 받아 둔 파일만 검사 (다운로드 없음)
@@ -184,16 +242,17 @@ powershell -ExecutionPolicy Bypass -File .\build\Get-Dependencies.ps1 -VerifyOnl
 
 | 받는 파일 | 위치 | 배포처 | 라이선스 |
 |---|---|---|---|
-| FFmpeg n9.0.2 (x64), n6.0 (x86) GPL shared | `third_party/native/{x64,x86}/ffmpeg` | BtbN / sudo-nautilus FFmpeg-Builds (GitHub, 날짜 고정 빌드) | GPL-3.0 |
-| LibVLC 3.0.24 + 플러그인 | `third_party/native/{x64,x86}/libvlc` | nuget.org `VideoLAN.LibVLC.Windows` | LGPL-2.1 |
-| MediaInfoLib 26.10 | `third_party/native/{x64,x86}/mediainfo` | nuget.org `MediaInfo.Core.Native` | BSD-2-Clause |
-| AI 모델 6종 (번호판·OCR·초해상도·도로 객체·얼굴) | `third_party/native/models` | GitHub / Hugging Face 원 저자 배포본 | MIT / Apache-2.0 / BSD-3 |
-| VC++ 재배포 패키지 x64/x86 | `third_party/installer` | Microsoft (aka.ms) | Microsoft 재배포 라이선스 |
-| NuGet 패키지 44개 (`-IncludeNuGet`, .NET 10 대상·런타임 팩 포함) | `third_party/nuget` | nuget.org | 각 패키지 라이선스 |
+| FFmpeg n9.0.2 (x64) GPL shared | `third_party/native/x64/ffmpeg` | BtbN FFmpeg-Builds (GitHub, 날짜 고정 빌드) | GPL-3.0 |
+| LibVLC 3.0.24 + 경량 플러그인 | `third_party/native/x64/libvlc` | nuget.org `VideoLAN.LibVLC.Windows` | LGPL-2.1 |
+| MediaInfoLib 26.10 | `third_party/native/x64/mediainfo` | nuget.org `MediaInfo.Core.Native` | BSD-2-Clause |
+| AI 모델 11개 파일 (공개 6개 + 한국 교통위반 내장 5개) | `third_party/native/models` | GitHub / Hugging Face 원 저자 배포본 (`ftv_kr_*.onnx` 5종은 `local` 항목) | MIT / Apache-2.0 / BSD-3 / GPL-3.0 |
+| VC++ 재배포 패키지 (x64) | `third_party/installer` | Microsoft (aka.ms) | Microsoft 재배포 라이선스 |
+| NuGet 패키지 42개 (`-IncludeNuGet`, .NET 10 대상·x64 런타임 팩 포함) | `third_party/nuget` | nuget.org | 각 패키지 라이선스 |
 
 - 받은 파일은 모두 `build/dependencies.lock.json`에 기록된 **SHA-256 해시와 대조**합니다.
   값이 다르면 빌드를 멈춥니다. VC++ 재배포 패키지만은 Microsoft가 같은 주소에서
-  새 버전으로 바꾸기 때문에 다를 때 경고만 합니다.
+  새 버전으로 바꾸기 때문에 다를 때 경고만 하며, 한국 도로 내장 모델(`ftv_kr_*.onnx`, `local` 항목)은
+  파일이 있을 때 SHA-256을 엄격히 검증하고 없을 때는 경고 후 건너뜁니다.
 - 이미 있는 파일은 다시 받지 않습니다. 새로 받으려면 `-Force`를 붙이세요.
 - Microsoft DirectML 패키지(`microsoft.ai.directml`)는 독점 DLL이 들어 있어 이 저장소와
   설치 파일 어디에도 재배포하지 않습니다. 빌드할 때는 nuget.org에서 받고,
@@ -202,7 +261,7 @@ powershell -ExecutionPolicy Bypass -File .\build\Get-Dependencies.ps1 -VerifyOnl
 
 ### 실행 파일 빌드
 ```powershell
-# 전체 릴리스 (x64 + x86 + SBOM + PDF + 통합 설치 파일)
+# 전체 릴리스 (64비트 x64 앱 + SBOM + PDF + 오프라인 설치 파일)
 powershell -ExecutionPolicy Bypass -File .\build\Build-Release.ps1 -Version 1.0.0
 
 # 네트워크가 없는 빌드 PC (먼저 온라인 PC에서 Get-Dependencies.ps1 -IncludeNuGet 후 폴더째 복사)
@@ -219,7 +278,6 @@ powershell -ExecutionPolicy Bypass -File .\build\Build-Release.ps1 -SkipInstalle
 ```
 artifacts/
 ├─ publish/x64/                  FreedomToVideo.exe + x64 네이티브
-├─ publish/x86/                  FreedomToVideo.exe + x86 네이티브
 ├─ sbom/sbom.json                CycloneDX 1.5 JSON
 ├─ sbom/sbom.xml                 CycloneDX 1.5 XML
 ├─ sbom/SBOM_Report_영상에자유를.pdf
@@ -228,11 +286,10 @@ artifacts/
 └─ SHA256SUMS.txt
 ```
 
-### 통합 설치 파일
+### 오프라인 설치 파일 (64비트 x64)
 `FreedomToVideo_Setup.exe` 하나로:
-- **64비트 OS** → x64 바이너리 + x64 VLC/FFmpeg/MediaInfo
-- **32비트 OS** → x86 바이너리 + x86 VLC/FFmpeg/MediaInfo
-- VC++ 및 Self-contained .NET 10 오프라인 런타임 내장 (필요 시 VC++ 자동 설치)
+- **64비트 Windows** → x64 앱 + x64 FFmpeg/LibVLC/MediaInfo
+- VC++ (x64) 및 Self-contained .NET 10 오프라인 런타임 내장 (필요 시 VC++ 자동 설치)
 - 설치 중 외부 다운로드 없음
 - 설치 경로: `C:\Program Files\FreedomToVideo` (영문 고정)
   - 기존 한글 경로 설치본이 있으면 새 영문 경로로 설치됩니다.
@@ -243,8 +300,7 @@ artifacts/
     **설정 → 앱 → 기본 앱**에서 `Freedom to Video`를 선택하면 됩니다.
   - 등록은 설치 마법사의 `파일 연결` 작업을 체크한 경우에만 적용됩니다.
 
-> 설치 파일은 308MB 내외이며, x86/x64 Self-contained 앱과 경량 VLC 플러그인, 두 아키텍처의
-> FFmpeg, MediaInfo, 오프라인 AI 모델, VC++ 오프라인 설치 파일을 모두 포함합니다.
+> 설치 파일(`FreedomToVideo_Setup.exe` 및 `FreedomToVideo_Test_x64.exe`)은 **약 200MB**(209,693,000바이트)이며, 64비트 Self-contained .NET 10 앱과 경량 LibVLC 플러그인, x64 FFmpeg·MediaInfo, 오프라인 AI 모델 11개(FP16 가중치 패킹을 적용한 한국 도로 모델 포함), VC++ x64 오프라인 설치 파일을 모두 포함합니다.
 
 ---
 
@@ -252,30 +308,28 @@ artifacts/
 
 | 기능 | 단축키 |
 |---|---|
-| 열기 | `Ctrl+O` |
-| 가장 최근 영상 열기 | `Ctrl+Shift+O` |
-| 재생/일시정지 / 정지 | `Space` 또는 `K` / `S` |
-| 느리게 / 빠르게 | `J` / `L` |
-| 음소거 / 음량 | `M` / `↑`·`↓` |
+| 열기 / 가장 최근 영상 열기 | `Ctrl+O` / `Ctrl+Shift+O` |
+| 재생·일시정지 / 정지 | `Space` 또는 `K` / `S` |
+| 느리게 / 빠르게 / 1배속 초기화 | `J` / `L` / `Ctrl+0` |
+| 음소거 / 음량 ±5% | `M` / `↑`·`↓` |
 | 이전/다음 프레임 | `,` 또는 `E` / `.` 또는 `F` |
 | 이전/다음 키프레임 | `Shift+←` / `Shift+→` |
-| ±1~5초 | `1`~`5` / `Shift+1`~`Shift+5` 또는 `Alt+1`~`Alt+5` |
-| 기본 이동 단위만큼 이동 | `←` / `→` (콤보박스에서 1~5초 선택) |
-| 10초 이동 / 처음·끝 | `PageUp` / `PageDown` · `Home` / `End` |
-| 줌 초기화 | `0` |
-| A-B 구간 드래그 선택 | 타임라인에서 `Shift`+마우스 드래그 |
-| 타임라인 휠 이동 | 타임라인 위에서 마우스 휠 |
-| 프레임 캡처 | `C` 또는 `Ctrl+S` |
-| A 지점 설정 / B 지점 설정 / A-B 반복 | `A` 또는 `[` / `B` 또는 `]` / `R` 또는 `\` |
-| 구간 저장 | `Ctrl+Shift+S` |
+| ±1~5초 / 기본 단위 이동 | `1`~`5` · `Shift+1`~`5` 또는 `Alt+1`~`5` / `←`·`→` |
+| 10초 이동 / 처음·끝 / 폴더 이전·다음 영상 | `PageUp`·`PageDown` / `Home`·`End` / `Alt+PageUp`·`Alt+PageDown` |
+| 시간·프레임 직접 이동 | `Ctrl+G` |
+| 북마크 추가 / 이전·다음 북마크 | `T` 또는 `Ctrl+B` / `Alt+←`·`Alt+→` |
+| 다음/이전 큰 소리 지점 | `N` / `Shift+N` |
+| 타임라인 확대·축소 / 전체 보기 | `Ctrl+휠` 또는 `+`·`-` / `Z` |
+| 타임라인 휠 이동 / 화면 줌 초기화 | 타임라인 위에서 마우스 휠 / `0` |
+| A–B 지점 설정 / A–B 반복 / 타임라인 드래그 | `A` 또는 `[` · `B` 또는 `]` / `R` 또는 `\` / `Shift+드래그` |
+| 프레임 캡처 저장 / 클립보드 복사 / 구간 저장 | `C` 또는 `Ctrl+S` / `Ctrl+C` / `Ctrl+Shift+S` |
+| 번호판 AI 읽기 / 전문 분석 워크벤치 | `Ctrl+L` / `Ctrl+F` |
+| 영상 보정 팝업 / 90° 회전 / 회전·반전 초기화 | `Ctrl+K` / `Ctrl+R` / `Ctrl+Shift+R` |
+| 좌우 반전 / 상하 반전 | `H` / `V` |
 | 채널 선택 / 채널 순환 | `Ctrl+1`~`Ctrl+4` / `Ctrl+←`·`Ctrl+→` |
-| 색상 조절 팝업 | `Ctrl+K` |
-| 메타데이터 창 | `Ctrl+M` |
-| 엔진 전환 | `Ctrl+E` |
-| 전체 화면 | `F11` |
-| 라이트/다크 모드 | `Ctrl+D` |
+| 메타데이터 창 / 엔진 전환(전문가 모드) | `Ctrl+M` / `Ctrl+E` |
+| 전체 화면 / 라이트·다크 모드 | `F11` (`Esc` 종료) / `Ctrl+D` |
 | 단축키 도움말 | `F1` |
-| 전체 화면 종료 / 2분할 해제 | `Esc` |
 
 앱 실행 중 **`F1`** 을 누르면 동일한 단축키 목록을 KRDS 모달로 확인할 수 있습니다.
 
@@ -301,35 +355,43 @@ powershell -ExecutionPolicy Bypass -File .\build\Test-SeekAutomation.ps1 `
 FreedomToVideo.sln
 src/
   FreedomToVideo.App/               WPF 애플리케이션 (net10.0-windows)
-    Controls/ZoomPanVideoContainer.cs
-    Engines/                        IMediaPlayerEngine, Flyleaf/VLC 엔진, 라우터
-    Media/                          NAL 카빙, FFmpeg/FFprobe, 해시, 포맷 전처리
-    Models/                         메타데이터, 색상 조절, 캡처 모델
-    Resources/                      Strings.ko-KR.xaml, Strings.en-US.xaml
-    Services/                       언어/설정/토스트/PDF/네이티브 부트스트랩
-    Themes/KrdsTheme.xaml           KRDS 라이트 토큰 + Material Design 브리지 스타일
-    Themes/KrdsDarkColors.xaml      KRDS 다크 토큰 오버라이드
+    AI/                             번호판 탐지/OCR/초해상도, 얼굴(YuNet), 한국 도로 5종 모델 로더, NPU/DirectML 가속
     Assets/Fonts/                   Pretendard GOV OTF (오프라인 임베드)
-    ViewModels/                     Main/Channel/Metadata VM
-    Views/                          MainWindow, AboutWindow, MetadataWindow, PreprocessWindow, ToastWindow
+    Controls/                       TimelineTracksControl(멀티트랙), ZoomPanVideoContainer(줌/팬)
+    Engines/                        IMediaPlayerEngine, Flyleaf/VLC 엔진, 라우터
+    Forensics/                      12대 중과실 자동 스캔/보조, 호모그래피 속도 계측, 음향·위변조 점검, 비식별화, PDF 반출
+    Media/                          NAL 카빙, FFmpeg/FFprobe, 해시, 썸네일, 큰 소리 분석, 손상 복구
+    Models/                         메타데이터, 색상 보정, 캡처, 북마크·마커 모델
+    Resources/                      Strings.ko-KR.xaml, Strings.en-US.xaml
+    Services/                       언어/설정/토스트/PDF/진단 신고/네이티브 부트스트랩/학술 근거
+    Themes/                         KrdsTheme.xaml, KrdsDarkColors.xaml, KrdsIcons.xaml
+    ViewModels/                     MainViewModel(AutoViolation 포함), ChannelView, MetadataViewModel
+    Views/                          MainWindow, TimelineAnalysisPromptWindow, ForensicWorkbenchWindow,
+                                    PlateInspectorWindow, RedactionExportWindow, AutomaticPersonRedactionWindow,
+                                    DiagnosticReportWindow, MetadataWindow, RepairVideoWindow, AboutWindow 등
+    licenses/                       오픈소스 라이선스 및 THIRD-PARTY-NOTICES.md
   FreedomToVideo.SbomTool/          CycloneDX 1.5 JSON/XML + PDF 생성기
 build/
   Build-Release.ps1                 원클릭 릴리스
   Get-Dependencies.ps1              외부 DLL/모델/NuGet 다운로드 + SHA-256 검증 (클론 후 1회)
   dependencies.lock.json            의존성 파일 해시 목록
   Prepare-Native.ps1                네이티브 페이로드 다운로드·정리 (Get-Dependencies가 호출)
-  Installer.iss                     Inno Setup 6 통합 설치 스크립트
+  Installer.iss                     Inno Setup 6 64비트(x64) 설치 스크립트
+  Test-ForensicSuite.ps1            포렌식·12대 중과실 회귀 테스트
+  Test-KoreanPlates.ps1             한국 번호판 인식 벤치마크
   Test-SeekAutomation.ps1           UI Automation 기반 탐색/A-B 회귀 테스트
+  Test-DashcamProfile.ps1           블랙박스 프로파일링 테스트
   native-dependencies.json          네이티브 SBOM 구성요소
   NuGet.Offline.config              오프라인 NuGet 소스
-third_party/                        (Git 제외 — Get-Dependencies.ps1로 받음)
-  native/{x64,x86}/                 FFmpeg, LibVLC, MediaInfo
-  native/models/                    AI 모델 (ONNX)
-  installer/                        VC++ 재배포 설치 파일
+tests/                              autoscan(실앱 스냅샷/UI 감사/회귀), forensics, korean_plates, profiling
+third_party/                        (Git 제외 — Get-Dependencies.ps1로 받음, 로컬 한국 도로 모델 포함)
+  native/x64/                       FFmpeg, LibVLC, MediaInfo
+  native/models/                    AI 모델 11개 (ONNX + 사전)
+  installer/                        VC++ x64 재배포 설치 파일
   nuget/                            오프라인 NuGet 패키지 (-IncludeNuGet)
 artifacts/                          빌드 산출물
 .tools/                             (선택) 오프라인 Inno Setup 6 / CycloneDX CLI
-docs/                               아키텍처, 인터페이스 및 Windows 호환성
+docs/                               아키텍처, 가이드 이미지(readme-images/), 인터페이스 및 Windows 호환성
 ```
 
 ---
@@ -346,14 +408,21 @@ docs/                               아키텍처, 인터페이스 및 Windows �
   │    ├─ TAT/JDR/손상 → NAL 카빙 → MP4 결합
   │    └─ MD5/SHA-256 + MediaInfo/FFprobe 메타데이터
   │
+  ├─ Stage 1: 사전 타임라인 AI 분석 선택 (예상 시간 안내)
+  │    └─ 12대 중과실 11개 항목(직접 10종 + 사행 주행 참고) · 충격 · 음량 스캔
+  │
   ├─ Stage 2 Router
   │    ├─ Engine A (Flyleaf/FFmpeg, GPU 디코딩)
-  │    └─ Engine B (LibVLC, 손상 복구) ← 실패 시 자동 폴백
+  │    └─ Engine B (LibVLC, 손상 복구) ← 실패 시 자동 폴백 / 호환 전환
   │
-  ├─ ChannelGrid: 모든 비디오 스트림을 개별 엔진으로 동시 표시
-  ├─ ZoomPanVideoContainer: 휠 커서 중심 1.0x~15.0x + 드래그 팬
-  ├─ A-B 반복 / 구간 저장 / 색상 조절 / 캡처 / 토스트
-  └─ SBOM PDF + 메타데이터 PDF (오프라인 폰트)
+  ├─ Main Workspace
+  │    ├─ ChannelGrid + ZoomPanVideoContainer (다채널 + 1.0x~15.0x 줌/팬)
+  │    ├─ TimelineTracksControl (마커 · AI 의심 다중 레인 · 속도 · 번호판 · 썸네일 · 소리)
+  │    └─ Navigator (큰 소리 · 북마크 · 검토할 구간) + 번호판/영상보정 패널
+  │
+  └─ Forensic Workbench (Ctrl+F) & Export
+       ├─ 12대 중과실 보조 · 4점 호모그래피 · 음향 · 위변조 참고 · 얼굴/번호판 모자이크 MP4
+       └─ SBOM PDF + 메타데이터 PDF + 참고자료 PDF (오프라인 폰트)
 ```
 
 ### 원본 무결성
@@ -396,7 +465,9 @@ NPU 사용에는 Windows에서 감지되는 DirectML 호환 장치와 드라이�
 ## 8. 오프라인 보장
 
 - 앱/엔진/SBOM 생성기는 네트워크 API를 호출하지 않습니다.
-- About 창의 이메일 링크는 사용자가 클릭할 때만 기본 메일 앱을 엽니다.
+- 오류 안내 또는 **도움말 → 진단 및 오류 신고**에서 수신자, 이용 목적, 포함 항목, 보관 안내를 확인할 수 있습니다. 진단 정보에는 앱·Windows 버전, 오류 시각, 예외 코드와 관련 메서드가 포함됩니다. 영상, 파일 경로, 원본 로그는 제외합니다.
+- 고지 내용을 확인하면 **메일 초안 열기**를 사용할 수 있습니다. 발신 이메일 주소는 발송 시 수신자에게 전달됩니다. 내용 확인과 발송은 메일 앱에서 진행합니다. 메일 앱을 열 수 없으면 **진단 정보 복사**를 사용할 수 있습니다. 신고를 건너뛰어도 앱 기능을 계속 이용할 수 있습니다.
+- 개발자는 수신한 오류 신고 메일과 진단 정보를 오류 처리 완료 후 최대 30일 보관한 뒤 삭제합니다. 앱은 최근 진단 기록 1건을 사용자 PC의 로그 폴더에 보관하고 새 진단으로 덮어씁니다.
 - 설치 파일은 VC++/.NET 오프라인 설치 파일을 내장합니다.
 - 오프라인 빌드: `-Offline`은 `third_party/native`, `third_party/nuget`,
   `third_party/installer`만 사용하며, 누락 시 즉시 실패합니다.
@@ -420,9 +491,6 @@ GPL-3.0 제6조에 따라 전체 소스코드와 빌드/패키징 스크립트�
 
 ## 10. 알려진 제한
 
-- **x86의 Engine A**: Flyleaf 3.11은 FFmpeg 9(avcodec-63) ABI를 요구하지만 공개된
-  Windows 32비트 FFmpeg 9 빌드가 없습니다. 따라서 x86 빌드에서는 정밀 엔진을 자동으로
-  비활성화하고 VLC 엔진으로 재생합니다. x86용 FFmpeg 6은 리먹싱/카빙/FFprobe에 사용합니다.
 - **Flyleaf 감마**: Flyleaf GPU 필터는 밝기/대비/채도/색조를 지원하며 감마는 VLC 엔진에서만
   적용됩니다.
 - **A-B 구간 저장**: 스트림 복사 모드에서는 시작 지점이 가장 가까운 키프레임일 수 있습니다.
@@ -450,4 +518,4 @@ GPL-3.0 제6조에 따라 전체 소스코드와 빌드/패키징 스크립트�
 
 - `main` 푸시와 `main` 대상 Pull Request에서 Windows 빌드, 영상 분석 회귀 테스트, 한국 번호판 벤치마크를 실행합니다. `README.md`나 `docs/`만 바꾼 경우에는 실행하지 않습니다.
 - **Actions → Windows CI and delivery → Run workflow**에서 설치 패키지 생성을 시험할 수 있습니다. 결과는 실행 화면의 **Artifacts**에 14일간 보관합니다.
-- `v1.2.3` 형식의 버전 태그를 푸시하면 같은 테스트를 통과한 뒤 x64/x86 통합 EXE, x64 테스트 EXE, 아키텍처별 SBOM과 SHA-256 체크섬을 GitHub Releases 초안에 첨부합니다. 초안을 게시하면 README의 다운로드 링크에서 받을 수 있습니다.
+- `v1.2.3` 형식의 버전 태그를 푸시하면 같은 테스트를 통과한 뒤 64비트(x64) 정식 EXE, x64 테스트 EXE, x64 SBOM과 SHA-256 체크섬을 GitHub Releases 초안에 첨부합니다. 초안을 게시하면 README의 다운로드 링크에서 받을 수 있습니다.

@@ -6,7 +6,7 @@
   [지원 OS 목록](https://github.com/dotnet/core/blob/main/release-notes/10.0/supported-os.md)을 참고하세요.
 - 설치 프로그램의 최소 빌드는 **Windows 10 1607 (Build 14393)** 입니다. 이 값은 설치 프로그램의 진입 기준입니다.
 - **Windows 10 1803 (Build 17134)** 은 Microsoft의 .NET 10 지원 목록에 없으며, 새 배포본의 실기 검증이 남아 있습니다.
-- 32비트 Windows 10은 x86 빌드로 설치됩니다.
+- 현재 공식 배포는 **64비트(x64) Windows** 전용입니다.
 
 ## Windows 10 20H2에서 시작 직후 종료되는 경우
 

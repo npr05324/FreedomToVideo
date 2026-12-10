@@ -174,24 +174,24 @@ ChannelView { Track, Engine, Surface, IsActive, Badge }
 ```
 Build-Release.ps1
   ├─ Prepare-Native.ps1 (오프라인 페이로드 검증)
-  ├─ dotnet restore -p:Platform
-  ├─ dotnet publish x64/x86 (framework-dependent)
+  ├─ dotnet restore -p:Platform=x64
+  ├─ dotnet publish x64 (self-contained win-x64)
   ├─ CycloneDX CLI (로컬 도구) → bom.json
   ├─ SbomTool: NuGet assets + native manifest 병합
   │     ├─ sbom.json (CycloneDX 1.5)
   │     ├─ sbom.xml
-  │     └─ SBOM_Report_영상에자유를.pdf (PDFsharp, 맑은 고딕 임베드)
+  │     └─ SBOM_Report_영상에자유를.pdf (PDFsharp, 오프라인 폰트 임베드)
   └─ ISCC Installer.iss
-        ├─ x64/x86 분기 설치
-        ├─ VC_redist / .NET Desktop Runtime 오프라인 자동 설치
+        ├─ x64 전용 설치 (64비트 Windows)
+        ├─ VC_redist.x64 / .NET Desktop Runtime 오프라인 자동 설치
         └─ FreedomToVideo_Setup.exe
 ```
 
 - `native-dependencies.json`이 FFmpeg/LibVLC/MediaInfo/.NET/VC++/Inno/CycloneDX를
   SBOM에 명시합니다.
 - CycloneDX CLI를 사용할 수 없으면 내장 생성기가 동일 규격을 생성합니다.
-- 설치 파일은 `ArchitecturesAllowed=x86 x64`,
-  `ArchitecturesInstallIn64BitMode=x64`로 단일 EXE에서 분기합니다.
+- 설치 파일은 `ArchitecturesAllowed=x64os`,
+  `ArchitecturesInstallIn64BitMode=x64os`로 64비트 Windows 전용 오프라인 설치 파일만 생성합니다.
 
 ---
 
