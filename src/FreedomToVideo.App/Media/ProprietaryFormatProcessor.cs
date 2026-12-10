@@ -125,14 +125,14 @@ public sealed class ProprietaryFormatProcessor
 
             if (probe.IsProprietaryContainer || probe.IsRawElementaryStream || !probe.IsSupported)
             {
-                progress?.Report(new ProcessingProgress { Percent = 5, StatusKey = "L.Carving", Detail = "Scanning NAL units..." });
+                progress?.Report(new ProcessingProgress { Percent = 5, StatusKey = "L.Carving", Detail = LanguageManager.Pick("영상 데이터 조각(NAL) 찾는 중…", "Scanning video data units (NAL)…") });
                 carving = await _carver.CarveAsync(inputPath, workDir, progress, cancellationToken).ConfigureAwait(false);
                 carved = carving.Success;
             }
 
             if (carved && carving is not null)
             {
-                progress?.Report(new ProcessingProgress { Percent = 50, StatusKey = "L.Remuxing", Detail = "Muxing carved streams..." });
+                progress?.Report(new ProcessingProgress { Percent = 50, StatusKey = "L.Remuxing", Detail = LanguageManager.Pick("찾은 영상 데이터를 파일로 묶는 중…", "Packing the recovered streams…") });
                 bool muxed = await MuxChannelsAsync(carving, output, durationMs, progress, cancellationToken).ConfigureAwait(false);
                 if (muxed)
                 {
@@ -151,7 +151,7 @@ public sealed class ProprietaryFormatProcessor
             string? demuxer = probe.SuggestedDemuxer;
             if (!string.IsNullOrEmpty(demuxer) || probe.IsSupported)
             {
-                progress?.Report(new ProcessingProgress { Percent = 55, StatusKey = "L.Remuxing", Detail = "Stream copy remux..." });
+                progress?.Report(new ProcessingProgress { Percent = 55, StatusKey = "L.Remuxing", Detail = LanguageManager.Pick("화질 손실 없이 MP4로 옮기는 중…", "Copying streams into MP4 without quality loss…") });
                 var remux = await RemuxAsync(inputPath, output, demuxer, durationMs, ignoreErrors: true, progress, cancellationToken)
                     .ConfigureAwait(false);
                 if (remux.Success)
@@ -256,7 +256,7 @@ public sealed class ProprietaryFormatProcessor
         CancellationToken cancellationToken = default)
     {
         FormatProbeResult probe = await ProbeAsync(inputPath, cancellationToken).ConfigureAwait(false);
-        progress?.Report(new ProcessingProgress { Percent = 5, StatusKey = "L.Remuxing", Detail = "Preparing lossless MP4..." });
+        progress?.Report(new ProcessingProgress { Percent = 5, StatusKey = "L.Remuxing", Detail = LanguageManager.Pick("무손실 MP4 준비 중…", "Preparing a lossless MP4…") });
 
         if (probe.RequiresPreprocessing && !probe.IsRawElementaryStream && probe.SuggestedDemuxer.Length == 0)
         {
@@ -357,7 +357,7 @@ public sealed class ProprietaryFormatProcessor
         // Fallback re-encode. Try NVIDIA NVENC, then Intel Quick Sync, then the
         // bundled GPL x264 encoder. This is the only place where GPU encoding is
         // relevant; playback already uses D3D11VA/DXVA2 hardware decoding.
-        progress?.Report(new ProcessingProgress { Percent = 25, StatusKey = "L.SegmentEncoding", Detail = "Re-encoding segment..." });
+        progress?.Report(new ProcessingProgress { Percent = 25, StatusKey = "L.SegmentEncoding", Detail = LanguageManager.Pick("구간 다시 인코딩 중…", "Re-encoding the segment…") });
         var encoders = new (string Name, string[] Options)[]
         {
             ("h264_nvenc", new[] { "-preset", "p4", "-rc", "vbr", "-cq", "19", "-b:v", "0" }),

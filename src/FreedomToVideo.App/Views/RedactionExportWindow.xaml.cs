@@ -96,28 +96,28 @@ public partial class RedactionExportWindow : Window
 
         if (_kind == RedactionExportKind.SelectRegions)
         {
-            HeaderTitleText.Text = "추가로 가릴 영역 지정";
+            HeaderTitleText.Text = LanguageManager.Pick("추가로 가릴 영역 지정", "Mark more areas to mask");
             ChkTrackMotion.Visibility = Visibility.Collapsed;
             ChkStripAudio.Visibility = Visibility.Collapsed;
             StyleCombo.Visibility = Visibility.Collapsed;
             BlurStrengthPanel.Visibility = Visibility.Collapsed;
-            ExportPrimaryButton.Content = "영역 적용";
+            ExportPrimaryButton.Content = LanguageManager.Pick("영역 적용", "Apply areas");
         }
         else if (_kind == RedactionExportKind.ImageCapture)
         {
-            HeaderTitleText.Text = "사진에 블러 적용";
+            HeaderTitleText.Text = LanguageManager.Pick("사진 개인정보 가리기", "Mask private details in a still image");
             ChkTrackMotion.Visibility = Visibility.Collapsed;
             ChkStripAudio.Visibility = Visibility.Collapsed;
-            ExportPrimaryButton.Content = $"블러 적용 사진({_imageFormat.ToDisplayName()}) 저장";
+            ExportPrimaryButton.Content = LanguageManager.Pick($"사진 저장 ({_imageFormat.ToDisplayName()})", $"Save image ({_imageFormat.ToDisplayName()})");
         }
         else
         {
-            HeaderTitleText.Text = $"구간에 블러 적용 ({_startMs / 1000.0:0.0}초 ~ {_endMs / 1000.0:0.0}초)";
+            HeaderTitleText.Text = LanguageManager.Pick("영상 구간 개인정보 가리기", "Mask private details in a video segment");
             ChkTrackMotion.Visibility = Visibility.Visible;
             ChkStripAudio.Visibility = Visibility.Visible;
             ExportPrimaryButton.Content = _multiChannels is { Count: > 1 }
-                ? $"분할 영상({_multiChannels.Count}채널) 저장"
-                : "블러 적용 구간 저장";
+                ? LanguageManager.Pick($"분할 영상({_multiChannels.Count}채널) 저장", $"Save split view ({_multiChannels.Count} channels)")
+                : LanguageManager.Pick("영상 구간 저장", "Save segment");
         }
 
         Loaded += (_, _) =>
@@ -173,7 +173,7 @@ public partial class RedactionExportWindow : Window
 
     private async void AutoDetect_Click(object sender, RoutedEventArgs e)
     {
-        SetOperationBusy(true, "가릴 대상 찾는 중…");
+        SetOperationBusy(true, LanguageManager.Pick("가릴 대상 찾는 중…", "Finding things to mask…"));
         try
         {
             CancellationToken ct = ResetToken();
@@ -197,7 +197,7 @@ public partial class RedactionExportWindow : Window
             }
             RefreshUi();
             ToastService.Instance.Show(
-                found.Count > 0 ? $"AI가 비식별 후보 {found.Count}개를 추가했습니다." : "자동 탐지된 후보가 없습니다. 마우스로 직접 드래그해 주세요.",
+                found.Count > 0 ? LanguageManager.Pick($"AI가 비식별 후보 {found.Count}개를 추가했습니다.", $"AI added {found.Count} area(s) to mask.") : LanguageManager.Pick("자동 탐지된 후보가 없습니다. 마우스로 직접 드래그해 주세요.", "Nothing was detected. Drag with the mouse to add areas."),
                 found.Count > 0 ? ToastKind.Success : ToastKind.Info);
         }
         catch (OperationCanceledException) { }
@@ -330,7 +330,7 @@ public partial class RedactionExportWindow : Window
             || x < 0 || y < 0 || width <= 0 || height <= 0
             || (long)x + width > _sourceFrame.PixelWidth || (long)y + height > _sourceFrame.PixelHeight)
         {
-            ToastService.Instance.Show($"영상 범위 안의 영역을 입력하세요 ({_sourceFrame.PixelWidth}×{_sourceFrame.PixelHeight}px).", ToastKind.Warning);
+            ToastService.Instance.Show(LanguageManager.Pick($"영상 범위 안의 영역을 입력하세요 ({_sourceFrame.PixelWidth}×{_sourceFrame.PixelHeight}px).", $"Enter an area inside the frame ({_sourceFrame.PixelWidth}×{_sourceFrame.PixelHeight}px)."), ToastKind.Warning);
             RegionX.Focus();
             return;
         }
@@ -354,7 +354,7 @@ public partial class RedactionExportWindow : Window
         {
             Index = _regions.Count + 1,
             PixelBox = box,
-            Label = "사용자 지정 영역",
+            Label = LanguageManager.Pick("사용자 지정 영역", "Custom area"),
             Style = GetSelectedStyle(),
             BlurStrength = SelectedBlurStrength,
             TrackMotion = ChkTrackMotion.IsChecked == true && _kind == RedactionExportKind.SegmentVideo
@@ -375,12 +375,12 @@ public partial class RedactionExportWindow : Window
         if (_kind != RedactionExportKind.SelectRegions)
         {
             string scope = _multiChannels is { Count: > 1 }
-                ? $"전체 채널 격자 ({_multiChannels.Count}채널)"
+                ? LanguageManager.Pick($"전체 채널 격자 ({_multiChannels.Count}채널)", $"All channels in a grid ({_multiChannels.Count})")
                 : _singleChannel?.Label is { } label && label.StartsWith("CH ", StringComparison.Ordinal)
-                    ? $"{label}만" : "현재 영상";
+                    ? LanguageManager.Pick($"{label}만", $"{label} only") : LanguageManager.Pick("현재 영상", "Current video");
             string time = _kind == RedactionExportKind.SegmentVideo
-                ? $"{_startMs / 1000d:0.000}–{_endMs / 1000d:0.000}초" : $"{_startMs / 1000d:0.000}초";
-            string masking = _regions.Count == 0 ? "가림 없음" : $"가림 영역 {_regions.Count}개";
+                ? LanguageManager.Pick($"{_startMs / 1000d:0.000}–{_endMs / 1000d:0.000}초", $"{_startMs / 1000d:0.000}–{_endMs / 1000d:0.000}s") : LanguageManager.Pick($"{_startMs / 1000d:0.000}초", $"{_startMs / 1000d:0.000}s");
+            string masking = _regions.Count == 0 ? LanguageManager.Pick("가림 없음", "no masking") : LanguageManager.Pick($"가림 영역 {_regions.Count}개", $"{_regions.Count} masked area(s)");
             HeaderSubText.Text = $"{scope} · {time} · {masking}";
         }
         RegionsList.ItemsSource = null;
@@ -477,8 +477,8 @@ public partial class RedactionExportWindow : Window
         if (dialog.ShowDialog() != true) return;
 
         SetOperationBusy(true, _regions.Any(r => r.TrackMotion)
-            ? "움직임 추적 + AI 복원 불가 블러 인코딩 중..."
-            : "비가역 블러 A-B 구간 인코딩 중...");
+            ? LanguageManager.Pick("움직임 추적 + AI 복원 불가 블러 인코딩 중...", "Tracking motion and encoding an unrecoverable blur…")
+            : LanguageManager.Pick("비가역 블러 A-B 구간 인코딩 중...", "Encoding the A–B segment with an irreversible blur…"));
 
         try
         {
@@ -501,7 +501,7 @@ public partial class RedactionExportWindow : Window
             else
             {
                 if (string.IsNullOrWhiteSpace(_sourceVideoPath))
-                    throw new InvalidOperationException("원본 영상 경로가 없습니다.");
+                    throw new InvalidOperationException(LanguageManager.Pick("원본 영상 경로가 없습니다.", "The source video path is missing."));
 
                 res = await PrivacyRedactionService.ExportRedactedVideoAsync(
                     _sourceVideoPath, _startMs, _endMs, _regions, dialog.FileName, ct, stripAudio,

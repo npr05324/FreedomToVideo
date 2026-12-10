@@ -27,7 +27,7 @@
     <Color x:Key="KrdsPoint">#D63D4A</Color>
     <Color x:Key="KrdsDanger">#DE3412</Color>
     <Color x:Key="KrdsWarning">#FFB114</Color>
-    <Color x:Key="KrdsWarningText">#9E6A00</Color>
+    <Color x:Key="KrdsWarningText">#8A5D00</Color>
     <Color x:Key="KrdsSuccess">#228738</Color>
     <Color x:Key="KrdsInformation">#0B78CB</Color>
 
@@ -131,6 +131,20 @@
         <Setter Property="FontFamily" Value="{StaticResource PoliceFontFamily}" />
         <Setter Property="FontSize" Value="15" />
         <Setter Property="Padding" Value="16,10" />
+        <Setter Property="FocusVisualStyle">
+            <Setter.Value>
+                <Style TargetType="Control">
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate>
+                                <Rectangle Margin="3" Stroke="{DynamicResource PolicePrimaryDarkBrush}"
+                                           StrokeThickness="2" StrokeDashArray="2 1" />
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </Setter.Value>
+        </Setter>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="TabItem">
@@ -156,6 +170,25 @@
             </Setter.Value>
         </Setter>
     </Style>
+    <Style x:Key="KrdsEqualTabsStyle" TargetType="TabControl">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TabControl">
+                    <Grid Background="{TemplateBinding Background}" KeyboardNavigation.TabNavigation="Local">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <UniformGrid Rows="1" IsItemsHost="True" KeyboardNavigation.TabNavigation="Once" />
+                        <ContentPresenter Grid.Row="1" x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" />
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <DataTemplate x:Key="KrdsWrappingTabHeader">
+        <TextBlock Text="{Binding}" TextWrapping="Wrap" TextAlignment="Center" />
+    </DataTemplate>
     <Style TargetType="ListViewItem">
         <Setter Property="Foreground" Value="{DynamicResource PoliceTextBrush}" />
     </Style>

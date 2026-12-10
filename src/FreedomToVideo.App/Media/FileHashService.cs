@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Security.Cryptography;
 using System.Text;
 using FreedomToVideo.Models;
+using FreedomToVideo.Services;
 
 namespace FreedomToVideo.Media;
 
@@ -104,14 +105,14 @@ public static class FileHashService
     public static HashVerificationResult VerifyAgainstExpected(FileHashes actual, string expectedOrSidecarPath)
     {
         if (string.IsNullOrWhiteSpace(expectedOrSidecarPath))
-            return new HashVerificationResult(false, "SHA-256", string.Empty, actual.Sha256, "빈 입력", "검증할 해시값 또는 확인서 파일이 비어 있습니다.");
+            return new HashVerificationResult(false, "SHA-256", string.Empty, actual.Sha256, LanguageManager.Pick("빈 입력", "empty input"), LanguageManager.Pick("검증할 해시값 또는 확인서 파일이 비어 있습니다.", "There is no hash or integrity record to verify."));
 
         string trimmed = expectedOrSidecarPath.Trim();
         if (File.Exists(trimmed))
         {
             long len = new FileInfo(trimmed).Length;
             if (len > 512 * 1024)
-                return new HashVerificationResult(false, "SHA-256", string.Empty, actual.Sha256, Path.GetFileName(trimmed), "사이드카 파일 크기(512KB) 초과로 판독을 거부했습니다.");
+                return new HashVerificationResult(false, "SHA-256", string.Empty, actual.Sha256, Path.GetFileName(trimmed), LanguageManager.Pick("사이드카 파일 크기(512KB) 초과로 판독을 거부했습니다.", "The record file is larger than 512 KB, so it wasn't read."));
 
             string content = File.ReadAllText(trimmed);
             var shaCandidates = new List<(string Label, string Hex)>();
@@ -139,9 +140,9 @@ public static class FileHashService
                 foreach (var c in ordered)
                 {
                     if (string.Equals(c.Hex, actual.Sha256, StringComparison.OrdinalIgnoreCase))
-                        return new HashVerificationResult(true, "SHA-256", c.Hex, actual.Sha256, $"{fileName} ({c.Label})", $"SHA-256 일치 ({c.Label})");
+                        return new HashVerificationResult(true, "SHA-256", c.Hex, actual.Sha256, $"{fileName} ({c.Label})", LanguageManager.Pick($"SHA-256 일치 ({c.Label})", $"SHA-256 matches ({c.Label})"));
                 }
-                return new HashVerificationResult(false, "SHA-256", ordered[0].Hex, actual.Sha256, $"{fileName} ({ordered[0].Label})", $"SHA-256 불일치! 예상={ordered[0].Hex[..12]}..., 실제={actual.Sha256[..12]}...");
+                return new HashVerificationResult(false, "SHA-256", ordered[0].Hex, actual.Sha256, $"{fileName} ({ordered[0].Label})", LanguageManager.Pick($"SHA-256 불일치! 예상={ordered[0].Hex[..12]}..., 실제={actual.Sha256[..12]}...", $"SHA-256 does not match! expected={ordered[0].Hex[..12]}..., actual={actual.Sha256[..12]}..."));
             }
 
             if (md5Candidates.Count > 0)
@@ -149,12 +150,12 @@ public static class FileHashService
                 foreach (var c in md5Candidates)
                 {
                     if (string.Equals(c.Hex, actual.Md5, StringComparison.OrdinalIgnoreCase))
-                        return new HashVerificationResult(true, "MD5", c.Hex, actual.Md5, $"{fileName} ({c.Label})", $"MD5 일치 ({c.Label})");
+                        return new HashVerificationResult(true, "MD5", c.Hex, actual.Md5, $"{fileName} ({c.Label})", LanguageManager.Pick($"MD5 일치 ({c.Label})", $"MD5 matches ({c.Label})"));
                 }
-                return new HashVerificationResult(false, "MD5", md5Candidates[0].Hex, actual.Md5, $"{fileName} ({md5Candidates[0].Label})", $"MD5 불일치! 예상={md5Candidates[0].Hex}, 실제={actual.Md5}");
+                return new HashVerificationResult(false, "MD5", md5Candidates[0].Hex, actual.Md5, $"{fileName} ({md5Candidates[0].Label})", LanguageManager.Pick($"MD5 불일치! 예상={md5Candidates[0].Hex}, 실제={actual.Md5}", $"MD5 does not match! expected={md5Candidates[0].Hex}, actual={actual.Md5}"));
             }
 
-            return new HashVerificationResult(false, "SHA-256", string.Empty, actual.Sha256, fileName, $"{fileName}에서 SHA-256/MD5 16진수 해시를 찾지 못했습니다.");
+            return new HashVerificationResult(false, "SHA-256", string.Empty, actual.Sha256, fileName, LanguageManager.Pick($"{fileName}에서 SHA-256/MD5 16진수 해시를 찾지 못했습니다.", $"No SHA-256/MD5 hex hash found in {fileName}."));
         }
 
         string hexOnly = System.Text.RegularExpressions.Regex.Replace(trimmed, @"^0x|\s+|-", string.Empty, System.Text.RegularExpressions.RegexOptions.IgnoreCase).ToLowerInvariant();
@@ -162,18 +163,18 @@ public static class FileHashService
         {
             bool match = string.Equals(hexOnly, actual.Sha256, StringComparison.OrdinalIgnoreCase);
             return new HashVerificationResult(
-                match, "SHA-256", hexOnly, actual.Sha256, "직접 입력",
-                match ? "SHA-256 일치 확인" : $"SHA-256 불일치! 입력={hexOnly[..12]}..., 실제={actual.Sha256[..12]}...");
+                match, "SHA-256", hexOnly, actual.Sha256, LanguageManager.Pick("직접 입력", "typed in"),
+                match ? LanguageManager.Pick("SHA-256 일치 확인", "SHA-256 matches") : LanguageManager.Pick($"SHA-256 불일치! 입력={hexOnly[..12]}..., 실제={actual.Sha256[..12]}...", $"SHA-256 does not match! entered={hexOnly[..12]}..., actual={actual.Sha256[..12]}..."));
         }
         if (hexOnly.Length == 32 && System.Text.RegularExpressions.Regex.IsMatch(hexOnly, "^[0-9a-f]{32}$"))
         {
             bool match = string.Equals(hexOnly, actual.Md5, StringComparison.OrdinalIgnoreCase);
             return new HashVerificationResult(
-                match, "MD5", hexOnly, actual.Md5, "직접 입력",
-                match ? "MD5 일치 확인" : $"MD5 불일치! 입력={hexOnly}, 실제={actual.Md5}");
+                match, "MD5", hexOnly, actual.Md5, LanguageManager.Pick("직접 입력", "typed in"),
+                match ? LanguageManager.Pick("MD5 일치 확인", "MD5 matches") : LanguageManager.Pick($"MD5 불일치! 입력={hexOnly}, 실제={actual.Md5}", $"MD5 does not match! entered={hexOnly}, actual={actual.Md5}"));
         }
 
-        return new HashVerificationResult(false, "UNKNOWN", trimmed, actual.Sha256, "형식 오류", "유효한 SHA-256(64자), MD5(32자) 또는 확인서 경로가 아닙니다.");
+        return new HashVerificationResult(false, "UNKNOWN", trimmed, actual.Sha256, LanguageManager.Pick("형식 오류", "invalid format"), LanguageManager.Pick("유효한 SHA-256(64자), MD5(32자) 또는 확인서 경로가 아닙니다.", "This isn't a valid SHA-256 (64 characters), MD5 (32 characters) or record file path."));
     }
 
     private static string ExtractLabel(string line)
@@ -184,7 +185,7 @@ public static class FileHashService
             string lbl = line[..colon].Trim();
             if (lbl.Length > 0 && lbl.Length <= 24) return lbl;
         }
-        return "기록 해시";
+        return LanguageManager.Pick("기록 해시", "recorded hash");
     }
 }
 

@@ -36,90 +36,98 @@
                     SelectionChanged="StepsTabControl_SelectionChanged"
                     Background="{DynamicResource PoliceBackgroundBrush}"
                     Foreground="{DynamicResource PoliceTextBrush}"
-                    BorderBrush="{DynamicResource PoliceBorderBrush}">
-            <TabItem Header="① 영상 열기·복구">
+                    BorderBrush="{DynamicResource PoliceBorderBrush}"
+                    Style="{StaticResource KrdsEqualTabsStyle}">
+            <TabControl.ItemContainerStyle>
+                <Style TargetType="TabItem" BasedOn="{StaticResource {x:Type TabItem}}">
+                    <Setter Property="Padding" Value="6,8" />
+                    <Setter Property="FontSize" Value="14" />
+                    <Setter Property="HeaderTemplate" Value="{StaticResource KrdsWrappingTabHeader}" />
+                </Style>
+            </TabControl.ItemContainerStyle>
+            <TabItem Header="{DynamicResource L.Guide.Tab1}">
                 <ScrollViewer Style="{StaticResource PoliceScrollViewerStyle}" Padding="18">
                     <StackPanel>
                         <Border Style="{StaticResource PoliceCardStyle}" Padding="18">
                             <StackPanel>
-                                <TextBlock Text="1단계 · 영상 파일 불러오기 및 손상 영상 자동 복구" Style="{StaticResource PoliceSectionHeaderStyle}" FontSize="16" />
-                                <TextBlock TextWrapping="Wrap" LineHeight="24" Foreground="{DynamicResource PoliceTextBrush}" Text="• 영상 파일을 화면 가운데에 마우스로 끌어다 놓거나 상단 [열기 (Ctrl+O)] 버튼을 누르세요." />
-                                <TextBlock TextWrapping="Wrap" LineHeight="24" Margin="0,6,0,0" Foreground="{DynamicResource PoliceTextBrush}" Text="• 블랙박스 전용 파일(.tat, .jdr, .dav 등)이나 원본 코덱이 특수한 파일도 자동으로 표준 MP4로 변환하여 안전하게 열어줍니다. 원본 파일은 읽기 전용으로만 접근하므로 절대 훼손되지 않습니다." />
-                                <TextBlock TextWrapping="Wrap" LineHeight="24" Margin="0,6,0,0" Foreground="{DynamicResource PoliceTextBrush}" Text="• 사고 충격으로 저장이 끊겨 열리지 않는 파일은 상단 [손상 복구] 도구를 누르면 3단계(무손실 재구성 → 재인코딩 → 비트스트림 NAL 카빙)로 복구를 시도합니다." />
+                                <TextBlock Text="{DynamicResource L.Guide.T1}" Style="{StaticResource PoliceSectionHeaderStyle}" FontSize="16" />
+                                <TextBlock TextWrapping="Wrap" LineHeight="24" Foreground="{DynamicResource PoliceTextBrush}" Text="{DynamicResource L.Guide.T1a}" />
+                                <TextBlock TextWrapping="Wrap" LineHeight="24" Margin="0,6,0,0" Foreground="{DynamicResource PoliceTextBrush}" Text="{DynamicResource L.Guide.T1b}" />
+                                <TextBlock TextWrapping="Wrap" LineHeight="24" Margin="0,6,0,0" Foreground="{DynamicResource PoliceTextBrush}" Text="{DynamicResource L.Guide.T1c}" />
                             </StackPanel>
                         </Border>
                         <Border Style="{StaticResource PoliceCardStyle}" Padding="16" Margin="0,12,0,0" Background="{DynamicResource KrdsPrimarySubtleBrush}">
                             <TextBlock TextWrapping="Wrap" LineHeight="22" Foreground="{DynamicResource PolicePrimaryDarkBrush}"
-                                       Text="팁: 화면이 안 나오거나 소리가 어긋나면 우측 상단 [엔진 전환 (Ctrl+E)] 스위치로 정밀 엔진(FFmpeg)과 호환 엔진(VLC)을 즉시 바꿀 수 있습니다." />
+                                       Text="{DynamicResource L.Guide.T1Tip}" />
                         </Border>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
 
-            <TabItem Header="② 프레임·구간 탐색">
+            <TabItem Header="{DynamicResource L.Guide.Tab2}">
                 <ScrollViewer Style="{StaticResource PoliceScrollViewerStyle}" Padding="18">
                     <Border Style="{StaticResource PoliceCardStyle}" Padding="18">
                         <StackPanel>
-                            <TextBlock Text="2단계 · 1프레임 단위 정밀 이동 및 A-B 구간 지정" Style="{StaticResource PoliceSectionHeaderStyle}" FontSize="16" />
-                            <TextBlock TextWrapping="Wrap" LineHeight="24" Text="• [Space]: 재생 및 일시정지 / [S]: 정지 후 처음으로 되감기" />
-                            <TextBlock TextWrapping="Wrap" LineHeight="24" Margin="0,6,0,0" Text="• [ , ] 또는 [ . ] (E / F 키): 앞뒤로 1프레임(약 0.03초)씩 정확히 한 칸씩 이동합니다." />
-                            <TextBlock TextWrapping="Wrap" LineHeight="24" Margin="0,6,0,0" Text="• [Shift + ←/→]: 노란색 눈금으로 표시된 핵심 프레임(I-Frame)으로 즉시 건너뜁니다." />
-                            <TextBlock TextWrapping="Wrap" LineHeight="24" Margin="0,6,0,0" Text="• [Ctrl + G]: 특정 시각(예: 01:23.450)이나 프레임 번호(예: F1500)로 바로 이동합니다." />
-                            <TextBlock TextWrapping="Wrap" LineHeight="24" Margin="0,6,0,0" Text="• 타임라인에서 [Shift + 드래그]하거나 [A 설정] / [B 설정]을 누르면 사건 구간을 지정해 반복 재생·소요시간(Δt/ΔF)·속도 계산·구간 저장을 할 수 있습니다." />
+                            <TextBlock Text="{DynamicResource L.Guide.T2}" Style="{StaticResource PoliceSectionHeaderStyle}" FontSize="16" />
+                            <TextBlock TextWrapping="Wrap" LineHeight="24" Text="{DynamicResource L.Guide.T2a}" />
+                            <TextBlock TextWrapping="Wrap" LineHeight="24" Margin="0,6,0,0" Text="{DynamicResource L.Guide.T2b}" />
+                            <TextBlock TextWrapping="Wrap" LineHeight="24" Margin="0,6,0,0" Text="{DynamicResource L.Guide.T2c}" />
+                            <TextBlock TextWrapping="Wrap" LineHeight="24" Margin="0,6,0,0" Text="{DynamicResource L.Guide.T2d}" />
+                            <TextBlock TextWrapping="Wrap" LineHeight="24" Margin="0,6,0,0" Text="{DynamicResource L.Guide.T2e}" />
                         </StackPanel>
                     </Border>
                 </ScrollViewer>
             </TabItem>
 
-            <TabItem Header="③ 확대·화질 보정">
+            <TabItem Header="{DynamicResource L.Guide.Tab3}">
                 <ScrollViewer Style="{StaticResource PoliceScrollViewerStyle}" Padding="18">
                     <Border Style="{StaticResource PoliceCardStyle}" Padding="18">
                         <StackPanel>
-                            <TextBlock Text="3단계 · 마우스 확대·회전 및 야간/번호판 프리셋 보정" Style="{StaticResource PoliceSectionHeaderStyle}" FontSize="16" />
-                            <TextBlock TextWrapping="Wrap" LineHeight="24" Text="• 영상 위에서 마우스 휠을 위아래로 돌리면 최대 15배까지 확대되며, 확대한 상태에서 왼쪽 버튼으로 끌면 화면을 이동할 수 있습니다. (0 키 또는 우클릭 시 100% 초기화)" />
-                            <TextBlock TextWrapping="Wrap" LineHeight="24" Margin="0,6,0,0" Text="• [Ctrl + R]: 화면 90° 회전 (거꾸로 장착된 블랙박스·스마트폰 세로 영상 교정), [H]/[V]: 좌우/상하 반전." />
-                            <TextBlock TextWrapping="Wrap" LineHeight="24" Margin="0,6,0,0" Text="• 상단 [영상 보정 (Ctrl+K)] 버튼에서 '야간 증폭', '역광 억제', '번호판 고대비' 프리셋을 한 번만 클릭해 어두운 번호판이나 신호등을 즉시 판독할 수 있습니다." />
+                            <TextBlock Text="{DynamicResource L.Guide.T3}" Style="{StaticResource PoliceSectionHeaderStyle}" FontSize="16" />
+                            <TextBlock TextWrapping="Wrap" LineHeight="24" Text="{DynamicResource L.Guide.T3a}" />
+                            <TextBlock TextWrapping="Wrap" LineHeight="24" Margin="0,6,0,0" Text="{DynamicResource L.Guide.T3b}" />
+                            <TextBlock TextWrapping="Wrap" LineHeight="24" Margin="0,6,0,0" Text="{DynamicResource L.Guide.T3c}" />
                         </StackPanel>
                     </Border>
                 </ScrollViewer>
             </TabItem>
 
-            <TabItem Header="④ AI 번호판 판독">
+            <TabItem Header="{DynamicResource L.Guide.Tab4}">
                 <ScrollViewer Style="{StaticResource PoliceScrollViewerStyle}" Padding="18">
                     <Border Style="{StaticResource PoliceCardStyle}" Padding="18">
                         <StackPanel>
-                            <TextBlock Text="4단계 · 오프라인 AI 번호판 자동 감지 및 초해상도 보정" Style="{StaticResource PoliceSectionHeaderStyle}" FontSize="16" />
-                            <TextBlock TextWrapping="Wrap" LineHeight="24" Text="• 원하는 장면에서 정지한 뒤 상단 [번호판 AI (Ctrl+L)] 버튼을 누르세요." />
-                            <TextBlock TextWrapping="Wrap" LineHeight="24" Margin="0,6,0,0" Text="• 외부 인터넷 통신 없이 PC 내부 경량 AI(YOLOv9t ONNX)가 자동차 및 이륜차 번호판 위치를 찾아 사각형으로 표시해 줍니다." />
-                            <TextBlock TextWrapping="Wrap" LineHeight="24" Margin="0,6,0,0" Text="• 너무 작거나 희미해 AI가 놓친 위치도 마우스로 직접 사각형을 드래그해 지정할 수 있으며, [AI 4× 초해상도 보정]과 선명화/대비 슬라이더로 숫자를 또렷하게 키워 저장할 수 있습니다." />
+                            <TextBlock Text="{DynamicResource L.Guide.T4}" Style="{StaticResource PoliceSectionHeaderStyle}" FontSize="16" />
+                            <TextBlock TextWrapping="Wrap" LineHeight="24" Text="{DynamicResource L.Guide.T4a}" />
+                            <TextBlock TextWrapping="Wrap" LineHeight="24" Margin="0,6,0,0" Text="{DynamicResource L.Guide.T4b}" />
+                            <TextBlock TextWrapping="Wrap" LineHeight="24" Margin="0,6,0,0" Text="{DynamicResource L.Guide.T4c}" />
                         </StackPanel>
                     </Border>
                 </ScrollViewer>
             </TabItem>
 
-            <TabItem Header="⑤ 캡처·무결성 반출">
+            <TabItem Header="{DynamicResource L.Guide.Tab5}">
                 <ScrollViewer Style="{StaticResource PoliceScrollViewerStyle}" Padding="18">
                     <Border Style="{StaticResource PoliceCardStyle}" Padding="18">
                         <StackPanel>
-                            <TextBlock Text="5단계 · 증거 이미지 캡처, 북마크 보고서 및 무결성 해시" Style="{StaticResource PoliceSectionHeaderStyle}" FontSize="16" />
-                            <TextBlock TextWrapping="Wrap" LineHeight="24" Text="• [캡처 (C / Ctrl+S)]: 현재 프레임을 PNG/JPEG/BMP로 저장합니다. 우측 화살표(▼)를 누르면 확대 영역 동시 캡처 및 하단 증거정보 바(파일명·시각·프레임·SHA-256) 포함 여부를 고를 수 있습니다." />
-                            <TextBlock TextWrapping="Wrap" LineHeight="24" Margin="0,6,0,0" Text="• [복사 (Ctrl+C)]: 보고서나 메신저에 바로 붙여넣을 수 있게 현재 프레임을 클립보드로 복사합니다." />
-                            <TextBlock TextWrapping="Wrap" LineHeight="24" Margin="0,6,0,0" Text="• [북마크 (T / Ctrl+B)]: 중요 장면을 메모와 함께 기록하고 TXT 보고서로 내보낼 수 있습니다." />
-                            <TextBlock TextWrapping="Wrap" LineHeight="24" Margin="0,6,0,0" Text="• [구간 저장 (Ctrl+Shift+S)]: 선택한 A-B 구간을 표준 MP4로 추출하며, 원본·반출본의 MD5/SHA-256 해시가 담긴 무결성 확인서(_integrity.txt)가 자동 생성됩니다." />
+                            <TextBlock Text="{DynamicResource L.Guide.T5}" Style="{StaticResource PoliceSectionHeaderStyle}" FontSize="16" />
+                            <TextBlock TextWrapping="Wrap" LineHeight="24" Text="{DynamicResource L.Guide.T5a}" />
+                            <TextBlock TextWrapping="Wrap" LineHeight="24" Margin="0,6,0,0" Text="{DynamicResource L.Guide.T5b}" />
+                            <TextBlock TextWrapping="Wrap" LineHeight="24" Margin="0,6,0,0" Text="{DynamicResource L.Guide.T5c}" />
+                            <TextBlock TextWrapping="Wrap" LineHeight="24" Margin="0,6,0,0" Text="{DynamicResource L.Guide.T5d}" />
                         </StackPanel>
                     </Border>
                 </ScrollViewer>
             </TabItem>
 
-            <TabItem Header="⑥ 12대 중과실·참고 분석">
+            <TabItem Header="{DynamicResource L.Guide.Tab6}">
                 <ScrollViewer Style="{StaticResource PoliceScrollViewerStyle}" Padding="18">
                     <Border Style="{StaticResource PoliceCardStyle}" Padding="18">
                         <StackPanel>
-                            <TextBlock Text="누구나 쉽게 3단계로 교통 상황 참고 분석" Style="{StaticResource PoliceSectionHeaderStyle}" FontSize="16" />
-                            <TextBlock TextWrapping="Wrap" LineHeight="24" Margin="0,6,0,0" Foreground="{DynamicResource PoliceTextBrush}" Text="• 1단계 (A-B 구간 설정): 재생 바에서 사고·위반 시작점에 [A 설정], 끝점에 [B 설정]을 누른 뒤 [참고 분석] 창을 엽니다." />
-                            <TextBlock TextWrapping="Wrap" LineHeight="24" Margin="0,6,0,0" Foreground="{DynamicResource PoliceTextBrush}" Text="• 2단계 (유형 선택 및 영역 지정): 자주 쓰는 4대 위반 빠른 선택 칩(신호위반·중앙선 침범·횡단보도·깜빡이) 또는 12대 중과실 목록을 고른 뒤, 안내 문구에 따라 왼쪽 영상에서 선을 긋거나 영역을 드래그합니다." />
-                            <TextBlock TextWrapping="Wrap" LineHeight="24" Margin="0,6,0,0" Foreground="{DynamicResource PoliceTextBrush}" Text="• 3단계 (분석 실행 및 PDF 반출): 준비 상태가 '● 분석 준비 완료'로 바뀌면 실행 버튼을 누르고, 필요 시 [참고자료 PDF] 탭에서 정량 수치·시계열 그래프 보고서를 저장하세요." />
-                            <TextBlock TextWrapping="Wrap" LineHeight="24" Margin="0,10,0,0" FontWeight="SemiBold" Foreground="{DynamicResource PolicePrimaryDarkBrush}" Text="※ 생성되는 모든 결과와 PDF는 참고자료 전용이며 공문서나 법적 감정서가 아닙니다. 실제 판단은 원본 영상 육안 확인이 우선합니다." />
+                            <TextBlock Text="{DynamicResource L.Guide.T6}" Style="{StaticResource PoliceSectionHeaderStyle}" FontSize="16" />
+                            <TextBlock TextWrapping="Wrap" LineHeight="24" Margin="0,6,0,0" Foreground="{DynamicResource PoliceTextBrush}" Text="{DynamicResource L.Guide.T6a}" />
+                            <TextBlock TextWrapping="Wrap" LineHeight="24" Margin="0,6,0,0" Foreground="{DynamicResource PoliceTextBrush}" Text="{DynamicResource L.Guide.T6b}" />
+                            <TextBlock TextWrapping="Wrap" LineHeight="24" Margin="0,6,0,0" Foreground="{DynamicResource PoliceTextBrush}" Text="{DynamicResource L.Guide.T6c}" />
+                            <TextBlock TextWrapping="Wrap" LineHeight="24" Margin="0,10,0,0" FontWeight="SemiBold" Foreground="{DynamicResource PolicePrimaryDarkBrush}" Text="{DynamicResource L.Guide.Disclaimer}" />
                         </StackPanel>
                     </Border>
                 </ScrollViewer>
@@ -129,15 +137,19 @@
         <Border Grid.Row="2" Background="{DynamicResource PoliceBackgroundBrush}"
                 BorderBrush="{DynamicResource PoliceBorderBrush}" BorderThickness="0,1,0,0" Padding="18,12">
             <Grid>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <WrapPanel VerticalAlignment="Center" Margin="0,0,12,0">
                     <CheckBox x:Name="ShowHintsCheckBox" Content="{DynamicResource L.ShowBeginnerHintsToggle}"
                               VerticalAlignment="Center" Foreground="{DynamicResource PoliceTextBrush}"
                               Checked="ShowHints_Changed" Unchecked="ShowHints_Changed" />
                     <Button x:Name="LaunchOverlayTourButton" Content="{DynamicResource L.TutorialLaunchFromGuide}"
                             Style="{StaticResource PoliceChipButtonStyle}" Margin="12,0,0,0" MinHeight="28" Padding="10,2"
                             Click="LaunchOverlayTour_Click" />
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                </WrapPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                     <TextBlock x:Name="StepProgressText" Text="1 / 6" Style="{StaticResource PoliceMonoValueStyle}"
                                FontSize="12" Margin="0,0,10,0" VerticalAlignment="Center" Foreground="{DynamicResource PoliceSubTextBrush}" />
                     <Button x:Name="PrevStepButton" Content="{DynamicResource L.BeginnerPrevStep}" Style="{StaticResource PoliceToolButtonStyle}" Click="PrevStep_Click" />

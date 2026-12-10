@@ -25,22 +25,26 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                <Grid Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
                     <Border Width="38" Height="38" CornerRadius="8" Background="{DynamicResource PolicePrimaryBrush}">
                         <Path Data="{StaticResource IconPlateAi}" Width="20" Height="20" Stretch="Uniform"
                               Fill="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
-                    <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
-                        <TextBlock Text="{DynamicResource L.PlateAiTitle}" FontSize="17" FontWeight="Bold" />
-                        <TextBlock x:Name="StatusSummaryText" FontSize="12" Foreground="{DynamicResource PolicePrimaryDarkBrush}" />
+                    <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="{DynamicResource L.PlateAiTitle}" FontSize="17" FontWeight="Bold" TextWrapping="Wrap" />
+                        <TextBlock x:Name="StatusSummaryText" FontSize="12" Foreground="{DynamicResource PolicePrimaryDarkBrush}" TextWrapping="Wrap" />
                     </StackPanel>
-                </StackPanel>
+                </Grid>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="{DynamicResource L.PlateThreshold}" VerticalAlignment="Center" Style="{StaticResource PoliceLabelStyle}" Margin="0,0,8,0" />
-                    <Slider x:Name="ConfidenceSlider" Width="110" Minimum="0.15" Maximum="0.80" Value="0.25"
+                    <Slider x:Name="ConfidenceSlider" AutomationProperties.Name="{DynamicResource L.UiDetectionSensitivity}" Width="110" Minimum="0.15" Maximum="0.80" Value="0.25"
                             TickFrequency="0.05" IsSnapToTickEnabled="True" VerticalAlignment="Center"
-                            ToolTip="값이 낮을수록 흐린 번호판까지 넓게 찾고, 높을수록 확실한 번호판만 표시합니다. (기본 0.25)" />
+                            ToolTip="{DynamicResource L.Plate.ThresholdTip}" />
                     <TextBlock x:Name="ConfidenceValueText" Text="25%" Width="36" VerticalAlignment="Center"
                                Style="{StaticResource PoliceMonoValueStyle}" Margin="6,0,10,0" />
                     <Button x:Name="RedetectButton" Content="{DynamicResource L.PlateRedetect}"
@@ -110,6 +114,27 @@
                             </ListBox>
                             <TextBlock x:Name="EmptyDetectionsText" Text="{DynamicResource L.PlateNoneFound}"
                                        Style="{StaticResource PoliceLabelStyle}" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed" />
+                            <Expander x:Name="ManualPlateExpander" Header="{DynamicResource L.UiManualPlate}" Margin="0,6,0,0">
+                                <StackPanel Margin="0,6,0,0">
+                                    <TextBlock Text="{DynamicResource L.UiPlateRegionHint}" TextWrapping="Wrap" Margin="0,0,0,6" />
+                                    <UniformGrid Columns="4">
+                                        <StackPanel Margin="0,0,4,0"><TextBlock Text="X" /><TextBox x:Name="ManualX" Text="0" AutomationProperties.Name="X" /></StackPanel>
+                                        <StackPanel Margin="0,0,4,0"><TextBlock Text="Y" /><TextBox x:Name="ManualY" Text="0" AutomationProperties.Name="Y" /></StackPanel>
+                                        <StackPanel Margin="0,0,4,0">
+                                            <TextBlock Text="{DynamicResource L.Rx.Width}" />
+                                            <TextBox x:Name="ManualWidth" Text="64" AutomationProperties.Name="{DynamicResource L.Rx.Width}" />
+                                        </StackPanel>
+                                        <StackPanel>
+                                            <TextBlock Text="{DynamicResource L.Rx.Height}" />
+                                            <TextBox x:Name="ManualHeight" Text="24" AutomationProperties.Name="{DynamicResource L.Rx.Height}" />
+                                        </StackPanel>
+                                    </UniformGrid>
+                                    <TextBlock x:Name="ManualPlateError" Text="{DynamicResource L.UiPlateRegionInvalid}"
+                                               Visibility="Collapsed" TextWrapping="Wrap" Foreground="{DynamicResource PoliceDangerBrush}" Margin="0,6,0,0" />
+                                    <Button x:Name="ManualPlateAddButton" Content="{DynamicResource L.UiAddPlate}" Click="AddManualPlate_Click"
+                                            Style="{StaticResource PoliceSecondaryButtonStyle}" HorizontalAlignment="Left" Margin="0,6,0,0" />
+                                </StackPanel>
+                            </Expander>
                         </StackPanel>
                     </Border>
 
@@ -129,6 +154,8 @@
                                                Foreground="{DynamicResource PolicePrimaryDarkBrush}" />
                                 </Border>
                             </Grid>
+                            <TextBlock Text="{DynamicResource L.UiPlateReadHint}" Style="{StaticResource PoliceLabelStyle}"
+                                       TextWrapping="Wrap" Margin="0,6,0,0" />
 
                             <Grid Margin="0,8,0,0">
                                 <Grid.ColumnDefinitions>
@@ -142,7 +169,7 @@
                                         Style="{StaticResource PoliceSecondaryButtonStyle}" Padding="10,4" FontSize="11.5"
                                         Click="CopyOcrText_Click" IsEnabled="False" />
                             </Grid>
-                            <TextBlock x:Name="OcrMetaBadgeText" FontSize="11.5" Margin="0,4,0,0"
+                            <TextBlock x:Name="OcrMetaBadgeText" FontSize="11.5" Margin="0,4,0,0" TextWrapping="Wrap"
                                        Foreground="{DynamicResource PoliceSubTextBrush}" />
                             <Grid Margin="0,6,0,0">
                                 <Grid.ColumnDefinitions>
@@ -213,7 +240,7 @@
                                     <ColumnDefinition Width="38" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0" Text="{DynamicResource L.PlateGlare}" Style="{StaticResource PoliceLabelStyle}" VerticalAlignment="Center" />
-                                <Slider x:Name="GlareSlider" Grid.Column="1" Minimum="0" Maximum="1" Value="0.0" TickFrequency="0.05"
+                                <Slider x:Name="GlareSlider" AutomationProperties.Name="{DynamicResource L.UiLetterShine}" Grid.Column="1" Minimum="0" Maximum="1" Value="0.0" TickFrequency="0.05"
                                         ValueChanged="FilterSlider_ValueChanged" />
                                 <TextBlock x:Name="GlareValText" Grid.Column="2" Text="0%" TextAlignment="Right"
                                            Style="{StaticResource PoliceMonoValueStyle}" FontSize="11" VerticalAlignment="Center" />
@@ -226,7 +253,7 @@
                                     <ColumnDefinition Width="38" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0" Text="{DynamicResource L.Contrast}" Style="{StaticResource PoliceLabelStyle}" VerticalAlignment="Center" />
-                                <Slider x:Name="ContrastSlider" Grid.Column="1" Minimum="0" Maximum="1" Value="0.30" TickFrequency="0.05"
+                                <Slider x:Name="ContrastSlider" AutomationProperties.Name="{DynamicResource L.Contrast}" Grid.Column="1" Minimum="0" Maximum="1" Value="0.30" TickFrequency="0.05"
                                         ValueChanged="FilterSlider_ValueChanged" />
                                 <TextBlock x:Name="ContrastValText" Grid.Column="2" Text="30%" TextAlignment="Right"
                                            Style="{StaticResource PoliceMonoValueStyle}" FontSize="11" VerticalAlignment="Center" />
@@ -239,7 +266,7 @@
                                     <ColumnDefinition Width="38" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0" Text="{DynamicResource L.PlateSharpness}" Style="{StaticResource PoliceLabelStyle}" VerticalAlignment="Center" />
-                                <Slider x:Name="SharpnessSlider" Grid.Column="1" Minimum="0" Maximum="1.4" Value="0.65" TickFrequency="0.05"
+                                <Slider x:Name="SharpnessSlider" AutomationProperties.Name="{DynamicResource L.UiSharpness}" Grid.Column="1" Minimum="0" Maximum="1.4" Value="0.65" TickFrequency="0.05"
                                         ValueChanged="FilterSlider_ValueChanged" />
                                 <TextBlock x:Name="SharpnessValText" Grid.Column="2" Text="65%" TextAlignment="Right"
                                            Style="{StaticResource PoliceMonoValueStyle}" FontSize="11" VerticalAlignment="Center" />
@@ -252,7 +279,7 @@
                                     <ColumnDefinition Width="38" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0" Text="{DynamicResource L.PlateDenoise}" Style="{StaticResource PoliceLabelStyle}" VerticalAlignment="Center" />
-                                <Slider x:Name="DenoiseSlider" Grid.Column="1" Minimum="0" Maximum="0.8" Value="0.15" TickFrequency="0.05"
+                                <Slider x:Name="DenoiseSlider" AutomationProperties.Name="{DynamicResource L.UiDenoise}" Grid.Column="1" Minimum="0" Maximum="0.8" Value="0.15" TickFrequency="0.05"
                                         ValueChanged="FilterSlider_ValueChanged" />
                                 <TextBlock x:Name="DenoiseValText" Grid.Column="2" Text="15%" TextAlignment="Right"
                                            Style="{StaticResource PoliceMonoValueStyle}" FontSize="11" VerticalAlignment="Center" />
@@ -281,7 +308,7 @@
                                               Foreground="{DynamicResource PoliceTextBrush}" />
                                 </Grid>
 
-                                <Button x:Name="VoteOcrButton" Content="연속 프레임(±4F) 다수결 OCR 실행"
+                                <Button x:Name="VoteOcrButton" Content="{DynamicResource L.Plate.VoteOcr}"
                                         Style="{StaticResource PoliceToolButtonStyle}" Padding="8,5" FontSize="11.5"
                                         Margin="0,0,0,8" Click="VoteOcr_Click" />
 

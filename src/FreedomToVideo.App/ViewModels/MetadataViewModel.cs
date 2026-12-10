@@ -169,7 +169,7 @@ public sealed class MetadataViewModel : ObservableObject
         if (Metadata is null) return;
         if (!Metadata.HashesReady)
         {
-            ToastService.Instance.Show("해시 계산이 진행 중입니다. 완료 후 다시 시도하세요.", ToastKind.Info);
+            ToastService.Instance.Show(LanguageManager.Pick("해시 계산이 진행 중입니다. 완료 후 다시 시도하세요.", "Hashes are still being calculated. Try again when done."), ToastKind.Info);
             return;
         }
         var actual = new FileHashes(Metadata.Md5, Metadata.Sha256, Metadata.FileSize);
@@ -182,8 +182,8 @@ public sealed class MetadataViewModel : ObservableObject
         IsHashVerifiedMatch = res.IsMatch;
         HasHashVerificationResult = true;
         HashVerificationStatusText = res.IsMatch
-            ? $"✓ 검증 일치: {res.Summary} ({res.SourceDescription})"
-            : $"✕ 검증 불일치: {res.Summary} ({res.SourceDescription})";
+            ? LanguageManager.Pick($"✓ 검증 일치: {res.Summary} ({res.SourceDescription})", $"✓ Match: {res.Summary} ({res.SourceDescription})")
+            : LanguageManager.Pick($"✕ 검증 불일치: {res.Summary} ({res.SourceDescription})", $"✕ Mismatch: {res.Summary} ({res.SourceDescription})");
 
         ToastService.Instance.Show(
             HashVerificationStatusText,
@@ -200,13 +200,13 @@ public sealed class MetadataViewModel : ObservableObject
             FontFamily = new System.Windows.Media.FontFamily("Consolas")
         };
 
-        var browseBtn = new Button { Content = "확인서 파일 선택...", Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(0, 0, 8, 0) };
-        var okBtn = new Button { Content = "검증 실행", IsDefault = true, Padding = new Thickness(14, 4, 14, 4), Margin = new Thickness(0, 0, 6, 0) };
-        var cancelBtn = new Button { Content = "취소", IsCancel = true, Padding = new Thickness(10, 4, 10, 4) };
+        var browseBtn = new Button { Content = LanguageManager.Pick("확인서 파일 선택...", "Choose file…"), Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(0, 0, 8, 0) };
+        var okBtn = new Button { Content = LanguageManager.Pick("검증 실행", "Verify"), IsDefault = true, Padding = new Thickness(14, 4, 14, 4), Margin = new Thickness(0, 0, 6, 0) };
+        var cancelBtn = new Button { Content = LanguageManager.Pick("취소", "Cancel"), IsCancel = true, Padding = new Thickness(10, 4, 10, 4) };
 
         var dialog = new Window
         {
-            Title = "무결성 해시 대조 검증 (SHA-256 / MD5)",
+            Title = LanguageManager.Pick("무결성 해시 대조 검증 (SHA-256 / MD5)", "Verify integrity hash (SHA-256 / MD5)"),
             Width = 520,
             SizeToContent = SizeToContent.Height,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
@@ -229,8 +229,8 @@ public sealed class MetadataViewModel : ObservableObject
         {
             var ofd = new OpenFileDialog
             {
-                Title = "무결성 확인서 또는 해시 파일 선택",
-                Filter = "무결성/해시 파일 (*.txt;*.sha256;*.md5)|*.txt;*.sha256;*.md5|모든 파일 (*.*)|*.*",
+                Title = LanguageManager.Pick("무결성 확인서 또는 해시 파일 선택", "Choose an integrity record or hash file"),
+                Filter = LanguageManager.Pick("무결성/해시 파일 (*.txt;*.sha256;*.md5)|*.txt;*.sha256;*.md5|모든 파일 (*.*)|*.*", "Integrity/hash files (*.txt;*.sha256;*.md5)|*.txt;*.sha256;*.md5|All files (*.*)|*.*"),
                 CheckFileExists = true
             };
             if (ofd.ShowDialog(dialog) == true)
@@ -247,8 +247,8 @@ public sealed class MetadataViewModel : ObservableObject
         root.Children.Add(new TextBlock
         {
             Text = string.IsNullOrEmpty(initialPathOrHex)
-                ? "예상 SHA-256(64자리) 또는 MD5(32자리)를 붙여넣거나 무결성 확인서(.txt/.sha256) 파일을 선택하세요."
-                : "동일 폴더에서 무결성 확인서가 자동 감지되었습니다. 그대로 검증하거나 다른 해시값/파일을 입력하세요.",
+                ? LanguageManager.Pick("예상 SHA-256(64자리) 또는 MD5(32자리)를 붙여넣거나 무결성 확인서(.txt/.sha256) 파일을 선택하세요.", "Paste the expected SHA-256 (64 characters) or MD5 (32 characters), or choose an integrity record (.txt/.sha256).")
+                : LanguageManager.Pick("동일 폴더에서 무결성 확인서가 자동 감지되었습니다. 그대로 검증하거나 다른 해시값/파일을 입력하세요.", "An integrity record was found in the same folder. Verify with it, or enter another hash or file."),
             TextWrapping = TextWrapping.Wrap
         });
         root.Children.Add(inputBox);

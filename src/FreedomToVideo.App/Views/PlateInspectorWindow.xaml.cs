@@ -255,7 +255,7 @@ public partial class PlateInspectorWindow : Window
                 ? (det.OcrConfidence > 0
                     ? $"#{det.Index} {det.RecognizedText} ({det.OcrConfidence * 100f:0}%)"
                     : $"#{det.Index} {det.RecognizedText}")
-                : (det.IsManual ? $"#{det.Index} 수동ROI" : $"#{det.Index} {det.Confidence * 100f:0}%");
+                : (det.IsManual ? LanguageManager.Pick($"#{det.Index} 직접 지정", $"#{det.Index} manual") : $"#{det.Index} {det.Confidence * 100f:0}%");
 
             var badge = new Border
             {
@@ -265,7 +265,7 @@ public partial class PlateInspectorWindow : Window
                 Child = new TextBlock
                 {
                     Text = badgeLabel,
-                    Foreground = Brushes.White,
+                    Foreground = Brushes.Black,
                     FontSize = fontSize,
                     FontWeight = FontWeights.Bold
                 }
@@ -394,11 +394,11 @@ public partial class PlateInspectorWindow : Window
                 RefreshListPreservingSelection();
                 DrawOverlayBoxes();
                 UpdateOcrPanel(det);
-                ToastService.Instance.Show($"다수결 OCR 결과: {voted.RecognizedText} ({voted.Confidence * 100f:0.0}%)", ToastKind.Success);
+                ToastService.Instance.Show(LanguageManager.Pick($"다수결 OCR 결과: {voted.RecognizedText} ({voted.Confidence * 100f:0.0}%)", $"Majority-vote OCR: {voted.RecognizedText} ({voted.Confidence * 100f:0.0}%)"), ToastKind.Success);
             }
             else
             {
-                ToastService.Instance.Show("연속 프레임에서 판독 가능한 문자를 충분히 얻지 못했습니다.", ToastKind.Info);
+                ToastService.Instance.Show(LanguageManager.Pick("연속 프레임에서 판독 가능한 문자를 충분히 얻지 못했습니다.", "Not enough readable characters across consecutive frames."), ToastKind.Info);
             }
         }
         catch (Exception ex)
@@ -509,11 +509,11 @@ public partial class PlateInspectorWindow : Window
             _currentEnhanced = enhanced;
             EnhancedCropImage.Source = enhanced;
             string prefix = ReferenceEquals(_stackedForDetection, det) && _stackedPlateOverride is not null
-                ? "다중정합 + "
+                ? LanguageManager.Pick("다중정합 + ", "Multi-frame + ")
                 : string.Empty;
             EnhancedBadgeText.Text = usedAiSr
                 ? $"{prefix}Real-ESRGAN 4× ({enhanced.PixelWidth}×{enhanced.PixelHeight})"
-                : $"{prefix}물리/고화질 보정 ({enhanced.PixelWidth}×{enhanced.PixelHeight})";
+                : LanguageManager.Pick($"{prefix}물리/고화질 보정 ({enhanced.PixelWidth}×{enhanced.PixelHeight})", $"{prefix}Sharpened ({enhanced.PixelWidth}×{enhanced.PixelHeight})");
 
             // Refine Korean OCR using both original & AI-enhanced crops
             PlateOcrResult ocr = await KoreanPlateOcrService.Instance.RecognizeBestAsync(
@@ -559,13 +559,13 @@ public partial class PlateInspectorWindow : Window
                 ? LanguageManager.Instance.Get("L.PlateFormatValid")
                 : LanguageManager.Instance.Get("L.PlateFormatEstimated");
             double pct = Math.Clamp(det.OcrConfidence * 100.0, 0.0, 100.0);
-            OcrMetaBadgeText.Text = $"{status} · 신뢰도 {pct:0.0}%";
+            OcrMetaBadgeText.Text = LanguageManager.Pick($"{status} · 신뢰도 {pct:0.0}%", $"{status} · confidence {pct:0.0}%");
             OcrConfidenceBar.Value = pct;
             OcrTierBadge.Visibility = Visibility.Visible;
             if (pct >= 85.0)
             {
                 OcrTierBadge.Background = TryFindResource("KrdsSuccessSubtleBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(0xEC, 0xFD, 0xF3));
-                OcrTierBadgeText.Text = "높음 (신뢰)";
+                OcrTierBadgeText.Text = LanguageManager.Pick("높음 (신뢰)", "High (reliable)");
                 Brush okBrush = TryFindResource("KrdsSuccessBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(0x22, 0x87, 0x38));
                 OcrTierBadgeText.Foreground = okBrush;
                 OcrConfidenceBar.Foreground = okBrush;
@@ -573,7 +573,7 @@ public partial class PlateInspectorWindow : Window
             else if (pct >= 65.0)
             {
                 OcrTierBadge.Background = TryFindResource("KrdsWarningSubtleBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(0xFF, 0xF4, 0xE5));
-                OcrTierBadgeText.Text = "보통 (확인 권장)";
+                OcrTierBadgeText.Text = LanguageManager.Pick("보통 (확인 권장)", "Medium (please check)");
                 Brush warnBrush = TryFindResource("KrdsWarningTextBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(0x9E, 0x6A, 0x00));
                 OcrTierBadgeText.Foreground = warnBrush;
                 OcrConfidenceBar.Foreground = warnBrush;
@@ -581,7 +581,7 @@ public partial class PlateInspectorWindow : Window
             else
             {
                 OcrTierBadge.Background = TryFindResource("KrdsDangerSubtleBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(0xFE, 0xF2, 0xF2));
-                OcrTierBadgeText.Text = "낮음 (육안 판독 필수)";
+                OcrTierBadgeText.Text = LanguageManager.Pick("낮음 (육안 판독 필수)", "Low (read it yourself)");
                 Brush dangerBrush = TryFindResource("KrdsDangerBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(0xDE, 0x34, 0x12));
                 OcrTierBadgeText.Foreground = dangerBrush;
                 OcrConfidenceBar.Foreground = dangerBrush;
@@ -593,7 +593,7 @@ public partial class PlateInspectorWindow : Window
             OcrResultText.Text = "-";
             OcrMetaBadgeText.Text = KoreanPlateOcrService.Instance.IsOcrModelReady
                 ? LanguageManager.Instance.Get("L.PlateOcrUnreadable")
-                : "오프라인 OCR 모델이 준비되지 않았습니다.";
+                : LanguageManager.Pick("오프라인 OCR 모델이 준비되지 않았습니다.", "The offline OCR model isn't available.");
             OcrConfidenceBar.Value = 0;
             OcrTierBadge.Visibility = Visibility.Collapsed;
             CopyOcrButton.IsEnabled = false;
@@ -646,8 +646,8 @@ public partial class PlateInspectorWindow : Window
         Point cur = e.GetPosition(FrameStage);
         double x = Math.Clamp(Math.Min(_dragStart.X, cur.X), 0, _frame.PixelWidth);
         double y = Math.Clamp(Math.Min(_dragStart.Y, cur.Y), 0, _frame.PixelHeight);
-        double w = Math.Clamp(Math.Abs(cur.X - _dragStart.X), 1, _frame.PixelWidth - x);
-        double h = Math.Clamp(Math.Abs(cur.Y - _dragStart.Y), 1, _frame.PixelHeight - y);
+        double w = Math.Clamp(Math.Abs(cur.X - _dragStart.X), 0, _frame.PixelWidth - x);
+        double h = Math.Clamp(Math.Abs(cur.Y - _dragStart.Y), 0, _frame.PixelHeight - y);
         Canvas.SetLeft(_dragPreviewRect, x);
         Canvas.SetTop(_dragPreviewRect, y);
         _dragPreviewRect.Width = w;
@@ -675,11 +675,26 @@ public partial class PlateInspectorWindow : Window
             return;
         }
 
-        int x = Math.Clamp((int)Math.Floor(Math.Min(_dragStart.X, end.X)), 0, _frame.PixelWidth - 2);
-        int y = Math.Clamp((int)Math.Floor(Math.Min(_dragStart.Y, end.Y)), 0, _frame.PixelHeight - 2);
-        int w = Math.Clamp((int)Math.Ceiling(Math.Abs(end.X - _dragStart.X)), 12, _frame.PixelWidth - x);
-        int h = Math.Clamp((int)Math.Ceiling(Math.Abs(end.Y - _dragStart.Y)), 8, _frame.PixelHeight - y);
+        int x = Math.Clamp((int)Math.Floor(Math.Min(_dragStart.X, end.X)), 0, _frame.PixelWidth);
+        int y = Math.Clamp((int)Math.Floor(Math.Min(_dragStart.Y, end.Y)), 0, _frame.PixelHeight);
+        int right = Math.Clamp((int)Math.Ceiling(Math.Max(_dragStart.X, end.X)), x, _frame.PixelWidth);
+        int bottom = Math.Clamp((int)Math.Ceiling(Math.Max(_dragStart.Y, end.Y)), y, _frame.PixelHeight);
+        if (!TryAddManualPlate(x, y, right - x, bottom - y)) DrawOverlayBoxes();
+    }
 
+    private void AddManualPlate_Click(object sender, RoutedEventArgs e)
+    {
+        bool valid = int.TryParse(ManualX.Text, out int x) && int.TryParse(ManualY.Text, out int y) &&
+                     int.TryParse(ManualWidth.Text, out int width) && int.TryParse(ManualHeight.Text, out int height) &&
+                     TryAddManualPlate(x, y, width, height);
+        ManualPlateError.Visibility = valid ? Visibility.Collapsed : Visibility.Visible;
+        if (!valid) ManualX.Focus();
+    }
+
+    private bool TryAddManualPlate(int x, int y, int w, int h)
+    {
+        if (x < 0 || y < 0 || w < 12 || h < 8 || w > _frame.PixelWidth - x || h > _frame.PixelHeight - y)
+            return false;
         _manualCount++;
         var manual = new PlateDetection
         {
@@ -688,12 +703,13 @@ public partial class PlateInspectorWindow : Window
             NormalizedBox = new Rect(x / (double)_frame.PixelWidth, y / (double)_frame.PixelHeight, w / (double)_frame.PixelWidth, h / (double)_frame.PixelHeight),
             Confidence = 1.0f,
             IsMotorcycleOrTwoLine = w / Math.Max(1.0, h) < 2.1,
-            CategoryLabel = $"수동 선택 영역 #{_manualCount}",
+            CategoryLabel = LanguageManager.Pick($"수동 선택 영역 #{_manualCount}", $"Manual area #{_manualCount}"),
             IsManual = true
         };
         _detections.Add(manual);
         RefreshDetectionUi();
         DetectionsList.SelectedItem = manual;
+        return true;
     }
 
     private async void SaveAnnotated_Click(object sender, RoutedEventArgs e)

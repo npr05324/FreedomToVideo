@@ -166,6 +166,35 @@ public sealed class LanguageManager : INotifyPropertyChanged
         return key;
     }
 
+    /// <summary>
+    /// Chooses between a Korean and an English message built in code (for sentences with runtime values).
+    /// Fixed UI labels belong in Strings.*.xaml instead.
+    /// </summary>
+    public static string Pick(string korean, string english) => _forceKorean > 0 || Instance.IsKorean ? korean : english;
+
+    [ThreadStatic] private static int _forceKorean;
+
+    /// <summary>
+    /// Makes <see cref="Pick"/> return Korean on this thread until disposed. Used while building
+    /// Korean-only documents (reference PDF) so their content does not follow the UI language.
+    /// </summary>
+    public static IDisposable UseKorean()
+    {
+        _forceKorean++;
+        return new KoreanScope();
+    }
+
+    private sealed class KoreanScope : IDisposable
+    {
+        private bool _disposed;
+        public void Dispose()
+        {
+            if (_disposed) return;
+            _disposed = true;
+            _forceKorean--;
+        }
+    }
+
     public string Format(string key, params object?[] args)
     {
         string template = Get(key);

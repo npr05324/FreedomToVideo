@@ -49,7 +49,7 @@ public partial class AutomaticPersonRedactionWindow : Window
         _selectedRange = selectedRange;
         if (selectedRange is { } range)
         {
-            SelectedRangeOnly.Content = $"선택 구간만 처리 ({range.Start / 1000d:0.000}–{range.End / 1000d:0.000}초)";
+            SelectedRangeOnly.Content = LanguageManager.Pick($"선택 구간만 처리 ({range.Start / 1000d:0.000}–{range.End / 1000d:0.000}초)", $"Only the selected range ({range.Start / 1000d:0.000}–{range.End / 1000d:0.000}s)");
             SelectedRangeOnly.Visibility = Visibility.Visible;
         }
         ScopeText.Text = $"{LanguageManager.Instance.Get("L.AutoBlurScope")} · {string.Join(", ", sources.Select(s => s.Label))}";
@@ -117,8 +117,8 @@ public partial class AutomaticPersonRedactionWindow : Window
             PreviewVideo.Play();
             PreviewVideo.Pause();
             Status.Text = _facesDetected
-                ? "가림 결과를 확인하세요. 빠진 영역이 있으면 시작과 끝을 지정하고 추가할 수 있습니다."
-                : "자동으로 찾은 얼굴이 없습니다. 가림 영역을 추가한 뒤 저장할 수 있습니다.";
+                ? LanguageManager.Pick("가림 결과를 확인하세요. 빠진 영역이 있으면 시작과 끝을 지정하고 추가할 수 있습니다.", "Review the masking. If something was missed, set a start and end and add an area.")
+                : LanguageManager.Pick("자동으로 찾은 얼굴이 없습니다. 가림 영역을 추가한 뒤 저장할 수 있습니다.", "No faces were found automatically. Add masked areas, then save.");
             UpdateRange();
             ReviewTimeline.Focus();
         }
@@ -145,7 +145,7 @@ public partial class AutomaticPersonRedactionWindow : Window
         Save.IsEnabled = ReviewPanel.IsEnabled = false;
         Progress.IsIndeterminate = true;
         Progress.Visibility = Visibility.Visible;
-        Status.Text = "검토한 영상 저장 중…";
+        Status.Text = LanguageManager.Pick("검토한 영상 저장 중…", "Saving the reviewed video…");
         try
         {
             AppPaths.EnsureNotOverwritingSource(outputPath,
@@ -249,7 +249,7 @@ public partial class AutomaticPersonRedactionWindow : Window
         if (ReviewTimeline.Value >= ReviewTimeline.Maximum) ReviewTimeline.Value = 0;
         PreviewVideo.Play();
         _playing = true;
-        TogglePlayback.Content = "일시정지";
+        TogglePlayback.Content = LanguageManager.Pick("일시정지", "Pause");
         _clock.Start();
     }
 
@@ -258,7 +258,7 @@ public partial class AutomaticPersonRedactionWindow : Window
         _playing = false;
         _clock.Stop();
         PreviewVideo.Pause();
-        TogglePlayback.Content = "재생";
+        TogglePlayback.Content = LanguageManager.Pick("재생", "Play");
     }
 
     private void PreviousFrame_Click(object sender, RoutedEventArgs e) => Step(-1);
@@ -281,7 +281,7 @@ public partial class AutomaticPersonRedactionWindow : Window
     {
         if (_rangeStart is double start && ReviewTimeline.Value <= start)
         {
-            Status.Text = "끝점은 시작점 뒤에서 지정하세요.";
+            Status.Text = LanguageManager.Pick("끝점은 시작점 뒤에서 지정하세요.", "Set the end after the start.");
             return;
         }
         _rangeEnd = ReviewTimeline.Value;
@@ -289,14 +289,14 @@ public partial class AutomaticPersonRedactionWindow : Window
     }
 
     private void UpdateRange() => ReviewRange.Text =
-        $"추가 가림 구간 · {(_rangeStart?.ToString("0.000") ?? "시작 미지정")} ~ {(_rangeEnd?.ToString("0.000") ?? "끝 미지정")}";
+        $"추가 가림 구간 · {(_rangeStart?.ToString("0.000") ?? LanguageManager.Pick("시작 미지정", "start not set"))} ~ {(_rangeEnd?.ToString("0.000") ?? LanguageManager.Pick("끝 미지정", "end not set"))}";
 
     private async void AddCorrection_Click(object sender, RoutedEventArgs e)
     {
         if (_draft is null || _work is not null) return;
         if (_rangeStart is not double start || _rangeEnd is not double end || end <= start)
         {
-            Status.Text = "가릴 구간의 시작과 끝을 지정하세요.";
+            Status.Text = LanguageManager.Pick("가릴 구간의 시작과 끝을 지정하세요.", "Set the start and end of the range to mask.");
             return;
         }
 
@@ -310,13 +310,13 @@ public partial class AutomaticPersonRedactionWindow : Window
             double position = ReviewTimeline.Value >= start && ReviewTimeline.Value < end
                 ? ReviewTimeline.Value : start;
             var frame = await MediaEngineBase.GrabFrameViaFfmpegAsync(_draft, (long)(position * 1000), 0, work.Token);
-            if (frame is null) throw new InvalidDataException("검토 프레임을 열 수 없습니다.");
+            if (frame is null) throw new InvalidDataException(LanguageManager.Pick("검토 프레임을 열 수 없습니다.", "Couldn't open the review frame."));
             var window = new RedactionExportWindow(frame, RedactionExportKind.SelectRegions, "", "");
             if (WindowHelper.ShowDialogSafe(window, this) != true) return;
             foreach (var region in window.Regions)
             {
                 _masks.Add(new AutomaticPersonRedaction.ReviewMask(region.PixelBox, start, end));
-                Corrections.Items.Add($"{start:0.000}–{end:0.000}초 · {region.PixelBox.X}, {region.PixelBox.Y} · {region.PixelBox.Width}×{region.PixelBox.Height}");
+                Corrections.Items.Add(LanguageManager.Pick($"{start:0.000}–{end:0.000}초 · {region.PixelBox.X}, {region.PixelBox.Y} · {region.PixelBox.Width}×{region.PixelBox.Height}", $"{start:0.000}–{end:0.000}s · {region.PixelBox.X}, {region.PixelBox.Y} · {region.PixelBox.Width}×{region.PixelBox.Height}"));
             }
             Corrections.SelectedIndex = Corrections.Items.Count - 1;
             DrawCorrections();

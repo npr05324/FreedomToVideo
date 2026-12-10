@@ -88,10 +88,10 @@ public static class MultiChannelHelper
 
         return tag switch
         {
-            "F" or "FRONT" or "CH1" or "CAM1" or "1" => "전방 (CH1)",
-            "R" or "REAR" or "B" or "BACK" or "CH2" or "CAM2" or "2" => "후방 (CH2)",
-            "L" or "LEFT" or "IN" or "CABIN" or "CH3" or "CAM3" or "3" => "좌/실내 (CH3)",
-            "RIGHT" or "OUT" or "CH4" or "CAM4" or "4" => "우/외부 (CH4)",
+            "F" or "FRONT" or "CH1" or "CAM1" or "1" => LanguageManager.Pick("전방 (CH1)", "Front (CH1)"),
+            "R" or "REAR" or "B" or "BACK" or "CH2" or "CAM2" or "2" => LanguageManager.Pick("후방 (CH2)", "Rear (CH2)"),
+            "L" or "LEFT" or "IN" or "CABIN" or "CH3" or "CAM3" or "3" => LanguageManager.Pick("좌/실내 (CH3)", "Left/interior (CH3)"),
+            "RIGHT" or "OUT" or "CH4" or "CAM4" or "4" => LanguageManager.Pick("우/외부 (CH4)", "Right/exterior (CH4)"),
             _ => $"{name}"
         };
     }
@@ -147,17 +147,17 @@ public static class MultiChannelHelper
             .ExtractMonoAudioPcmAsync(secondaryPath, windowStart, windowEnd, sampleRate, ct).ConfigureAwait(false);
 
         if (priPcm.Length < sampleRate || secPcm.Length < sampleRate)
-            return new AudioSyncEstimate(false, 0, 0, "비교 가능한 오디오 스트림 길이가 부족합니다.");
+            return new AudioSyncEstimate(false, 0, 0, LanguageManager.Pick("비교 가능한 오디오 스트림 길이가 부족합니다.", "The audio is too short to compare."));
 
         double[] envA = BuildRmsEnvelope(priPcm, hopSamples);
         double[] envB = BuildRmsEnvelope(secPcm, hopSamples);
         if (envA.Length < 40 || envB.Length < 40)
-            return new AudioSyncEstimate(false, 0, 0, "오디오 포락선이 부족해 자동 동기화를 건너뜁니다.");
+            return new AudioSyncEstimate(false, 0, 0, LanguageManager.Pick("오디오 포락선이 부족해 자동 동기화를 건너뜁니다.", "Not enough audio to sync automatically; skipped."));
 
         double stdA = ComputeStd(envA, out double meanA);
         double stdB = ComputeStd(envB, out double meanB);
         if (stdA < 1e-4 || stdB < 1e-4)
-            return new AudioSyncEstimate(false, 0, 0, "무음 구간이어서 오디오 동기화를 적용하지 않았습니다.");
+            return new AudioSyncEstimate(false, 0, 0, LanguageManager.Pick("무음 구간이어서 오디오 동기화를 적용하지 않았습니다.", "The audio is silent, so it wasn't used to sync."));
 
         int bestLag = 0;
         double bestCorr = -1.0;
@@ -188,11 +188,11 @@ public static class MultiChannelHelper
         }
 
         if (bestCorr < 0.25)
-            return new AudioSyncEstimate(false, 0, bestCorr, $"오디오 상관도가 낮아({bestCorr:0.00}) 수동 오프셋(0ms)을 유지합니다.");
+            return new AudioSyncEstimate(false, 0, bestCorr, LanguageManager.Pick($"오디오 상관도가 낮아({bestCorr:0.00}) 수동 오프셋(0ms)을 유지합니다.", $"The audio match is weak ({bestCorr:0.00}), so the manual offset (0 ms) is kept."));
 
         long offsetMs = bestLag * 20L;
         string sign = offsetMs >= 0 ? "+" : "";
-        return new AudioSyncEstimate(true, offsetMs, bestCorr, $"오디오 피크 동기화: {sign}{offsetMs}ms (상관도 {bestCorr:0.00})");
+        return new AudioSyncEstimate(true, offsetMs, bestCorr, LanguageManager.Pick($"오디오 피크 동기화: {sign}{offsetMs}ms (상관도 {bestCorr:0.00})", $"Synced by audio: {sign}{offsetMs} ms (match {bestCorr:0.00})"));
     }
 
     private static double[] BuildRmsEnvelope(float[] pcm, int hop)
@@ -237,7 +237,7 @@ public static class MultiChannelHelper
         CancellationToken ct = default)
     {
         if (!File.Exists(primaryPath) || !File.Exists(secondaryPath))
-            return new AudioSyncEstimate(false, 0, 0, "OSD 비교 대상 파일이 존재하지 않습니다.");
+            return new AudioSyncEstimate(false, 0, 0, LanguageManager.Pick("OSD 비교 대상 파일이 존재하지 않습니다.", "The file to compare on-screen times with doesn't exist."));
 
         long t0 = Math.Max(0, aroundMs);
         long t1 = t0 + 1800;
@@ -250,7 +250,7 @@ public static class MultiChannelHelper
             .ConfigureAwait(false);
 
         if (priFrames.Count == 0 || secFrames.Count == 0)
-            return new AudioSyncEstimate(false, 0, 0, "OSD 타임스탬프 비교용 프레임을 디코딩하지 못했습니다.");
+            return new AudioSyncEstimate(false, 0, 0, LanguageManager.Pick("OSD 타임스탬프 비교용 프레임을 디코딩하지 못했습니다.", "Couldn't decode frames to compare on-screen times."));
 
         var ocr = AI.KoreanPlateOcrService.Instance;
         AI.KoreanPlateOcrService.OsdTimestampRead priBest = default;
@@ -267,7 +267,7 @@ public static class MultiChannelHelper
         }
 
         if (!priBest.Found)
-            return new AudioSyncEstimate(false, 0, 0, "주 채널에서 OSD 시각(HH:MM:SS)을 판독하지 못했습니다.");
+            return new AudioSyncEstimate(false, 0, 0, LanguageManager.Pick("주 채널에서 OSD 시각(HH:MM:SS)을 판독하지 못했습니다.", "Couldn't read an on-screen time (HH:MM:SS) in the main channel."));
 
         AI.KoreanPlateOcrService.OsdTimestampRead secBest = default;
         double secBestFrameTs = 0;
@@ -287,7 +287,7 @@ public static class MultiChannelHelper
         }
 
         if (!secBest.Found)
-            return new AudioSyncEstimate(false, 0, priBest.Confidence, $"보조 채널 OSD 시각 미검출 (주: {priBest.MatchedText})");
+            return new AudioSyncEstimate(false, 0, priBest.Confidence, LanguageManager.Pick($"보조 채널 OSD 시각 미검출 (주: {priBest.MatchedText})", $"No on-screen time found in the other channel (main: {priBest.MatchedText})"));
 
         // Subtract each sample frame's local timeline timestamp so early-exit on different frame indices doesn't bias offset.
         double diffSec = (priBest.TimeOfDaySeconds - priBestFrameTs) - (secBest.TimeOfDaySeconds - secBestFrameTs);
@@ -297,13 +297,13 @@ public static class MultiChannelHelper
 
         if (Math.Abs(diffSec) > 30.0)
             return new AudioSyncEstimate(false, 0, Math.Min(priBest.Confidence, secBest.Confidence),
-                $"OSD 시각 차가 과도({diffSec:+0.#;-0.#;0}s)하여 수동 확인이 필요합니다.");
+                LanguageManager.Pick($"OSD 시각 차가 과도({diffSec:+0.#;-0.#;0}s)하여 수동 확인이 필요합니다.", $"The on-screen times differ too much ({diffSec:+0.#;-0.#;0}s); please check manually."));
 
         long offsetMs = (long)Math.Round(diffSec * 1000.0);
         double conf = Math.Min(priBest.Confidence, secBest.Confidence);
         string sign = offsetMs >= 0 ? "+" : "";
         return new AudioSyncEstimate(true, offsetMs, conf,
-            $"OSD 시각 동기화: {sign}{offsetMs}ms ({priBest.MatchedText} vs {secBest.MatchedText})");
+            LanguageManager.Pick($"OSD 시각 동기화: {sign}{offsetMs}ms ({priBest.MatchedText} vs {secBest.MatchedText})", $"Synced by on-screen time: {sign}{offsetMs} ms ({priBest.MatchedText} vs {secBest.MatchedText})"));
     }
 
     /// <summary>Composes 2 (1x2) or 3~4 (2x2) channel bitmaps into one frozen grid image.</summary>

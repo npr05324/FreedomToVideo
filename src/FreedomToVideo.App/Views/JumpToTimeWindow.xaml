@@ -14,21 +14,25 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <TextBlock Grid.Row="0" Text="{DynamicResource L.JumpTitle}" FontSize="17" FontWeight="Bold"
                    Foreground="{DynamicResource PoliceTextBrush}" />
         <TextBlock Grid.Row="1" Text="{DynamicResource L.JumpHint}" Style="{StaticResource PoliceLabelStyle}"
-                   Margin="0,6,0,12" />
+                   TextWrapping="Wrap" Margin="0,6,0,12" />
 
-        <TextBox Grid.Row="2" x:Name="InputBox" FontFamily="{StaticResource PoliceMonoFontFamily}" FontSize="15"
+        <TextBox Grid.Row="2" x:Name="InputBox" AutomationProperties.Name="{DynamicResource L.JumpTimeValue}" FontFamily="{StaticResource PoliceMonoFontFamily}" FontSize="15"
+                 TextChanged="InputBox_TextChanged" AutomationProperties.HelpText="{DynamicResource L.JumpHint}"
                  Padding="10,8" Background="{DynamicResource PoliceSurfaceBrush}" Foreground="{DynamicResource PoliceTextBrush}"
                  BorderBrush="{DynamicResource PoliceBorderBrush}" BorderThickness="1" />
 
-        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+        <TextBlock x:Name="InputError" Grid.Row="3" Foreground="{DynamicResource PoliceDangerBrush}"
+                   Visibility="Collapsed" Margin="0,6,0,0" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+        <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
             <Button Content="{DynamicResource L.Cancel}" IsCancel="True"
                     Style="{StaticResource PoliceToolButtonStyle}" MinHeight="34" Padding="14,4" Margin="0,0,8,0" />
-            <Button Content="{DynamicResource L.JumpAction}" IsDefault="True" Click="Go_Click"
+            <Button x:Name="JumpButton" Content="{DynamicResource L.JumpAction}" IsDefault="True" Click="Go_Click"
                     Style="{StaticResource PoliceAccentButtonStyle}" MinHeight="34" Padding="18,4" />
         </StackPanel>
     </Grid>

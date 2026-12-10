@@ -31,7 +31,7 @@
                 <StackPanel>
                     <Grid>
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Border Background="{DynamicResource PolicePrimaryBrush}" CornerRadius="10" Padding="9,3">
+                            <Border Background="{DynamicResource KrdsPrimaryBrush}" CornerRadius="10" Padding="9,3">
                                 <TextBlock x:Name="StepBadgeText" Text="1 / 5" FontSize="11.5" FontWeight="Bold" Foreground="White" />
                             </Border>
                             <Border x:Name="DoneBadge" Background="{DynamicResource KrdsSuccessSubtleBrush}"

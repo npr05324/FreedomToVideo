@@ -16,6 +16,7 @@ public sealed class ToastMessage
     public string Text { get; init; } = string.Empty;
     public ToastKind Kind { get; init; } = ToastKind.Info;
     public DateTime Created { get; } = DateTime.Now;
+    internal ErrorDiagnostic? Diagnostic { get; init; }
 }
 
 /// <summary>Lightweight, non-blocking toast notifications for the whole application.</summary>
@@ -31,7 +32,12 @@ public sealed class ToastService
     public void Show(string text, ToastKind kind = ToastKind.Info)
     {
         if (string.IsNullOrWhiteSpace(text)) return;
-        var message = new ToastMessage { Text = text, Kind = kind };
+        var message = new ToastMessage
+        {
+            Text = text,
+            Kind = kind,
+            Diagnostic = kind == ToastKind.Error ? DiagnosticReportService.Notice() : null
+        };
         Application? app = Application.Current;
         if (app is null) return;
         if (app.Dispatcher.CheckAccess())

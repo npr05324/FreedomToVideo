@@ -5,7 +5,7 @@
          KrdsTheme.xaml의 라이트 토큰 뒤에 병합되며, DynamicResource 참조가
          이 사전의 브러시로 다시 해석됩니다. -->
 
-    <SolidColorBrush x:Key="KrdsPrimaryBrush" Color="#3574F0" />
+    <SolidColorBrush x:Key="KrdsPrimaryBrush" Color="#2563EB" />
     <SolidColorBrush x:Key="KrdsPrimaryHoverBrush" Color="#568CF5" />
     <SolidColorBrush x:Key="KrdsPrimaryPressedBrush" Color="#77A3F8" />
     <SolidColorBrush x:Key="KrdsPrimarySubtleBrush" Color="#1B2A44" />

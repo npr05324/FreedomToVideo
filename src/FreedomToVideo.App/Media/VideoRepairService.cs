@@ -38,11 +38,11 @@ public sealed class VideoRepairService
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(inputPath) || !File.Exists(inputPath))
-            return new VideoRepairResult { Success = false, SourcePath = inputPath, Summary = "원본 파일을 찾을 수 없습니다." };
+            return new VideoRepairResult { Success = false, SourcePath = inputPath, Summary = LanguageManager.Pick("원본 파일을 찾을 수 없습니다.", "The original file can't be found.") };
 
         string? ffmpeg = AppPaths.FindFfmpeg();
         if (ffmpeg is null)
-            return new VideoRepairResult { Success = false, SourcePath = inputPath, Summary = "FFmpeg 실행 파일을 찾을 수 없습니다." };
+            return new VideoRepairResult { Success = false, SourcePath = inputPath, Summary = LanguageManager.Pick("FFmpeg 실행 파일을 찾을 수 없습니다.", "FFmpeg can't be found.") };
 
         string workDir = Path.Combine(
             AppPaths.CacheDirectory,
@@ -62,7 +62,7 @@ public sealed class VideoRepairService
             {
                 Percent = 10,
                 StatusKey = "L.RepairStage1",
-                Detail = "1단계: 손상 패킷 제외 및 무손실 컨테이너 재구성 중..."
+                Detail = LanguageManager.Pick("1단계: 손상 패킷 제외 및 무손실 컨테이너 재구성 중...", "Stage 1: skipping damaged packets and rebuilding the container losslessly...")
             });
             FormatProbeResult probe = await _processor.ProbeAsync(inputPath, cancellationToken).ConfigureAwait(false);
             var stage1 = await _processor.RemuxAsync(
@@ -88,7 +88,7 @@ public sealed class VideoRepairService
                 {
                     Percent = 35,
                     StatusKey = "L.RepairStage2",
-                    Detail = "2단계: 깨진 프레임 복원 디코딩 및 표준 MP4 재인코딩 중..."
+                    Detail = LanguageManager.Pick("2단계: 깨진 프레임 복원 디코딩 및 표준 MP4 재인코딩 중...", "Stage 2: decoding damaged frames and re-encoding to standard MP4...")
                 });
                 var stage2 = await ReencodeWithErrorToleranceAsync(
                         ffmpeg,
@@ -118,7 +118,7 @@ public sealed class VideoRepairService
                 {
                     Percent = 65,
                     StatusKey = "L.RepairStage3",
-                    Detail = "3단계: 헤더(moov) 손실 구간 NAL 비트스트림 직접 추출 중..."
+                    Detail = LanguageManager.Pick("3단계: 헤더(moov) 손실 구간 NAL 비트스트림 직접 추출 중...", "Stage 3: recovering raw video data where the header (moov) is lost...")
                 });
                 NalCarvingResult carving = await _carver.CarveAsync(inputPath, workDir, progress, cancellationToken)
                     .ConfigureAwait(false);
@@ -187,7 +187,7 @@ public sealed class VideoRepairService
                 {
                     Success = false,
                     SourcePath = inputPath,
-                    Summary = "3단계 복구 시도로도 재생 가능한 비디오 프레임을 복원하지 못했습니다.",
+                    Summary = LanguageManager.Pick("3단계 복구 시도로도 재생 가능한 비디오 프레임을 복원하지 못했습니다.", "All 3 repair stages failed to recover playable video."),
                     DetailReport = string.Join(Environment.NewLine, attemptNotes)
                 };
             }
@@ -196,7 +196,7 @@ public sealed class VideoRepairService
             {
                 Percent = 92,
                 StatusKey = "L.RepairVerifying",
-                Detail = "복구된 파일 메타데이터 및 SHA-256 무결성 해시 검증 중..."
+                Detail = LanguageManager.Pick("복구된 파일 메타데이터 및 SHA-256 무결성 해시 검증 중...", "Checking the repaired file and its SHA-256 hash...")
             });
 
             MediaMetadata meta = await _ffprobe.AnalyzeAsync(outputPath, cancellationToken).ConfigureAwait(false);
@@ -244,7 +244,7 @@ public sealed class VideoRepairService
                 SourcePath = inputPath,
                 RepairedPath = outputPath,
                 StageUsed = stageUsed,
-                Summary = $"{stageUsed} 완료",
+                Summary = LanguageManager.Pick($"{stageUsed} 완료", "Repair complete"),
                 DetailReport = sb.ToString(),
                 DurationMs = meta.DurationMs,
                 VideoWidth = firstVideo?.Width ?? 0,
@@ -266,7 +266,7 @@ public sealed class VideoRepairService
             {
                 Success = false,
                 SourcePath = inputPath,
-                Summary = "복구 중 오류 발생: " + ex.Message,
+                Summary = LanguageManager.Pick("복구 중 오류 발생: ", "Error during repair: ") + ex.Message,
                 DetailReport = string.Join(Environment.NewLine, attemptNotes)
             };
         }

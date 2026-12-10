@@ -1,4 +1,5 @@
 using System.IO;
+using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace FreedomToVideo.Services;
@@ -14,8 +15,11 @@ public static class AppLog
 
     public static void Warn(string message) => Write("WARN", message);
 
-    public static void Error(string message, Exception? ex = null)
-        => Write("ERROR", ex is null ? message : message + Environment.NewLine + ex);
+    public static void Error(string message, Exception? ex = null, [CallerMemberName] string operation = "")
+    {
+        if (ex is not null) DiagnosticReportService.Record(ex, operation);
+        Write("ERROR", ex is null ? message : message + Environment.NewLine + ex);
+    }
 
     private static void Write(string level, string message)
     {

@@ -58,7 +58,7 @@
                 </Grid.RowDefinitions>
                 <TextBlock x:Name="SummaryHeader" Grid.Row="0" Text="{DynamicResource L.RepairLogHeader}"
                            Style="{StaticResource PoliceSectionHeaderStyle}" />
-                <TextBox x:Name="ReportBox" Grid.Row="1" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+                <TextBox x:Name="ReportBox" AutomationProperties.Name="{DynamicResource L.UiRecoveryReport}" Grid.Row="1" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
                          VerticalScrollBarVisibility="Auto" FontFamily="{StaticResource PoliceMonoFontFamily}"
                          FontSize="11.5" Background="{DynamicResource PoliceSurfaceBrush}"
                          Foreground="{DynamicResource PoliceTextBrush}" BorderBrush="{DynamicResource PoliceBorderBrush}"

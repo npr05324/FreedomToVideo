@@ -1,0 +1,54 @@
+<Window x:Class="FreedomToVideo.Views.DiagnosticReportWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{DynamicResource L.ReportProblem}" Width="660" Height="690"
+        MinWidth="400" MinHeight="380" WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource PoliceBackgroundBrush}" Foreground="{DynamicResource PoliceTextBrush}"
+        FontFamily="{StaticResource PoliceFontFamily}"
+        KeyboardNavigation.TabNavigation="Cycle" Loaded="Window_Loaded">
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <ScrollViewer x:Name="NoticeScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                      AutomationProperties.Name="{DynamicResource L.ReportNoticeHeading}">
+            <StackPanel Margin="0,0,10,0">
+                <TextBlock Text="{DynamicResource L.ReportNoticeHeading}" Style="{StaticResource PoliceSectionHeaderStyle}" />
+                <TextBlock x:Name="RecipientText" TextWrapping="Wrap" Margin="0,8,0,4" />
+                <TextBlock Text="{DynamicResource L.ReportPurpose}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                <TextBlock Text="{DynamicResource L.ReportItems}" TextWrapping="Wrap" Margin="0,0,0,4" />
+                <TextBlock Text="{DynamicResource L.ReportMailItems}" TextWrapping="Wrap" Margin="0,0,0,4" />
+                <TextBlock Text="{DynamicResource L.ReportExclusions}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                <TextBlock x:Name="RetentionText" Text="{DynamicResource L.ReportRetention}" TextWrapping="Wrap" Margin="0,0,0,4" />
+                <TextBlock Text="{DynamicResource L.ReportLocalStorage}" TextWrapping="Wrap" Margin="0,0,0,4" />
+                <TextBlock Text="{DynamicResource L.ReportRights}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                <TextBlock Text="{DynamicResource L.ReportChoice}" TextWrapping="Wrap" Margin="0,0,0,4" />
+                <TextBlock Text="{DynamicResource L.ReportDraftStorage}" TextWrapping="Wrap" Margin="0,0,0,12" />
+                <TextBlock Text="{DynamicResource L.ReportPreviewLabel}" FontWeight="SemiBold" Margin="0,0,0,4" />
+                <TextBox x:Name="DiagnosticPreview" IsReadOnly="True" MinHeight="100" MaxHeight="165"
+                         AutomationProperties.Name="{DynamicResource L.ReportPreviewLabel}"
+                         FontFamily="{StaticResource PoliceMonoFontFamily}" TextWrapping="Wrap"
+                         VerticalScrollBarVisibility="Auto" Padding="9"
+                         Background="{DynamicResource PoliceSurfaceBrush}" Foreground="{DynamicResource PoliceTextBrush}" />
+            </StackPanel>
+        </ScrollViewer>
+        <CheckBox x:Name="NoticeConfirmed" Grid.Row="1" Margin="0,10,0,0"
+                  AutomationProperties.Name="{DynamicResource L.ReportConfirm}">
+            <TextBlock Text="{DynamicResource L.ReportConfirm}" TextWrapping="Wrap" />
+        </CheckBox>
+        <StackPanel Grid.Row="2" Margin="0,8,0,0">
+            <TextBlock x:Name="ActionStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+            <WrapPanel HorizontalAlignment="Right" Margin="0,4,0,0">
+                <Button x:Name="OpenDraftButton" Content="{DynamicResource L.ReportOpenDraft}"
+                        IsEnabled="{Binding IsChecked, ElementName=NoticeConfirmed}"
+                        Style="{StaticResource PoliceAccentButtonStyle}" Click="OpenDraft_Click" Margin="0,0,6,4" />
+                <Button Content="{DynamicResource L.ReportCopy}" Style="{StaticResource PoliceSecondaryButtonStyle}"
+                        Click="Copy_Click" Margin="0,0,6,4" />
+                <Button Content="{DynamicResource L.Close}" Style="{StaticResource PoliceSecondaryButtonStyle}"
+                        IsCancel="True" Margin="0,0,0,4" />
+            </WrapPanel>
+        </StackPanel>
+    </Grid>
+</Window>

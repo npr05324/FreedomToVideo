@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Windows;
+using System.Windows.Automation.Peers;
+using System.Windows.Controls;
 using FreedomToVideo.Services;
 
 namespace FreedomToVideo.Views;
@@ -31,13 +33,20 @@ public partial class JumpToTimeWindow : Window
     {
         if (!TryParseTarget(InputBox.Text, out long ms))
         {
-            ToastService.Instance.ShowLocalized("L.JumpInvalid", ToastKind.Warning);
+            InputError.Text = LanguageManager.Instance.Get("L.JumpInvalid");
+            InputError.Visibility = Visibility.Visible;
+            UIElementAutomationPeer.CreatePeerForElement(InputError)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
             InputBox.Focus();
             InputBox.SelectAll();
             return;
         }
         TargetMs = _durationMs > 0 ? Math.Clamp(ms, 0, _durationMs) : Math.Max(0, ms);
         DialogResult = true;
+    }
+
+    private void InputBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (InputError is not null) InputError.Visibility = Visibility.Collapsed;
     }
 
     private bool TryParseTarget(string? raw, out long ms)
@@ -51,8 +60,7 @@ public partial class JumpToTimeWindow : Window
             long.TryParse(text[1..].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out long frame) &&
             frame >= 0)
         {
-            ms = (long)Math.Round(frame * 1000.0 / _fps);
-            return true;
+            return TryMilliseconds(frame / _fps, out ms);
         }
 
         // Plain seconds: 125 or 125.5
@@ -60,8 +68,7 @@ public partial class JumpToTimeWindow : Window
             double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double seconds) &&
             seconds >= 0)
         {
-            ms = (long)Math.Round(seconds * 1000.0);
-            return true;
+            return TryMilliseconds(seconds, out ms);
         }
 
         // MM:SS(.fff) or HH:MM:SS(.fff)
@@ -78,10 +85,21 @@ public partial class JumpToTimeWindow : Window
                 return false;
 
             double totalSeconds = hours * 3600.0 + minutes * 60.0 + secs;
-            ms = (long)Math.Round(totalSeconds * 1000.0);
-            return true;
+            return TryMilliseconds(totalSeconds, out ms);
         }
 
+        return false;
+    }
+
+    private static bool TryMilliseconds(double seconds, out long milliseconds)
+    {
+        double rounded = Math.Round(seconds * 1000.0);
+        if (rounded >= 0 && rounded < (double)long.MaxValue)
+        {
+            milliseconds = (long)rounded;
+            return true;
+        }
+        milliseconds = 0;
         return false;
     }
 }
