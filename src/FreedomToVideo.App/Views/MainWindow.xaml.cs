@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -23,6 +24,7 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<ToastMessage> _toasts = new();
     private readonly System.Windows.Shapes.Path _keyframePath;
     private ToastWindow? _toastWindow;
+    private ErrorDiagnostic? _visibleDiagnostic;
     private TutorialOverlayWindow? _tutorialOverlay;
     private bool _isFullScreen;
     private bool _isClosing;
@@ -85,6 +87,19 @@ public partial class MainWindow : Window
         };
         StateChanged += (_, _) => PositionToastWindow();
         HeaderActionsHost.SizeChanged += (_, e) => Tag = e.NewSize.Width < 760 ? "IconOnly" : null;
+        ViewerTransport.SizeChanged += (_, e) =>
+        {
+            if (!e.WidthChanged) return;
+            bool compact = e.NewSize.Width < 810;
+            bool narrow = e.NewSize.Width < 410;
+            Grid.SetColumnSpan(ViewerTimecode, narrow ? 3 : 1);
+            Grid.SetRow(SeekButtonsArea, compact ? 1 : 0);
+            Grid.SetColumn(SeekButtonsArea, compact ? 0 : 1);
+            Grid.SetColumnSpan(SeekButtonsArea, compact ? 3 : 1);
+            Grid.SetRow(ViewerAudioOptions, narrow ? 2 : 0);
+            Grid.SetColumn(ViewerAudioOptions, narrow ? 0 : compact ? 1 : 2);
+            Grid.SetColumnSpan(ViewerAudioOptions, narrow ? 3 : compact ? 2 : 1);
+        };
         ChannelItems.SizeChanged += (_, e) => _viewModel.UpdateChannelLayout(e.NewSize.Width, e.NewSize.Height);
 
         // handledEventsToo: the MaterialDesign Slider template handles the preview mouse
@@ -114,18 +129,21 @@ public partial class MainWindow : Window
             if (!string.IsNullOrEmpty(_settings.Current.LastDirectory))
                 AppLog.Info("Last directory: " + _settings.Current.LastDirectory);
 
-            string[] fileArgs = Environment.GetCommandLineArgs().Skip(1).Where(File.Exists).ToArray();
-            AppLog.Info("Command line args: " + string.Join(" | ", Environment.GetCommandLineArgs()) + " ; validFiles=" + fileArgs.Length);
-            if (fileArgs.Length > 0 && !_isClosing)
+            if (Application.Current is App)
             {
-                string? projFile = fileArgs.FirstOrDefault(p => string.Equals(System.IO.Path.GetExtension(p), ".ftvproj", StringComparison.OrdinalIgnoreCase));
-                if (projFile is not null)
-                    await _viewModel.LoadProjectSessionFromPathAsync(projFile);
-                else if (fileArgs.Length > 1)
-                    await _viewModel.OpenMultiChannelFilesAsync(fileArgs, rememberDirectory: true);
-                else
-                    await _viewModel.OpenFileAsync(fileArgs[0], rememberDirectory: true);
-                if (_isClosing) return;
+                string[] fileArgs = Environment.GetCommandLineArgs().Skip(1).Where(File.Exists).ToArray();
+                AppLog.Info("Command line args: " + string.Join(" | ", Environment.GetCommandLineArgs()) + " ; validFiles=" + fileArgs.Length);
+                if (fileArgs.Length > 0 && !_isClosing)
+                {
+                    string? projFile = fileArgs.FirstOrDefault(p => string.Equals(System.IO.Path.GetExtension(p), ".ftvproj", StringComparison.OrdinalIgnoreCase));
+                    if (projFile is not null)
+                        await _viewModel.LoadProjectSessionFromPathAsync(projFile);
+                    else if (fileArgs.Length > 1)
+                        await _viewModel.OpenMultiChannelFilesAsync(fileArgs, rememberDirectory: true);
+                    else
+                        await _viewModel.OpenFileAsync(fileArgs[0], rememberDirectory: true);
+                    if (_isClosing) return;
+                }
             }
         }
         catch (Exception ex)
@@ -137,6 +155,18 @@ public partial class MainWindow : Window
     private void OnToastRequested(object? sender, ToastMessage message)
     {
         if (_isClosing) return;
+        if (message.Kind == ToastKind.Error)
+        {
+            _visibleDiagnostic = message.Diagnostic;
+            ErrorNoticeText.Text = message.Text;
+            ErrorNoticeText.ToolTip = message.Text;
+            ErrorNotice.Visibility = Visibility.Visible;
+            Dispatcher.BeginInvoke(() =>
+                UIElementAutomationPeer.CreatePeerForElement(ErrorNoticeText)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged));
+            // Keep immediate feedback for errors in a child window that covers the main-window notice.
+            if (!Application.Current.Windows.OfType<Window>().Any(window => window.Owner == this && window.IsActive))
+                return;
+        }
         try
         {
             _toasts.Add(message);
@@ -252,7 +282,11 @@ public partial class MainWindow : Window
                 TimelineTracks.PlateMarkers = _viewModel.TimelinePlateMarkers;
                 break;
             case nameof(MainViewModel.AutoViolationEvents):
-                TimelineTracks.AutoViolations = _viewModel.AutoViolationEvents;
+            case nameof(MainViewModel.FilteredAutoViolationEvents):
+                TimelineTracks.AutoViolations = _viewModel.FilteredAutoViolationEvents;
+                break;
+            case nameof(MainViewModel.SelectedAutoViolation):
+                TimelineTracks.SelectedAutoViolation = _viewModel.SelectedAutoViolation;
                 break;
             case nameof(MainViewModel.AutoSpeedSamples):
                 TimelineTracks.SpeedSamples = _viewModel.AutoSpeedSamples;
@@ -702,7 +736,33 @@ public partial class MainWindow : Window
     private async void AutoReviewOpen_Click(object sender, RoutedEventArgs e) =>
         await _viewModel.OpenSelectedAutoViolationAsync();
 
+    private void AutoReviewRunScan_Click(object sender, RoutedEventArgs e) => _viewModel.RunAutoViolationScanNow();
+
     private void AutoReviewSetRange_Click(object sender, RoutedEventArgs e) => _viewModel.SetSelectedAutoViolationRange();
+
+    private void AutoReviewPrev_Click(object sender, RoutedEventArgs e) => _viewModel.StepAutoViolation(-1);
+
+    private void AutoReviewNext_Click(object sender, RoutedEventArgs e) => _viewModel.StepAutoViolation(1);
+
+    private void ReportProblem_Click(object sender, RoutedEventArgs e)
+    {
+        IInputElement? previous = Keyboard.FocusedElement;
+        ErrorDiagnostic? diagnostic = ReferenceEquals(sender, ErrorReportButton)
+            ? _visibleDiagnostic : DiagnosticReportService.Latest();
+        var report = new DiagnosticReportWindow(diagnostic);
+        WindowHelper.ShowDialogSafe(report, this);
+        if (sender is Button { IsVisible: true } button && button.Focus()) return;
+        if (previous is UIElement { IsVisible: true } element && element.Focus()) return;
+        HelpMenu.Focus();
+    }
+
+    private void DismissErrorNotice_Click(object sender, RoutedEventArgs e)
+    {
+        ErrorNotice.Visibility = Visibility.Collapsed;
+        _visibleDiagnostic = null;
+        if (ErrorNotice.IsKeyboardFocusWithin || sender is Button)
+            WorkspaceModeToggle.Focus();
+    }
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
@@ -710,7 +770,7 @@ public partial class MainWindow : Window
         {
             var regions = new UIElement[]
             {
-                WorkspaceModeToggle, AutoReviewList.IsVisible && AutoReviewList.HasItems ? AutoReviewList : NavigatorTabs, TimelineSlider,
+                WorkspaceModeToggle, AutoReviewList.IsVisible && AutoReviewList.HasItems ? AutoReviewList : NavigatorTabs, TimelineSlider, ErrorReportButton,
                 _viewModel.IsColorPanelOpen ? BrightnessSlider : _viewModel.IsPlatePanelOpen ? PlateCandidatesList : PersonRedactionButton,
                 InspectorTabs
             };

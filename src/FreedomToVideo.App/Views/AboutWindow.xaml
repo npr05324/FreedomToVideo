@@ -30,7 +30,7 @@
                         <TextBlock Text="{DynamicResource L.AppEnglishTitle}" FontSize="12" Foreground="{DynamicResource PoliceSubTextBrush}" />
                     </StackPanel>
                 </StackPanel>
-                <Border Background="{DynamicResource PolicePrimaryBrush}" CornerRadius="6" Padding="9,4" HorizontalAlignment="Right" VerticalAlignment="Top">
+                <Border Background="{DynamicResource KrdsPrimaryBrush}" CornerRadius="6" Padding="9,4" HorizontalAlignment="Right" VerticalAlignment="Top">
                     <TextBlock x:Name="VersionBadge" Text="v1.0.0" FontSize="12" FontWeight="Bold" Foreground="White" />
                 </Border>
             </Grid>
@@ -69,7 +69,7 @@
                                 <TextBlock Grid.Row="4" Grid.Column="0" Text="{DynamicResource L.Author}" Style="{StaticResource PoliceLabelStyle}" Margin="0,4" />
                                 <TextBlock Grid.Row="4" Grid.Column="1" Text="{DynamicResource L.AuthorName}" Style="{StaticResource PoliceValueStyle}" Margin="0,4" />
                                 <TextBlock Grid.Row="5" Grid.Column="0" Text="{DynamicResource L.Organization}" Style="{StaticResource PoliceLabelStyle}" Margin="0,4" />
-                                <TextBlock Grid.Row="5" Grid.Column="1" Text="{x:Static services:AppPaths.AuthorOrganization}" Style="{StaticResource PoliceValueStyle}" Margin="0,4" TextWrapping="Wrap" />
+                                <TextBlock Grid.Row="5" Grid.Column="1" Text="{DynamicResource L.About.Organization}" Style="{StaticResource PoliceValueStyle}" Margin="0,4" TextWrapping="Wrap" />
                                 <TextBlock Grid.Row="6" Grid.Column="0" Text="{DynamicResource L.Email}" Style="{StaticResource PoliceLabelStyle}" Margin="0,4" />
                                 <StackPanel Grid.Row="6" Grid.Column="1" Orientation="Horizontal" Margin="0,4">
                                     <Button x:Name="EmailLink" Style="{StaticResource PoliceChipButtonStyle}"
@@ -79,16 +79,16 @@
                                     <Button Content="{DynamicResource L.Copy}" Style="{StaticResource PoliceChipButtonStyle}"
                                             Margin="8,0,0,0" Click="CopyEmail_Click" />
                                 </StackPanel>
-                                <TextBlock Grid.Row="7" Grid.Column="0" Text="감지된 AI 장치" Style="{StaticResource PoliceLabelStyle}" Margin="0,4" />
+                                <TextBlock Grid.Row="7" Grid.Column="0" Text="{DynamicResource L.About.AiDevices}" Style="{StaticResource PoliceLabelStyle}" Margin="0,4" />
                                 <TextBlock Grid.Row="7" Grid.Column="1" x:Name="AiHardwareText" Style="{StaticResource PoliceValueStyle}" Margin="0,4" TextWrapping="Wrap" />
-                                <TextBlock Grid.Row="8" Grid.Column="0" Text="AI 하드웨어 가속" Style="{StaticResource PoliceLabelStyle}" Margin="0,4" VerticalAlignment="Center" />
+                                <TextBlock Grid.Row="8" Grid.Column="0" Text="{DynamicResource L.About.AiAccel}" Style="{StaticResource PoliceLabelStyle}" Margin="0,4" VerticalAlignment="Center" />
                                 <StackPanel Grid.Row="8" Grid.Column="1" Orientation="Horizontal" Margin="0,4">
-                                    <ComboBox x:Name="AiAccelCombo" Width="210" SelectedIndex="0"
+                                    <ComboBox x:Name="AiAccelCombo" AutomationProperties.Name="{DynamicResource L.UiAiAcceleration}" Width="210" SelectedIndex="0"
                                               Foreground="{DynamicResource PoliceTextBrush}" SelectionChanged="AiAccelCombo_Changed">
-                                        <ComboBoxItem Content="자동 (GPU·NPU 우선, 안전 폴백)" Tag="Auto" />
-                                        <ComboBoxItem Content="NPU 우선 (Intel AI Boost 등)" Tag="PreferNpu" />
-                                        <ComboBoxItem Content="GPU 우선 (DirectML)" Tag="PreferGpu" />
-                                        <ComboBoxItem Content="CPU 전용 (호환성 최우선)" Tag="CpuOnly" />
+                                        <ComboBoxItem Content="{DynamicResource L.About.AccelAuto}" Tag="Auto" />
+                                        <ComboBoxItem Content="{DynamicResource L.About.AccelNpu}" Tag="PreferNpu" />
+                                        <ComboBoxItem Content="{DynamicResource L.About.AccelGpu}" Tag="PreferGpu" />
+                                        <ComboBoxItem Content="{DynamicResource L.About.AccelCpu}" Tag="CpuOnly" />
                                     </ComboBox>
                                     <TextBlock x:Name="AiActiveProviderText" Margin="10,0,0,0" VerticalAlignment="Center"
                                                FontSize="11.5" Foreground="{DynamicResource PolicePrimaryDarkBrush}" />
@@ -111,6 +111,14 @@
                                 <TextBlock Text="{DynamicResource L.OfflineNotice}" Style="{StaticResource PoliceValueStyle}" TextWrapping="Wrap" />
                             </StackPanel>
                         </Border>
+
+                        <Border Style="{StaticResource PoliceCardStyle}" Margin="0,14,0,0">
+                            <StackPanel>
+                                <TextBlock Text="{DynamicResource L.About.AiModelNoticeTitle}" Style="{StaticResource PoliceSectionHeaderStyle}" />
+                                <TextBlock Text="{DynamicResource L.About.AiHubNotice}" FontWeight="Bold" Foreground="{DynamicResource PoliceAccentBrush}" TextWrapping="Wrap" />
+                                <TextBlock Text="{DynamicResource L.About.AiModelDatasetSummary}" Style="{StaticResource PoliceValueStyle}" Margin="0,8,0,0" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
@@ -119,14 +127,24 @@
                 <Grid Margin="14">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
                     <TextBlock Grid.Row="0" Text="{DynamicResource L.OpenSource}" Style="{StaticResource PoliceSectionHeaderStyle}" />
-                    <ListView Grid.Row="1" x:Name="ComponentsList" Background="Transparent" BorderBrush="{DynamicResource PoliceBorderBrush}"
+                    <Border Grid.Row="1" Background="{DynamicResource KrdsPrimarySubtleBrush}" CornerRadius="6" Padding="10,8" Margin="0,6,0,10">
+                        <TextBlock Text="{DynamicResource L.About.AiHubNotice}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource PolicePrimaryDarkBrush}" />
+                    </Border>
+                    <ListView Grid.Row="2" x:Name="ComponentsList" Background="Transparent" BorderBrush="{DynamicResource PoliceBorderBrush}"
                               Foreground="{DynamicResource PoliceTextBrush}" ScrollViewer.HorizontalScrollBarVisibility="Auto">
                         <ListView.View>
                             <GridView ColumnHeaderContainerStyle="{StaticResource KrdsColumnHeaderStyle}">
-                                <GridViewColumn Header="Component" Width="190" DisplayMemberBinding="{Binding Name}" />
+                                <GridViewColumn Width="190">
+                                    <GridViewColumn.Header><TextBlock Text="{DynamicResource L.About.ColComponent}" /></GridViewColumn.Header>
+                                    <GridViewColumn.CellTemplate>
+                                        <DataTemplate><TextBlock Text="{Binding Name}" TextWrapping="Wrap" /></DataTemplate>
+                                    </GridViewColumn.CellTemplate>
+                                </GridViewColumn>
                                 <GridViewColumn Width="95">
                                     <GridViewColumn.Header>
                                         <TextBlock Text="{DynamicResource L.DependencyWebsite}" />
@@ -143,9 +161,24 @@
                                         </DataTemplate>
                                     </GridViewColumn.CellTemplate>
                                 </GridViewColumn>
-                                <GridViewColumn Header="Version" Width="132" DisplayMemberBinding="{Binding Version}" />
-                                <GridViewColumn Header="License" Width="150" DisplayMemberBinding="{Binding License}" />
-                                <GridViewColumn Header="Purpose" Width="208" DisplayMemberBinding="{Binding Purpose}" />
+                                <GridViewColumn Width="132">
+                                    <GridViewColumn.Header><TextBlock Text="{DynamicResource L.About.ColVersion}" /></GridViewColumn.Header>
+                                    <GridViewColumn.CellTemplate>
+                                        <DataTemplate><TextBlock Text="{Binding Version}" TextWrapping="Wrap" /></DataTemplate>
+                                    </GridViewColumn.CellTemplate>
+                                </GridViewColumn>
+                                <GridViewColumn Width="150">
+                                    <GridViewColumn.Header><TextBlock Text="{DynamicResource L.About.ColLicense}" /></GridViewColumn.Header>
+                                    <GridViewColumn.CellTemplate>
+                                        <DataTemplate><TextBlock Text="{Binding License}" TextWrapping="Wrap" /></DataTemplate>
+                                    </GridViewColumn.CellTemplate>
+                                </GridViewColumn>
+                                <GridViewColumn Width="208">
+                                    <GridViewColumn.Header><TextBlock Text="{DynamicResource L.About.ColPurpose}" /></GridViewColumn.Header>
+                                    <GridViewColumn.CellTemplate>
+                                        <DataTemplate><TextBlock Text="{Binding Purpose}" TextWrapping="Wrap" /></DataTemplate>
+                                    </GridViewColumn.CellTemplate>
+                                </GridViewColumn>
                             </GridView>
                         </ListView.View>
                     </ListView>
@@ -203,7 +236,7 @@
 
             <TabItem Header="{DynamicResource L.GplText}">
                 <Grid Margin="14">
-                    <TextBox x:Name="LicenseTextBox" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
+                    <TextBox x:Name="LicenseTextBox" AutomationProperties.Name="{DynamicResource L.UiLicenseText}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
                              FontFamily="{StaticResource PoliceMonoFontFamily}" FontSize="10"
                              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
                              Background="{DynamicResource PoliceSurfaceBrush}" Foreground="{DynamicResource PoliceTextBrush}"

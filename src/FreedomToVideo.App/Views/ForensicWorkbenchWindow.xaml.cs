@@ -32,15 +32,19 @@ public partial class ForensicWorkbenchWindow : Window
     private List<SampledVideoFrame> _rangeFrames = new();
 
     // Tab 1: Violation Assist state
-    private enum ViolPickState { None, DragPrimaryRoi, DragDoorRoi, DragVehicle, PickLinePoint1, PickLinePoint2, DragSignal }
+    private enum ViolPickState { None, DragPrimaryRoi, DragDoorRoi, DragVehicle, DragComparisonVehicle, PickLinePoint1, PickLinePoint2, DragSignal }
     private ViolPickState _violPick;
     private bool _violDragging;
     private bool _nextDragIsDoor;
     private Point _violDragStart;
+    private Int32Rect? _autoPedestrianBox;
+    private Int32Rect? _autoStopLineBox;
     private Rectangle? _violPreviewRect;
     private Int32Rect? _primaryRoi;
     private Int32Rect? _doorRoi;
     private Int32Rect? _vehicleRoi;
+    private Int32Rect? _comparisonVehicleRoi;
+    private bool _pickComparisonVehicle;
     private Int32Rect? _signalRoi;
     private (Point Start, Point End)? _crossingLine;
     private Point? _pendingLineStart;
@@ -93,13 +97,12 @@ public partial class ForensicWorkbenchWindow : Window
 
         string channel = redactionSource?.Label is { } label && label.StartsWith("CH ", StringComparison.Ordinal) ? $" · {label}" : string.Empty;
         RangeSummaryText.Text =
-            $"{_fileName}{channel} · 분석 구간: {_startMs / 1000.0:0.00}초 ~ {_endMs / 1000.0:0.00}초 (길이 {(_endMs - _startMs) / 1000.0:0.00}초)";
-        StopLineTimeTextBox.Text = ((_startMs + _endMs) / 2000.0).ToString("0.00", CultureInfo.InvariantCulture);
+            LanguageManager.Pick($"{_fileName}{channel} · 분석 구간: {_startMs / 1000.0:0.00}초 ~ {_endMs / 1000.0:0.00}초 (길이 {(_endMs - _startMs) / 1000.0:0.00}초)", $"{_fileName}{channel} · Range: {_startMs / 1000.0:0.00}s – {_endMs / 1000.0:0.00}s (length {(_endMs - _startMs) / 1000.0:0.00}s)");
 
         SetupStage(ViolStage, ViolFrameImage, ViolOverlayCanvas, _initialFrame);
         SetupStage(HomogStage, HomogFrameImage, HomogOverlayCanvas, _initialFrame);
         SetupStage(RedactStage, RedactFrameImage, RedactOverlayCanvas, _initialFrame);
-        HomogFrameTimeText.Text = $"시각: {_startMs / 1000.0:0.00}초";
+        HomogFrameTimeText.Text = LanguageManager.Pick($"시각: {_startMs / 1000.0:0.00}초", $"Time: {_startMs / 1000.0:0.00}s");
         HighlightActiveQuickChip(GetSelectedMajorPreset());
         UpdateViolationReadinessUi();
 
@@ -143,14 +146,14 @@ public partial class ForensicWorkbenchWindow : Window
     private void CancelActiveWork_Click(object sender, RoutedEventArgs e)
     {
         _workCts?.Cancel();
-        ToastService.Instance.Show("진행 중이던 분석 작업을 중지했습니다.", ToastKind.Info);
+        ToastService.Instance.Show(LanguageManager.Pick("진행 중이던 분석 작업을 중지했습니다.", "The running analysis was stopped."), ToastKind.Info);
     }
 
     private async Task<bool> EnsureRangeFramesLoadedAsync(CancellationToken ct)
     {
         if (_rangeFrames.Count >= 2) return true;
 
-        RangeSummaryText.Text = $"{_fileName} · 구간 프레임 불러오는 중…";
+        RangeSummaryText.Text = LanguageManager.Pick($"{_fileName} · 구간 프레임 불러오는 중…", $"{_fileName} · Loading frames in range…");
         int maxWidth = _initialFrame.PixelWidth > 1280 ? 960 : 0;
         IReadOnlyList<SampledVideoFrame> extracted = await VideoFrameSequenceExtractor.ExtractRangeFramesAsync(
             _videoPath, _startMs, _endMs, requestedFps: 10.0, maxFrames: 80, maxWidth: maxWidth,
@@ -160,9 +163,9 @@ public partial class ForensicWorkbenchWindow : Window
         HomogFrameSlider.Value = 0;
         UpdateHomogFrameDisplay(0);
         RangeSummaryText.Text =
-            $"{_fileName} · {_startMs / 1000.0:0.00}초 ~ {_endMs / 1000.0:0.00}초";
+            LanguageManager.Pick($"{_fileName} · {_startMs / 1000.0:0.00}초 ~ {_endMs / 1000.0:0.00}초", $"{_fileName} · {_startMs / 1000.0:0.00}s – {_endMs / 1000.0:0.00}s");
         if (_rangeFrames.Count >= 2) return true;
-        ToastService.Instance.Show("이 구간에서 분석에 필요한 프레임을 불러오지 못했습니다.", ToastKind.Warning);
+        ToastService.Instance.Show(LanguageManager.Pick("이 구간에서 분석에 필요한 프레임을 불러오지 못했습니다.", "Couldn't load the frames needed for analysis in this range."), ToastKind.Warning);
         return false;
     }
 
@@ -218,37 +221,69 @@ public partial class ForensicWorkbenchWindow : Window
     private void UpdateViolationReadinessUi()
     {
         MajorViolationPreset preset = GetSelectedMajorPreset();
+        ViolationEvidenceGuideText.Text = preset switch
+        {
+            MajorViolationPreset.TrafficLightRedSync => LanguageManager.Pick(
+                "주행 차로에 적용되는 신호를 지정하세요. 정지선 통과 시각은 영상에서 확인한 경우에 입력하세요.",
+                "Select the signal that applies to the lane. Enter the stop-line crossing time if you can verify it in the video."),
+            MajorViolationPreset.CenterLineCrossing => LanguageManager.Pick(
+                "대상 차량이 선을 넘기 전후의 주행 방향과 유턴 허용 표지를 확인하세요.",
+                "Verify the vehicle's direction before and after crossing, and check any signs permitting a U-turn."),
+            MajorViolationPreset.OverTakingSolidLine => LanguageManager.Pick(
+                "앞뒤 차량의 순서가 바뀌었는지, 해당 구간에서 앞지르기나 차로 변경이 금지됐는지 확인하세요.",
+                "Check whether the vehicles changed order and whether passing or changing lanes was prohibited there."),
+            MajorViolationPreset.RailroadOrFullStop => LanguageManager.Pick(
+                "건널목 신호·차단기 상태와 통과 전에 정지했는지 함께 확인하세요.",
+                "Check the crossing lights and barrier, and whether the vehicle stopped before crossing."),
+            MajorViolationPreset.CrosswalkPedestrian => LanguageManager.Pick(
+                "차량이 횡단보도에 접근하기 전부터 보행자 위치와 차량의 정지 여부를 확인하세요.",
+                "Review where the pedestrian was and whether the vehicle stopped as it approached the crosswalk."),
+            MajorViolationPreset.SidewalkIntrusion => LanguageManager.Pick(
+                "보도 경계와 진출입로를 구분하고, 차량이 보도를 가로지르기 전에 정지했는지 확인하세요.",
+                "Identify the sidewalk boundary and any driveway, then check for a stop before the vehicle crossed the sidewalk."),
+            MajorViolationPreset.OpenDoorDeparture => LanguageManager.Pick(
+                "차량이 움직인 시점의 문 상태와 승객 움직임을 함께 확인하세요.",
+                "Check whether the door was open when the vehicle moved and review any passenger movement."),
+            MajorViolationPreset.SchoolZonePedestrian => LanguageManager.Pick(
+                "보호구역 표지·노면 문구와 적용 구간을 확인하세요. 어린이 여부와 상해는 별도 확인이 필요합니다.",
+                "Verify the school-zone signs, road markings, and boundaries. Confirm age and any injury separately."),
+            MajorViolationPreset.CargoDropOff => LanguageManager.Pick(
+                "낙하물이 나타나기 전부터 재생해 물체가 어느 차량에서 떨어졌는지 확인하세요.",
+                "Play the footage from before the object appeared to verify which vehicle it fell from."),
+            _ => LanguageManager.Pick("면허는 면허 기록으로, 음주·약물 여부는 측정 자료로 확인하세요.",
+                "Use license records to verify licensing and test results to verify alcohol or drug use.")
+        };
         (bool ready, string message) = preset switch
         {
             MajorViolationPreset.TrafficLightRedSync => _signalRoi.HasValue
-                ? (true, "● 분석 준비 완료 — 아래 3단계 실행 버튼을 누르세요.")
-                : (false, "○ 준비 필요: 왼쪽 화면에서 신호등 영역을 드래그해 지정하세요."),
+                ? (true, LanguageManager.Pick("● 분석 준비 완료 — 아래 3단계 실행 버튼을 누르세요.", "● Ready — press the step 3 button below to run."))
+                : (false, LanguageManager.Pick("○ 준비 필요: 왼쪽 화면에서 신호등 영역을 드래그해 지정하세요.", "○ Not ready: drag over the traffic light in the left view.")),
             MajorViolationPreset.OpenDoorDeparture => (_primaryRoi.HasValue && _doorRoi.HasValue)
-                ? (true, "● 분석 준비 완료 — 차량·도어 영역이 모두 지정되었습니다.")
+                ? (true, LanguageManager.Pick("● 분석 준비 완료 — 차량·도어 영역이 모두 지정되었습니다.", "● Ready — vehicle and door areas are both set."))
                 : (false, !_primaryRoi.HasValue
-                    ? "○ 준비 필요: 먼저 차량 전체 영역을 드래그해 지정하세요."
-                    : "○ 준비 필요: [도어 영역 지정 전환] 후 문 위치를 드래그하세요."),
+                    ? LanguageManager.Pick("○ 준비 필요: 먼저 차량 전체 영역을 드래그해 지정하세요.", "○ Not ready: first drag over the whole vehicle.")
+                    : LanguageManager.Pick("○ 준비 필요: [도어 영역 지정 전환] 후 문 위치를 드래그하세요.", "○ Not ready: choose [Switch to door area], then drag over the door.")),
             MajorViolationPreset.CenterLineCrossing or MajorViolationPreset.SidewalkIntrusion or
             MajorViolationPreset.OverTakingSolidLine or MajorViolationPreset.RailroadOrFullStop =>
                 (_crossingLine.HasValue && _vehicleRoi.HasValue)
-                    ? (true, "● 분석 준비 완료 — 기준선과 차량 영역이 모두 지정되었습니다.")
+                    ? (true, LanguageManager.Pick("● 분석 준비 완료 — 기준선과 차량 영역이 모두 지정되었습니다.", "● Ready — reference line and vehicle area are both set."))
                     : (false, !_crossingLine.HasValue && !_vehicleRoi.HasValue
-                        ? "○ 준비 필요: 기준선(2점 긋기/황색선 자동)과 차량 영역을 모두 지정하세요."
+                        ? LanguageManager.Pick("○ 준비 필요: 기준선(2점 긋기/황색선 자동)과 차량 영역을 모두 지정하세요.", "○ Not ready: set a reference line (2 points or auto yellow line) and a vehicle area.")
                         : !_crossingLine.HasValue
-                            ? "○ 준비 필요: 기준선(2점 긋기 또는 황색선 자동 찾기)을 지정하세요."
-                            : "○ 준비 필요: 왼쪽 화면에서 대상 차량 영역을 드래그해 지정하세요."),
+                            ? LanguageManager.Pick("○ 준비 필요: 기준선(2점 긋기 또는 황색선 자동 찾기)을 지정하세요.", "○ Not ready: set a reference line (2 points or find yellow line automatically).")
+                            : LanguageManager.Pick("○ 준비 필요: 왼쪽 화면에서 대상 차량 영역을 드래그해 지정하세요.", "○ Not ready: drag over the target vehicle in the left view.")),
             MajorViolationPreset.CrosswalkPedestrian or MajorViolationPreset.SchoolZonePedestrian => _primaryRoi.HasValue
-                ? (true, "● 분석 준비 완료 — 횡단보도 영역이 지정되었습니다.")
-                : (false, "○ 준비 필요: 왼쪽 화면에서 횡단보도 영역을 드래그해 지정하세요."),
+                ? (true, LanguageManager.Pick("● 분석 준비 완료 — 횡단보도 영역이 지정되었습니다.", "● Ready — crosswalk area is set."))
+                : (false, LanguageManager.Pick("○ 준비 필요: 왼쪽 화면에서 횡단보도 영역을 드래그해 지정하세요.", "○ Not ready: drag over the crosswalk in the left view.")),
             MajorViolationPreset.CargoDropOff => _primaryRoi.HasValue
-                ? (true, "● 분석 준비 완료 — 화물차 후방 감시 영역이 지정되었습니다.")
-                : (false, "○ 준비 필요: 화물차 후방·하부 영역을 드래그해 지정하세요."),
+                ? (true, LanguageManager.Pick("● 분석 준비 완료 — 화물차 후방 감시 영역이 지정되었습니다.", "● Ready — truck rear watch area is set."))
+                : (false, LanguageManager.Pick("○ 준비 필요: 화물차 후방·하부 영역을 드래그해 지정하세요.", "○ Not ready: drag over the rear and underside of the truck.")),
             MajorViolationPreset.WeavingBehavior => _primaryRoi.HasValue
-                ? (true, "● 분석 준비 완료 — 추적 대상 차량 영역이 지정되었습니다.")
-                : (false, "○ 준비 필요: 추적할 차량 영역을 드래그해 지정하세요."),
+                ? (true, LanguageManager.Pick("● 분석 준비 완료 — 추적 대상 차량 영역이 지정되었습니다.", "● Ready — vehicle to track is set."))
+                : (false, LanguageManager.Pick("○ 준비 필요: 추적할 차량 영역을 드래그해 지정하세요.", "○ Not ready: drag over the vehicle to track.")),
             _ => _primaryRoi.HasValue
-                ? (true, "● 분석 준비 완료 — 아래 3단계 실행 버튼을 누르세요.")
-                : (false, "○ 준비 필요: 왼쪽 화면에서 차량 램프 영역을 드래그해 지정하세요.")
+                ? (true, LanguageManager.Pick("● 분석 준비 완료 — 아래 3단계 실행 버튼을 누르세요.", "● Ready — press the step 3 button below to run."))
+                : (false, LanguageManager.Pick("○ 준비 필요: 왼쪽 화면에서 차량 램프 영역을 드래그해 지정하세요.", "○ Not ready: drag over the vehicle's lamps in the left view."))
         };
 
         ViolReadinessText.Text = message;
@@ -288,6 +323,7 @@ public partial class ForensicWorkbenchWindow : Window
         MajorViolationPreset preset = GetSelectedMajorPreset();
         _violPick = ViolPickState.None;
         _nextDragIsDoor = false;
+        _pickComparisonVehicle = false;
 
         bool lineMode = IsLinePreset(preset);
         bool signalMode = preset == MajorViolationPreset.TrafficLightRedSync;
@@ -295,25 +331,26 @@ public partial class ForensicWorkbenchWindow : Window
 
         PrimaryRoiPanel.Visibility = primaryMode ? Visibility.Visible : Visibility.Collapsed;
         LineControlsPanel.Visibility = lineMode ? Visibility.Visible : Visibility.Collapsed;
+        ComparisonVehiclePanel.Visibility = preset == MajorViolationPreset.OverTakingSolidLine ? Visibility.Visible : Visibility.Collapsed;
         SignalControlsPanel.Visibility = signalMode ? Visibility.Visible : Visibility.Collapsed;
         SecondaryDoorPanel.Visibility = preset == MajorViolationPreset.OpenDoorDeparture ? Visibility.Visible : Visibility.Collapsed;
 
         PrimaryRoiGuideText.Text = preset switch
         {
-            MajorViolationPreset.CrosswalkPedestrian => "2단계 · 왼쪽 화면에서 횡단보도 영역을 드래그해 지정하세요. (오프라인 YOLOX AI가 보행자·차량을 자동 감지)",
-            MajorViolationPreset.SchoolZonePedestrian => "2단계 · 스쿨존 횡단보도 영역을 드래그해 지정하세요. (보행자·무정지 통과 동시 점검)",
-            MajorViolationPreset.OpenDoorDeparture => "2단계 · 먼저 차량 전체 영역을 드래그한 뒤 [도어 영역 지정 전환]으로 문 위치를 지정하세요.",
-            MajorViolationPreset.CargoDropOff => "2단계 · 화물차 적재함 후방·하부 감시 영역을 드래그해 지정하세요.",
-            MajorViolationPreset.WeavingBehavior => "2단계 · 추적할 대상 차량 영역을 드래그해 지정하세요. (간접 참고용)",
-            _ => "2단계 · 왼쪽 화면에서 차량 램프 영역을 드래그해 지정하세요."
+            MajorViolationPreset.CrosswalkPedestrian => LanguageManager.Pick("2단계 · 왼쪽 화면에서 횡단보도 영역을 드래그해 지정하세요. (오프라인 YOLOX AI가 보행자·차량을 자동 감지)", "Step 2 · Drag over the crosswalk in the left view. (Offline YOLOX AI detects pedestrians and vehicles.)"),
+            MajorViolationPreset.SchoolZonePedestrian => LanguageManager.Pick("2단계 · 스쿨존 횡단보도 영역을 드래그해 지정하세요. (보행자·무정지 통과 동시 점검)", "Step 2 · Drag over the school-zone crosswalk. (Checks pedestrians and passing without stopping.)"),
+            MajorViolationPreset.OpenDoorDeparture => LanguageManager.Pick("2단계 · 먼저 차량 전체 영역을 드래그한 뒤 [도어 영역 지정 전환]으로 문 위치를 지정하세요.", "Step 2 · Drag over the whole vehicle, then use [Switch to door area] to mark the door."),
+            MajorViolationPreset.CargoDropOff => LanguageManager.Pick("2단계 · 화물차 적재함 후방·하부 감시 영역을 드래그해 지정하세요.", "Step 2 · Drag over the rear and underside of the truck bed."),
+            MajorViolationPreset.WeavingBehavior => LanguageManager.Pick("2단계 · 추적할 대상 차량 영역을 드래그해 지정하세요. (간접 참고용)", "Step 2 · Drag over the vehicle to track. (Indirect reference only)"),
+            _ => LanguageManager.Pick("2단계 · 왼쪽 화면에서 차량 램프 영역을 드래그해 지정하세요.", "Step 2 · Drag over the vehicle's lamps in the left view.")
         };
 
         LineGuideText.Text = preset switch
         {
-            MajorViolationPreset.SidewalkIntrusion => "2단계 · [2점 직접 긋기]로 보도 경계석(연석) 선을 긋고 차량 영역을 드래그하세요.",
-            MajorViolationPreset.RailroadOrFullStop => "2단계 · [2점 직접 긋기]로 건널목/정지선을 긋고 차량 영역을 드래그하세요.",
-            MajorViolationPreset.OverTakingSolidLine => "2단계 · [2점 직접 긋기]로 실선(진로변경 금지선)을 긋고 차량 영역을 드래그하세요.",
-            _ => "2단계 · 기준선(황색선 자동 또는 화면 2점)과 차량 영역을 지정하세요."
+            MajorViolationPreset.SidewalkIntrusion => LanguageManager.Pick("2단계 · [2점 직접 긋기]로 보도 경계석(연석) 선을 긋고 차량 영역을 드래그하세요.", "Step 2 · Use [Draw 2 points] along the curb, then drag over the vehicle."),
+            MajorViolationPreset.RailroadOrFullStop => LanguageManager.Pick("2단계 · [2점 직접 긋기]로 건널목/정지선을 긋고 차량 영역을 드래그하세요.", "Step 2 · Use [Draw 2 points] along the railroad crossing or stop line, then drag over the vehicle."),
+            MajorViolationPreset.OverTakingSolidLine => LanguageManager.Pick("2단계 · [2점 직접 긋기]로 실선(진로변경 금지선)을 긋고 차량 영역을 드래그하세요.", "Step 2 · Use [Draw 2 points] along the solid no-lane-change line, then drag over the vehicle."),
+            _ => LanguageManager.Pick("2단계 · 기준선(황색선 자동 또는 화면 2점)과 차량 영역을 지정하세요.", "Step 2 · Set a reference line (auto yellow line or 2 points) and a vehicle area.")
         };
 
         DrawViolOverlay();
@@ -338,7 +375,7 @@ public partial class ForensicWorkbenchWindow : Window
     {
         if (ev.Kind is AutoViolationKind.Speeding or AutoViolationKind.SchoolZoneSpeeding)
         {
-            SpeedReviewText.Text = $"{ev.Title}\n{autoSpeedEvidence ?? "구간 내 확인 가능한 속도값 없음"}\n{ev.Detail}";
+            SpeedReviewText.Text = $"{ev.Title}\n{autoSpeedEvidence ?? LanguageManager.Pick("구간 내 확인 가능한 속도값 없음", "No usable speed reading in this range")}\n{ev.Detail}";
             SpeedReviewText.Visibility = Visibility.Visible;
             MainTabs.SelectedIndex = 1;
             return;
@@ -355,6 +392,7 @@ public partial class ForensicWorkbenchWindow : Window
         {
             case AutoViolationKind.SignalViolation:
                 SelectPreset(MajorViolationPreset.TrafficLightRedSync);
+                _autoStopLineBox = ev.StopLineBox?.ToPixels(fw, fh);
                 if (ev.SignalBox is not { } sb)
                 {
                     filled = string.Empty;
@@ -362,28 +400,35 @@ public partial class ForensicWorkbenchWindow : Window
                 }
                 Int32Rect sr = Inflate(sb.ToPixels(fw, fh), 0.25, fw, fh);
                 _signalRoi = sr;
-                SignalRoiStatusText.Text = $"신호등 영역 (AI 자동): ({sr.X},{sr.Y}) {sr.Width}×{sr.Height}px";
-                // The scan's last sighting of the light ≈ the moment the car passed under it.
-                StopLineTimeTextBox.Text = (Math.Max(_startMs, ev.EndMs + (_redactionSource?.OffsetMs ?? 0) - 1500) / 1000.0).ToString("0.00", CultureInfo.InvariantCulture);
-                filled = "신호등 영역·통과 시각";
+                SignalRoiStatusText.Text = LanguageManager.Pick($"신호등 영역 (AI 자동): ({sr.X},{sr.Y}) {sr.Width}×{sr.Height}px", $"Traffic light area (AI): ({sr.X},{sr.Y}) {sr.Width}×{sr.Height}px");
+                StopLineTimeTextBox.Clear();
+                filled = LanguageManager.Pick("신호등 영역", "traffic light area");
                 break;
             case AutoViolationKind.CenterLineCrossing:
                 SelectPreset(MajorViolationPreset.CenterLineCrossing);
                 if (ev.LineNormalized is { } ln)
                 {
                     _crossingLine = (new Point(ln.Start.X * fw, ln.Start.Y * fh), new Point(ln.End.X * fw, ln.End.Y * fh));
-                    LineGeometryStatusText.Text = "기준선: AI 자동 (황색 중앙선)";
+                    LineGeometryStatusText.Text = LanguageManager.Pick("기준선: AI 자동 (황색 중앙선)", "Reference line: AI (yellow center line)");
                 }
                 if (ev.VehicleBox is { } vb)
                 {
                     Int32Rect vr = vb.ToPixels(fw, fh);
                     _vehicleRoi = vr;
-                    VehicleRoiStatusText.Text = $"차량 영역 (AI 자동): ({vr.X},{vr.Y}) {vr.Width}×{vr.Height}px";
+                    VehicleRoiStatusText.Text = LanguageManager.Pick($"차량 영역 (AI 자동): ({vr.X},{vr.Y}) {vr.Width}×{vr.Height}px", $"Vehicle area (AI): ({vr.X},{vr.Y}) {vr.Width}×{vr.Height}px");
                 }
-                filled = ev.VehicleBox is null ? "기준선 (촬영 차량 기준 의심이라 대상 차량 영역은 비어 있음)" : "기준선·차량 영역";
+                filled = ev.VehicleBox is null ? LanguageManager.Pick("기준선 (촬영 차량 기준 의심이라 대상 차량 영역은 비어 있음)", "reference line (the camera car itself is suspected, so no target vehicle area is set)") : LanguageManager.Pick("기준선·차량 영역", "reference line and vehicle area");
                 break;
             case AutoViolationKind.CrosswalkPedestrian:
-                SelectPreset(MajorViolationPreset.CrosswalkPedestrian);
+                SelectPreset(ev.HasPossibleSchoolZoneContext
+                    ? MajorViolationPreset.SchoolZonePedestrian
+                    : MajorViolationPreset.CrosswalkPedestrian);
+                if (ev.VehicleBox is { } cwVehicle)
+                {
+                    Int32Rect vr = cwVehicle.ToPixels(fw, fh);
+                    _vehicleRoi = vr;
+                    VehicleRoiStatusText.Text = LanguageManager.Pick($"차량 영역 (AI 자동): ({vr.X},{vr.Y}) {vr.Width}×{vr.Height}px", $"Vehicle area (AI): ({vr.X},{vr.Y}) {vr.Width}×{vr.Height}px");
+                }
                 if (ev.CrosswalkBox is not { } cb)
                 {
                     filled = string.Empty;
@@ -391,8 +436,121 @@ public partial class ForensicWorkbenchWindow : Window
                 }
                 Int32Rect cr = Inflate(cb.ToPixels(fw, fh), 0.1, fw, fh);
                 _primaryRoi = cr;
-                PrimaryRoiStatusText.Text = $"횡단보도 영역 (AI 자동): ({cr.X},{cr.Y}) {cr.Width}×{cr.Height}px";
-                filled = "횡단보도 영역";
+                PrimaryRoiStatusText.Text = LanguageManager.Pick($"횡단보도 영역 (AI 자동): ({cr.X},{cr.Y}) {cr.Width}×{cr.Height}px", $"Crosswalk area (AI): ({cr.X},{cr.Y}) {cr.Width}×{cr.Height}px");
+                _autoPedestrianBox = ev.PedestrianBox?.ToPixels(fw, fh);
+                filled = LanguageManager.Pick("횡단보도 영역", "crosswalk area");
+                break;
+            case AutoViolationKind.OvertakingViolation:
+                SelectPreset(MajorViolationPreset.OverTakingSolidLine);
+                if (ev.LineNormalized is { } solidLine)
+                {
+                    _crossingLine = (new Point(solidLine.Start.X * fw, solidLine.Start.Y * fh), new Point(solidLine.End.X * fw, solidLine.End.Y * fh));
+                    LineGeometryStatusText.Text = LanguageManager.Pick("기준선: AI 자동 (백색 실선)", "Reference line: AI (solid white line)");
+                }
+                if (ev.VehicleBox is { } ovVehicle)
+                {
+                    Int32Rect vr = ovVehicle.ToPixels(fw, fh);
+                    _vehicleRoi = vr;
+                    VehicleRoiStatusText.Text = LanguageManager.Pick($"차량 영역 (AI 자동): ({vr.X},{vr.Y}) {vr.Width}×{vr.Height}px", $"Vehicle area (AI): ({vr.X},{vr.Y}) {vr.Width}×{vr.Height}px");
+                }
+                if (ev.ComparisonVehicleBox is { } compBox)
+                {
+                    _comparisonVehicleRoi = compBox.ToPixels(fw, fh);
+                    ComparisonVehicleStatusText.Text = LanguageManager.Pick("비교 차량 AI 지정 완료", "Other vehicle marked by AI");
+                }
+                filled = ev.LineNormalized.HasValue && ev.VehicleBox.HasValue
+                    ? LanguageManager.Pick("기준선·차량 영역", "reference line and vehicle area")
+                    : ev.VehicleBox.HasValue
+                        ? LanguageManager.Pick("차량 영역", "vehicle area")
+                        : string.Empty;
+                break;
+            case AutoViolationKind.CargoHazard:
+                SelectPreset(MajorViolationPreset.CargoDropOff);
+                if ((ev.HazardBox ?? ev.VehicleBox) is { } hazardBox)
+                {
+                    Int32Rect hr = Inflate(hazardBox.ToPixels(fw, fh), 0.15, fw, fh);
+                    _primaryRoi = hr;
+                    PrimaryRoiStatusText.Text = LanguageManager.Pick($"화물·장애물 영역 (AI 자동): ({hr.X},{hr.Y}) {hr.Width}×{hr.Height}px", $"Cargo/obstacle area (AI): ({hr.X},{hr.Y}) {hr.Width}×{hr.Height}px");
+                    filled = LanguageManager.Pick("화물·장애물 영역", "cargo/obstacle area");
+                }
+                else
+                {
+                    filled = string.Empty;
+                }
+                break;
+            case AutoViolationKind.RailroadCrossingViolation:
+                SelectPreset(MajorViolationPreset.RailroadOrFullStop);
+                _autoStopLineBox = ev.StopLineBox?.ToPixels(fw, fh);
+                if (ev.LineNormalized is { } rrLine)
+                {
+                    _crossingLine = (new Point(rrLine.Start.X * fw, rrLine.Start.Y * fh), new Point(rrLine.End.X * fw, rrLine.End.Y * fh));
+                    LineGeometryStatusText.Text = LanguageManager.Pick("기준선: AI 자동 (철길건널목·정지선)", "Reference line: AI (railroad / stop line)");
+                }
+                if (ev.VehicleBox is { } rrVehicle)
+                {
+                    Int32Rect vr = rrVehicle.ToPixels(fw, fh);
+                    _vehicleRoi = vr;
+                    VehicleRoiStatusText.Text = LanguageManager.Pick($"차량 영역 (AI 자동): ({vr.X},{vr.Y}) {vr.Width}×{vr.Height}px", $"Vehicle area (AI): ({vr.X},{vr.Y}) {vr.Width}×{vr.Height}px");
+                }
+                filled = ev.VehicleBox.HasValue
+                    ? LanguageManager.Pick("기준선·차량 영역", "reference line and vehicle area")
+                    : ev.LineNormalized.HasValue
+                        ? LanguageManager.Pick("철길 기준선", "railroad reference line")
+                        : string.Empty;
+                break;
+            case AutoViolationKind.SidewalkIntrusion:
+                SelectPreset(MajorViolationPreset.SidewalkIntrusion);
+                if (ev.LineNormalized is { } swLine)
+                {
+                    _crossingLine = (new Point(swLine.Start.X * fw, swLine.Start.Y * fh), new Point(swLine.End.X * fw, swLine.End.Y * fh));
+                    LineGeometryStatusText.Text = LanguageManager.Pick("기준선: AI 자동 (보도 경계석)", "Reference line: AI (sidewalk curb)");
+                }
+                if (ev.VehicleBox is { } swVehicle)
+                {
+                    Int32Rect vr = swVehicle.ToPixels(fw, fh);
+                    _vehicleRoi = vr;
+                    VehicleRoiStatusText.Text = LanguageManager.Pick($"차량 영역 (AI 자동): ({vr.X},{vr.Y}) {vr.Width}×{vr.Height}px", $"Vehicle area (AI): ({vr.X},{vr.Y}) {vr.Width}×{vr.Height}px");
+                }
+                _autoPedestrianBox = ev.PedestrianBox?.ToPixels(fw, fh);
+                filled = ev.VehicleBox.HasValue
+                    ? LanguageManager.Pick("경계선·차량 영역", "curb line and vehicle area")
+                    : ev.LineNormalized.HasValue
+                        ? LanguageManager.Pick("보도 경계선", "sidewalk curb line")
+                        : string.Empty;
+                break;
+            case AutoViolationKind.OpenDoorDeparture:
+                SelectPreset(MajorViolationPreset.OpenDoorDeparture);
+                if (ev.VehicleBox is { } odVehicle)
+                {
+                    Int32Rect vr = odVehicle.ToPixels(fw, fh);
+                    _primaryRoi = vr;
+                    PrimaryRoiStatusText.Text = LanguageManager.Pick($"차량 영역 (AI 자동): ({vr.X},{vr.Y}) {vr.Width}×{vr.Height}px", $"Vehicle area (AI): ({vr.X},{vr.Y}) {vr.Width}×{vr.Height}px");
+                    Int32Rect dr = ev.DoorBox is { } db
+                        ? db.ToPixels(fw, fh)
+                        : new Int32Rect(vr.X + (int)Math.Round(vr.Width * 0.70), vr.Y + (int)Math.Round(vr.Height * 0.15),
+                            Math.Max(8, (int)Math.Round(vr.Width * 0.30)), Math.Max(8, (int)Math.Round(vr.Height * 0.70)));
+                    _doorRoi = dr;
+                    DoorRoiStatusText.Text = LanguageManager.Pick($"도어 영역 (AI 자동): ({dr.X},{dr.Y}) {dr.Width}×{dr.Height}px", $"Door area (AI): ({dr.X},{dr.Y}) {dr.Width}×{dr.Height}px");
+                    filled = LanguageManager.Pick("차량·도어 영역", "vehicle and door areas");
+                }
+                else
+                {
+                    filled = string.Empty;
+                }
+                break;
+            case AutoViolationKind.IrregularWeaving:
+                SelectPreset(MajorViolationPreset.WeavingBehavior);
+                if (ev.VehicleBox is { } wvVehicle)
+                {
+                    Int32Rect vr = wvVehicle.ToPixels(fw, fh);
+                    _primaryRoi = vr;
+                    PrimaryRoiStatusText.Text = LanguageManager.Pick($"대상 차량 영역 (AI 자동): ({vr.X},{vr.Y}) {vr.Width}×{vr.Height}px", $"Target vehicle area (AI): ({vr.X},{vr.Y}) {vr.Width}×{vr.Height}px");
+                    filled = LanguageManager.Pick("대상 차량 영역", "target vehicle area");
+                }
+                else
+                {
+                    filled = string.Empty;
+                }
                 break;
             default:
                 filled = string.Empty;
@@ -401,8 +559,8 @@ public partial class ForensicWorkbenchWindow : Window
 
         DrawViolOverlay();
         UpdateViolationReadinessUi();
-        ViolResultSummaryText.Text = $"[AI 자동 표시] {ev.Title} · 신뢰도 {ev.Confidence * 100:0}%\n{ev.Detail}" +
-            (filled.Length > 0 ? $"\nAI가 지정한 {filled}을 확인한 뒤 분석을 실행하세요." : "\n필요한 영역과 기준을 지정한 뒤 분석을 실행하세요.");
+        ViolResultSummaryText.Text = LanguageManager.Pick($"[AI 자동 표시] {ev.Title} · 신뢰도 {ev.Confidence * 100:0}%\n{ev.Detail}", $"[Flagged by AI] {ev.Title} · confidence {ev.Confidence * 100:0}%\n{ev.Detail}") +
+            (filled.Length > 0 ? LanguageManager.Pick($"\nAI가 지정한 {filled}을 확인한 뒤 분석을 실행하세요.", $"\nCheck the {filled} set by AI, then run the analysis.") : LanguageManager.Pick("\n필요한 영역과 기준을 지정한 뒤 분석을 실행하세요.", "\nSet the required areas and references, then run the analysis."));
     }
 
     private static Int32Rect Inflate(Int32Rect r, double ratio, int fw, int fh)
@@ -415,7 +573,7 @@ public partial class ForensicWorkbenchWindow : Window
     private void PickDoorRoi_Click(object sender, RoutedEventArgs e)
     {
         _nextDragIsDoor = true;
-        DoorRoiStatusText.Text = "도어 영역: 지금 왼쪽 화면에서 문 영역을 드래그하세요";
+        DoorRoiStatusText.Text = LanguageManager.Pick("도어 영역: 지금 왼쪽 화면에서 문 영역을 드래그하세요", "Door area: drag over the door in the left view now");
     }
 
     private void AutoYellowLine_Click(object sender, RoutedEventArgs e)
@@ -425,11 +583,11 @@ public partial class ForensicWorkbenchWindow : Window
             var found = ViolationAssistService.DetectYellowLaneLines(_initialFrame);
             if (found is null)
             {
-                ToastService.Instance.Show("화면에서 명확한 황색 실선 후보를 찾지 못했습니다. [2점 직접 긋기]를 사용해 주세요.", ToastKind.Warning);
+                ToastService.Instance.Show(LanguageManager.Pick("화면에서 명확한 황색 실선 후보를 찾지 못했습니다. [2점 직접 긋기]를 사용해 주세요.", "No clear solid yellow line was found. Use [Draw 2 points] instead."), ToastKind.Warning);
                 return;
             }
             _crossingLine = found;
-            LineGeometryStatusText.Text = $"기준선: 자동검출 ({found.Value.Start.X:0},{found.Value.Start.Y:0})→({found.Value.End.X:0},{found.Value.End.Y:0})";
+            LineGeometryStatusText.Text = LanguageManager.Pick($"기준선: 자동검출 ({found.Value.Start.X:0},{found.Value.Start.Y:0})→({found.Value.End.X:0},{found.Value.End.Y:0})", $"Reference line: detected ({found.Value.Start.X:0},{found.Value.Start.Y:0})→({found.Value.End.X:0},{found.Value.End.Y:0})");
             DrawViolOverlay();
             UpdateViolationReadinessUi();
         }
@@ -452,10 +610,10 @@ public partial class ForensicWorkbenchWindow : Window
             UpdateViolationReadinessUi();
             ToastService.Instance.Show(
                 assigned.Count > 0
-                    ? $"AI가 {string.Join(", ", assigned)}을(를) 자동 지정했습니다. 다르면 점선 상자를 클릭하거나 직접 드래그해 바꾸세요."
+                    ? LanguageManager.Pick($"AI가 {string.Join(", ", assigned)}을(를) 자동 지정했습니다. 다르면 점선 상자를 클릭하거나 직접 드래그해 바꾸세요.", $"AI set the {string.Join(", ", assigned)}. If wrong, click a dashed box or drag to change it.")
                     : _aiCandidateBoxes.Count > 0
-                        ? $"AI 후보 {_aiCandidateBoxes.Count}개를 점선으로 표시했습니다. 점선 상자를 클릭하면 바로 선택됩니다."
-                        : "자동으로 찾지 못했습니다. 왼쪽 화면에서 직접 드래그해 주세요.",
+                        ? LanguageManager.Pick($"AI 후보 {_aiCandidateBoxes.Count}개를 점선으로 표시했습니다. 점선 상자를 클릭하면 바로 선택됩니다.", $"{_aiCandidateBoxes.Count} AI candidates are shown as dashed boxes. Click one to select it.")
+                        : LanguageManager.Pick("자동으로 찾지 못했습니다. 왼쪽 화면에서 직접 드래그해 주세요.", "Nothing was found automatically. Drag in the left view instead."),
                 assigned.Count > 0 || _aiCandidateBoxes.Count > 0 ? ToastKind.Success : ToastKind.Info);
         }
         catch (OperationCanceledException) { }
@@ -486,14 +644,14 @@ public partial class ForensicWorkbenchWindow : Window
                 ViolationAssistService.DetectYellowLaneLines(_initialFrame) is { } line)
             {
                 _crossingLine = line;
-                LineGeometryStatusText.Text = "기준선: AI 자동 (황색선)";
-                assigned.Add("기준선");
+                LineGeometryStatusText.Text = LanguageManager.Pick("기준선: AI 자동 (황색선)", "Reference line: AI (yellow line)");
+                assigned.Add(LanguageManager.Pick("기준선", "reference line"));
             }
             if (_vehicleRoi is null && Largest(c => c.IsVehicle) is { } v)
             {
                 _vehicleRoi = v.PixelBox;
-                VehicleRoiStatusText.Text = $"차량 영역 (AI 자동): ({v.PixelBox.X},{v.PixelBox.Y}) {v.PixelBox.Width}×{v.PixelBox.Height}px";
-                assigned.Add("차량 영역");
+                VehicleRoiStatusText.Text = LanguageManager.Pick($"차량 영역 (AI 자동): ({v.PixelBox.X},{v.PixelBox.Y}) {v.PixelBox.Width}×{v.PixelBox.Height}px", $"Vehicle area (AI): ({v.PixelBox.X},{v.PixelBox.Y}) {v.PixelBox.Width}×{v.PixelBox.Height}px");
+                assigned.Add(LanguageManager.Pick("차량 영역", "vehicle area"));
             }
         }
         else if (preset == MajorViolationPreset.TrafficLightRedSync)
@@ -501,8 +659,8 @@ public partial class ForensicWorkbenchWindow : Window
             if (_signalRoi is null && Largest(c => c.ClassId == 9) is { } t)
             {
                 _signalRoi = t.PixelBox;
-                SignalRoiStatusText.Text = $"신호등 영역 (AI 자동): ({t.PixelBox.X},{t.PixelBox.Y}) {t.PixelBox.Width}×{t.PixelBox.Height}px";
-                assigned.Add("신호등 영역");
+                SignalRoiStatusText.Text = LanguageManager.Pick($"신호등 영역 (AI 자동): ({t.PixelBox.X},{t.PixelBox.Y}) {t.PixelBox.Width}×{t.PixelBox.Height}px", $"Traffic light area (AI): ({t.PixelBox.X},{t.PixelBox.Y}) {t.PixelBox.Width}×{t.PixelBox.Height}px");
+                assigned.Add(LanguageManager.Pick("신호등 영역", "traffic light area"));
             }
         }
         else if (preset is MajorViolationPreset.TurnSignalAndBrake or MajorViolationPreset.WeavingBehavior or MajorViolationPreset.OpenDoorDeparture)
@@ -510,18 +668,27 @@ public partial class ForensicWorkbenchWindow : Window
             if (_primaryRoi is null && Largest(c => c.IsVehicle) is { } v)
             {
                 _primaryRoi = v.PixelBox;
-                PrimaryRoiStatusText.Text = $"지정 영역 (AI 자동 · {v.Label}): ({v.PixelBox.X},{v.PixelBox.Y}) {v.PixelBox.Width}×{v.PixelBox.Height}px";
-                assigned.Add("차량 영역");
+                PrimaryRoiStatusText.Text = LanguageManager.Pick($"지정 영역 (AI 자동 · {v.Label}): ({v.PixelBox.X},{v.PixelBox.Y}) {v.PixelBox.Width}×{v.PixelBox.Height}px", $"Selected area (AI · {v.Label}): ({v.PixelBox.X},{v.PixelBox.Y}) {v.PixelBox.Width}×{v.PixelBox.Height}px");
+                assigned.Add(LanguageManager.Pick("차량 영역", "vehicle area"));
             }
         }
         return assigned;
     }
 
+    private void PickComparisonVehicle_Click(object sender, RoutedEventArgs e)
+    {
+        _violPick = ViolPickState.None;
+        _pickComparisonVehicle = true;
+        ComparisonVehicleStatusText.Text = LanguageManager.Pick("왼쪽 화면에서 비교할 차량을 드래그하세요.",
+            "Drag around the other vehicle in the left view.");
+    }
+
     private void StartPickLine_Click(object sender, RoutedEventArgs e)
     {
+        _pickComparisonVehicle = false;
         _pendingLineStart = null;
         _violPick = ViolPickState.PickLinePoint1;
-        LineGeometryStatusText.Text = "기준선: 왼쪽 화면에서 시작점과 끝점을 차례로 클릭하세요 (1/2)";
+        LineGeometryStatusText.Text = LanguageManager.Pick("기준선: 왼쪽 화면에서 시작점과 끝점을 차례로 클릭하세요 (1/2)", "Reference line: click the start point, then the end point in the left view (1/2)");
     }
 
     private void ViolStage_MouseDown(object sender, MouseButtonEventArgs e)
@@ -535,14 +702,14 @@ public partial class ForensicWorkbenchWindow : Window
             {
                 _pendingLineStart = pos;
                 _violPick = ViolPickState.PickLinePoint2;
-                LineGeometryStatusText.Text = $"기준선: 시작점({pos.X:0},{pos.Y:0}) 완료 → 끝점 클릭 (2/2)";
+                LineGeometryStatusText.Text = LanguageManager.Pick($"기준선: 시작점({pos.X:0},{pos.Y:0}) 완료 → 끝점 클릭 (2/2)", $"Reference line: start ({pos.X:0},{pos.Y:0}) set → click the end point (2/2)");
             }
             else if (_pendingLineStart is Point p1)
             {
                 _crossingLine = (p1, pos);
                 _pendingLineStart = null;
                 _violPick = ViolPickState.None;
-                LineGeometryStatusText.Text = $"기준선: ({p1.X:0},{p1.Y:0})→({pos.X:0},{pos.Y:0})";
+                LineGeometryStatusText.Text = LanguageManager.Pick($"기준선: ({p1.X:0},{p1.Y:0})→({pos.X:0},{pos.Y:0})", $"Reference line: ({p1.X:0},{p1.Y:0})→({pos.X:0},{pos.Y:0})");
                 UpdateViolationReadinessUi();
             }
             DrawViolOverlay();
@@ -550,7 +717,7 @@ public partial class ForensicWorkbenchWindow : Window
         }
 
         _violPick = IsLinePreset(preset)
-            ? ViolPickState.DragVehicle
+            ? (_pickComparisonVehicle ? ViolPickState.DragComparisonVehicle : ViolPickState.DragVehicle)
             : (preset == MajorViolationPreset.TrafficLightRedSync
                 ? ViolPickState.DragSignal
                 : (_nextDragIsDoor ? ViolPickState.DragDoorRoi : ViolPickState.DragPrimaryRoi));
@@ -593,7 +760,7 @@ public partial class ForensicWorkbenchWindow : Window
         Point end = e.GetPosition(ViolStage);
         _violPreviewRect = null;
 
-        if ((end - _violDragStart).Length < 8 && _aiCandidateBoxes.Count > 0)
+        if (_violPick != ViolPickState.DragComparisonVehicle && (end - _violDragStart).Length < 8 && _aiCandidateBoxes.Count > 0)
         {
             FreedomToVideo.AI.RoadObjectDetection? hit = _aiCandidateBoxes
                 .Where(c => end.X >= c.PixelBox.X && end.X <= c.PixelBox.X + c.PixelBox.Width &&
@@ -606,17 +773,17 @@ public partial class ForensicWorkbenchWindow : Window
                 if (_violPick == ViolPickState.DragVehicle)
                 {
                     _vehicleRoi = hit.PixelBox;
-                    VehicleRoiStatusText.Text = $"차량 영역 (AI 선택): ({hit.PixelBox.X},{hit.PixelBox.Y}) {hit.PixelBox.Width}×{hit.PixelBox.Height}px";
+                    VehicleRoiStatusText.Text = LanguageManager.Pick($"차량 영역 (AI 선택): ({hit.PixelBox.X},{hit.PixelBox.Y}) {hit.PixelBox.Width}×{hit.PixelBox.Height}px", $"Vehicle area (AI pick): ({hit.PixelBox.X},{hit.PixelBox.Y}) {hit.PixelBox.Width}×{hit.PixelBox.Height}px");
                 }
                 else if (_violPick == ViolPickState.DragSignal)
                 {
                     _signalRoi = hit.PixelBox;
-                    SignalRoiStatusText.Text = $"신호등 영역 (AI 선택): ({hit.PixelBox.X},{hit.PixelBox.Y}) {hit.PixelBox.Width}×{hit.PixelBox.Height}px";
+                    SignalRoiStatusText.Text = LanguageManager.Pick($"신호등 영역 (AI 선택): ({hit.PixelBox.X},{hit.PixelBox.Y}) {hit.PixelBox.Width}×{hit.PixelBox.Height}px", $"Traffic light area (AI pick): ({hit.PixelBox.X},{hit.PixelBox.Y}) {hit.PixelBox.Width}×{hit.PixelBox.Height}px");
                 }
                 else
                 {
                     _primaryRoi = hit.PixelBox;
-                    PrimaryRoiStatusText.Text = $"지정 영역 ({hit.Label} AI): ({hit.PixelBox.X},{hit.PixelBox.Y}) {hit.PixelBox.Width}×{hit.PixelBox.Height}px";
+                    PrimaryRoiStatusText.Text = LanguageManager.Pick($"지정 영역 ({hit.Label} AI): ({hit.PixelBox.X},{hit.PixelBox.Y}) {hit.PixelBox.Width}×{hit.PixelBox.Height}px", $"Selected area ({hit.Label}, AI): ({hit.PixelBox.X},{hit.PixelBox.Y}) {hit.PixelBox.Width}×{hit.PixelBox.Height}px");
                 }
                 _violPick = ViolPickState.None;
                 DrawViolOverlay();
@@ -625,32 +792,40 @@ public partial class ForensicWorkbenchWindow : Window
             }
         }
 
-        int x = Math.Clamp((int)Math.Floor(Math.Min(_violDragStart.X, end.X)), 0, _initialFrame.PixelWidth - 4);
-        int y = Math.Clamp((int)Math.Floor(Math.Min(_violDragStart.Y, end.Y)), 0, _initialFrame.PixelHeight - 4);
-        int w = Math.Clamp((int)Math.Ceiling(Math.Abs(end.X - _violDragStart.X)), 10, _initialFrame.PixelWidth - x);
-        int h = Math.Clamp((int)Math.Ceiling(Math.Abs(end.Y - _violDragStart.Y)), 8, _initialFrame.PixelHeight - y);
+        int minWidth = Math.Min(10, _initialFrame.PixelWidth);
+        int minHeight = Math.Min(8, _initialFrame.PixelHeight);
+        int x = Math.Clamp((int)Math.Floor(Math.Min(_violDragStart.X, end.X)), 0, _initialFrame.PixelWidth - minWidth);
+        int y = Math.Clamp((int)Math.Floor(Math.Min(_violDragStart.Y, end.Y)), 0, _initialFrame.PixelHeight - minHeight);
+        int w = Math.Clamp((int)Math.Ceiling(Math.Abs(end.X - _violDragStart.X)), minWidth, _initialFrame.PixelWidth - x);
+        int h = Math.Clamp((int)Math.Ceiling(Math.Abs(end.Y - _violDragStart.Y)), minHeight, _initialFrame.PixelHeight - y);
         var box = new Int32Rect(x, y, w, h);
 
         if (_violPick == ViolPickState.DragPrimaryRoi)
         {
             _primaryRoi = box;
-            PrimaryRoiStatusText.Text = $"지정 영역: ({x},{y}) {w}×{h}px";
+            PrimaryRoiStatusText.Text = LanguageManager.Pick($"지정 영역: ({x},{y}) {w}×{h}px", $"Selected area: ({x},{y}) {w}×{h}px");
         }
         else if (_violPick == ViolPickState.DragDoorRoi)
         {
             _doorRoi = box;
             _nextDragIsDoor = false;
-            DoorRoiStatusText.Text = $"도어 영역: ({x},{y}) {w}×{h}px";
+            DoorRoiStatusText.Text = LanguageManager.Pick($"도어 영역: ({x},{y}) {w}×{h}px", $"Door area: ({x},{y}) {w}×{h}px");
+        }
+        else if (_violPick == ViolPickState.DragComparisonVehicle)
+        {
+            _comparisonVehicleRoi = box;
+            _pickComparisonVehicle = false;
+            ComparisonVehicleStatusText.Text = LanguageManager.Pick("비교 차량 지정 완료", "Other vehicle marked");
         }
         else if (_violPick == ViolPickState.DragVehicle)
         {
             _vehicleRoi = box;
-            VehicleRoiStatusText.Text = $"차량 영역: ({x},{y}) {w}×{h}px";
+            VehicleRoiStatusText.Text = LanguageManager.Pick($"차량 영역: ({x},{y}) {w}×{h}px", $"Vehicle area: ({x},{y}) {w}×{h}px");
         }
         else if (_violPick == ViolPickState.DragSignal)
         {
             _signalRoi = box;
-            SignalRoiStatusText.Text = $"신호등 영역: ({x},{y}) {w}×{h}px";
+            SignalRoiStatusText.Text = LanguageManager.Pick($"신호등 영역: ({x},{y}) {w}×{h}px", $"Traffic light area: ({x},{y}) {w}×{h}px");
         }
         _violPick = ViolPickState.None;
         DrawViolOverlay();
@@ -672,6 +847,8 @@ public partial class ForensicWorkbenchWindow : Window
 
             if (preset is MajorViolationPreset.CrosswalkPedestrian or MajorViolationPreset.SchoolZonePedestrian)
             {
+                if (_autoPedestrianBox is Int32Rect pedestrian)
+                    AddOverlayRect(ViolOverlayCanvas, pedestrian, Color.FromRgb(0x10, 0xB9, 0x81), stroke);
                 foreach (FreedomToVideo.AI.RoadObjectDetection obj in _roadDetections)
                 {
                     Color c = obj.IsPedestrian ? Color.FromRgb(0x10, 0xB9, 0x81) : Color.FromRgb(0x25, 0x6E, 0xF4);
@@ -699,6 +876,8 @@ public partial class ForensicWorkbenchWindow : Window
             if (_vehicleRoi is Int32Rect vr)
                 AddOverlayRect(ViolOverlayCanvas, vr, Color.FromRgb(0x25, 0x6E, 0xF4), stroke);
 
+            if (preset == MajorViolationPreset.OverTakingSolidLine && _comparisonVehicleRoi is Int32Rect comparison)
+                AddOverlayRect(ViolOverlayCanvas, comparison, Color.FromRgb(0x8B, 0x5C, 0xF6), stroke);
             if (_session.LineCrossing is { Trajectory.Count: >= 2 } cross)
             {
                 var poly = new Polyline
@@ -711,8 +890,13 @@ public partial class ForensicWorkbenchWindow : Window
             }
         }
 
-        if (preset == MajorViolationPreset.TrafficLightRedSync && _signalRoi is Int32Rect sr)
-            AddOverlayRect(ViolOverlayCanvas, sr, Color.FromRgb(0xEF, 0x44, 0x44), stroke);
+        if (preset == MajorViolationPreset.TrafficLightRedSync)
+        {
+            if (_signalRoi is Int32Rect sr)
+                AddOverlayRect(ViolOverlayCanvas, sr, Color.FromRgb(0xEF, 0x44, 0x44), stroke);
+            if (_autoStopLineBox is Int32Rect stop)
+                AddOverlayRect(ViolOverlayCanvas, stop, Color.FromRgb(0xFF, 0xD6, 0x0A), stroke);
+        }
 
         foreach (FreedomToVideo.AI.RoadObjectDetection cand in _aiCandidateBoxes)
         {
@@ -781,15 +965,15 @@ public partial class ForensicWorkbenchWindow : Window
                 {
                     if (_primaryRoi is not Int32Rect roi)
                     {
-                        ToastService.Instance.Show("왼쪽 화면을 드래그해 램프 영역을 지정하세요.", ToastKind.Warning);
+                        ToastService.Instance.Show(LanguageManager.Pick("왼쪽 화면을 드래그해 램프 영역을 지정하세요.", "Drag over the lamps in the left view."), ToastKind.Warning);
                         return;
                     }
                     if (!await EnsureRangeFramesLoadedAsync(ct).ConfigureAwait(true)) return;
                     SignalLampAnalysisResult res = await ViolationAssistService.AnalyzeLampSignalsAsync(_rangeFrames, ScaleRectToRange(roi), ct).ConfigureAwait(true);
                     _session.LampAnalysis = res;
                     ViolResultSummaryText.Text = res.Summary;
-                    SetStatusBadge(ViolResultBadge, ViolResultBadgeText, res.BlinkDetected || res.BrakeOnsetSec.HasValue ? "점등 신호 포착" : "점등 미감지", false);
-                    ViolChartTitleText.Text = "호박색(깜빡이) / 적색(제동등) 휘도 시계열";
+                    SetStatusBadge(ViolResultBadge, ViolResultBadgeText, res.BlinkDetected || res.BrakeOnsetSec.HasValue ? LanguageManager.Pick("점등 신호 포착", "Lamp activity found") : LanguageManager.Pick("점등 미감지", "No lamp activity"), false);
+                    ViolChartTitleText.Text = LanguageManager.Pick("호박색(깜빡이) / 적색(제동등) 휘도 시계열", "Amber (turn signal) / red (brake light) brightness over time");
                     DrawLampChart();
                     break;
                 }
@@ -800,7 +984,7 @@ public partial class ForensicWorkbenchWindow : Window
                 {
                     if (_crossingLine is not { } line || _vehicleRoi is not Int32Rect vBox)
                     {
-                        ToastService.Instance.Show("기준선과 차량 영역을 모두 지정해 주세요.", ToastKind.Warning);
+                        ToastService.Instance.Show(LanguageManager.Pick("기준선과 차량 영역을 모두 지정해 주세요.", "Set both the reference line and the vehicle area."), ToastKind.Warning);
                         return;
                     }
                     if (!await EnsureRangeFramesLoadedAsync(ct).ConfigureAwait(true)) return;
@@ -820,8 +1004,21 @@ public partial class ForensicWorkbenchWindow : Window
                     };
                     _session.LineCrossing = res;
                     ViolResultSummaryText.Text = res.Summary;
-                    SetStatusBadge(ViolResultBadge, ViolResultBadgeText, res.Crossed ? "침범/통과 징후" : "특이 징후 미검출", res.Crossed);
-                    ViolChartTitleText.Text = "기준선 대비 차량 접지점 부호 거리 (0선 교차 시 통과)";
+                    if (preset == MajorViolationPreset.OverTakingSolidLine && _comparisonVehicleRoi is Int32Rect other &&
+                        Rect.Intersect(new Rect(vBox.X, vBox.Y, vBox.Width, vBox.Height),
+                            new Rect(other.X, other.Y, other.Width, other.Height)).IsEmpty)
+                    {
+                        LineCrossingResult comparison = await ViolationAssistService.AnalyzeLineCrossingAsync(
+                            _rangeFrames, ScalePointToRange(line.Start), ScalePointToRange(line.End),
+                            ScaleRectToRange(other), ct).ConfigureAwait(true);
+                        double? orderChange = ViolationAssistService.FindImageOrderChange(rawRes.Trajectory, comparison.Trajectory);
+                        ViolResultSummaryText.Text += orderChange is double change
+                            ? LanguageManager.Pick($"\n{change:0.00}초에 화면상 차량 순서가 바뀌었습니다. 실제 진행 방향과 앞지르기 여부를 확인하세요.",
+                                $"\nThe vehicles changed order in the image at {change:0.00}s. Verify their direction of travel and whether a pass occurred.")
+                            : LanguageManager.Pick("\n화면상 차량 순서 변화 미검출", "\nNo change in vehicle order detected in the image");
+                    }
+                    SetStatusBadge(ViolResultBadge, ViolResultBadgeText, res.Crossed ? LanguageManager.Pick("침범/통과 징후", "Crossing detected") : LanguageManager.Pick("특이 징후 미검출", "Nothing unusual"), res.Crossed);
+                    ViolChartTitleText.Text = LanguageManager.Pick("기준선 대비 차량 접지점 부호 거리 (0선 교차 시 통과)", "Signed distance of the vehicle's ground point from the line (crossing 0 = passed)");
                     DrawViolOverlay();
                     DrawLineCrossingChart();
                     break;
@@ -831,7 +1028,7 @@ public partial class ForensicWorkbenchWindow : Window
                 {
                     if (_signalRoi is not Int32Rect roi)
                     {
-                        ToastService.Instance.Show("왼쪽 화면에서 신호등 영역을 드래그해 지정하세요.", ToastKind.Warning);
+                        ToastService.Instance.Show(LanguageManager.Pick("왼쪽 화면에서 신호등 영역을 드래그해 지정하세요.", "Drag over the traffic light in the left view."), ToastKind.Warning);
                         return;
                     }
                     if (!await EnsureRangeFramesLoadedAsync(ct).ConfigureAwait(true)) return;
@@ -840,8 +1037,8 @@ public partial class ForensicWorkbenchWindow : Window
                     _session.TrafficLightSync = res;
                     ViolResultSummaryText.Text = res.Summary;
                     bool redSuspected = res.DeltaAfterRedSec >= 0;
-                    SetStatusBadge(ViolResultBadge, ViolResultBadgeText, redSuspected ? "적색 통과 징후" : "분석 완료", redSuspected);
-                    ViolChartTitleText.Text = "신호등 색상 강도 (적·황·녹) 시계열";
+                    SetStatusBadge(ViolResultBadge, ViolResultBadgeText, redSuspected ? LanguageManager.Pick("적색 통과 징후", "Possible red-light crossing") : LanguageManager.Pick("분석 완료", "Analysis complete"), redSuspected);
+                    ViolChartTitleText.Text = LanguageManager.Pick("신호등 색상 강도 (적·황·녹) 시계열", "Traffic light color strength (red, amber, green) over time");
                     DrawTrafficLightChart();
                     break;
                 }
@@ -850,7 +1047,7 @@ public partial class ForensicWorkbenchWindow : Window
                 {
                     if (_crossingLine is not { } line || _vehicleRoi is not Int32Rect vBox)
                     {
-                        ToastService.Instance.Show("정지선과 차량 영역을 모두 지정해 주세요.", ToastKind.Warning);
+                        ToastService.Instance.Show(LanguageManager.Pick("정지선과 차량 영역을 모두 지정해 주세요.", "Set both the stop line and the vehicle area."), ToastKind.Warning);
                         return;
                     }
                     if (!await EnsureRangeFramesLoadedAsync(ct).ConfigureAwait(true)) return;
@@ -858,8 +1055,14 @@ public partial class ForensicWorkbenchWindow : Window
                         _rangeFrames, ScalePointToRange(line.Start), ScalePointToRange(line.End), ScaleRectToRange(vBox), ct).ConfigureAwait(true);
                     _session.FullStopCheck = res;
                     ViolResultSummaryText.Text = res.Summary;
-                    SetStatusBadge(ViolResultBadge, ViolResultBadgeText, res.StoppedBeforeLine ? "일시정지 확인" : "무정차 통과 징후", !res.StoppedBeforeLine);
-                    ViolChartTitleText.Text = "차량 이동 속도 (px/s · 일시정지 12 px/s 미만 기준)";
+                    bool possiblePassWithoutStop = !res.StoppedBeforeLine && res.PassedLineSec.HasValue;
+                    string status = res.StoppedBeforeLine
+                        ? LanguageManager.Pick("일시정지 확인", "Full stop observed")
+                        : possiblePassWithoutStop
+                            ? LanguageManager.Pick("무정차 통과 징후", "Possible crossing without stopping")
+                            : LanguageManager.Pick("기준선 통과 미검출", "No crossing detected");
+                    SetStatusBadge(ViolResultBadge, ViolResultBadgeText, status, possiblePassWithoutStop);
+                    ViolChartTitleText.Text = LanguageManager.Pick("차량 이동 속도 (px/s · 일시정지 12 px/s 미만 기준)", "Vehicle movement (px/s · below 12 px/s counts as stopped)");
                     SetSingleSeriesChart(res.SpeedPxPerSecSeries, Color.FromRgb(0x25, 0x6E, 0xF4));
                     break;
                 }
@@ -869,7 +1072,7 @@ public partial class ForensicWorkbenchWindow : Window
                 {
                     if (_primaryRoi is not Int32Rect cwRoi)
                     {
-                        ToastService.Instance.Show("왼쪽 화면에서 횡단보도 영역을 드래그해 지정하세요.", ToastKind.Warning);
+                        ToastService.Instance.Show(LanguageManager.Pick("왼쪽 화면에서 횡단보도 영역을 드래그해 지정하세요.", "Drag over the crosswalk in the left view."), ToastKind.Warning);
                         return;
                     }
                     if (!await EnsureRangeFramesLoadedAsync(ct).ConfigureAwait(true)) return;
@@ -880,8 +1083,8 @@ public partial class ForensicWorkbenchWindow : Window
                     _session.CrosswalkPedestrian = res;
                     ViolResultSummaryText.Text = res.Summary;
                     bool risk = res.OverlapRiskFrames > 0;
-                    SetStatusBadge(ViolResultBadge, ViolResultBadgeText, risk ? "보행자 근접 주의" : "특이 징후 미검출", risk);
-                    ViolChartTitleText.Text = "횡단보도 보행자-차량 근접 거리 (px)";
+                    SetStatusBadge(ViolResultBadge, ViolResultBadgeText, risk ? LanguageManager.Pick("보행자 근접 주의", "Pedestrian close by") : LanguageManager.Pick("특이 징후 미검출", "Nothing unusual"), risk);
+                    ViolChartTitleText.Text = LanguageManager.Pick("횡단보도 보행자-차량 근접 거리 (px)", "Pedestrian-to-vehicle distance at the crosswalk (px)");
                     DrawViolOverlay();
                     SetSingleSeriesChart(res.DistanceSeries, Color.FromRgb(0x10, 0xB9, 0x81));
                     break;
@@ -891,7 +1094,7 @@ public partial class ForensicWorkbenchWindow : Window
                 {
                     if (_primaryRoi is not Int32Rect vBox || _doorRoi is not Int32Rect dRoi)
                     {
-                        ToastService.Instance.Show("차량 영역과 도어 영역을 모두 지정해 주세요.", ToastKind.Warning);
+                        ToastService.Instance.Show(LanguageManager.Pick("차량 영역과 도어 영역을 모두 지정해 주세요.", "Set both the vehicle area and the door area."), ToastKind.Warning);
                         return;
                     }
                     if (!await EnsureRangeFramesLoadedAsync(ct).ConfigureAwait(true)) return;
@@ -899,8 +1102,8 @@ public partial class ForensicWorkbenchWindow : Window
                         _rangeFrames, ScaleRectToRange(dRoi), ScaleRectToRange(vBox), ct).ConfigureAwait(true);
                     _session.OpenDoorDeparture = res;
                     ViolResultSummaryText.Text = res.Summary;
-                    SetStatusBadge(ViolResultBadge, ViolResultBadgeText, res.RiskDetected ? "개문 출발 징후" : "특이 징후 미검출", res.RiskDetected);
-                    ViolChartTitleText.Text = "도어 영역 시각 변화율 시계열";
+                    SetStatusBadge(ViolResultBadge, ViolResultBadgeText, res.RiskDetected ? LanguageManager.Pick("개문 출발 징후", "Possible departure with door open") : LanguageManager.Pick("특이 징후 미검출", "Nothing unusual"), res.RiskDetected);
+                    ViolChartTitleText.Text = LanguageManager.Pick("도어 영역 시각 변화율 시계열", "Visual change in the door area over time");
                     SetSingleSeriesChart(res.DoorDeltaSeries, Color.FromRgb(0xEF, 0x44, 0x44));
                     break;
                 }
@@ -909,15 +1112,15 @@ public partial class ForensicWorkbenchWindow : Window
                 {
                     if (_primaryRoi is not Int32Rect cRoi)
                     {
-                        ToastService.Instance.Show("화물차 후방·하부 감시 영역을 드래그해 지정하세요.", ToastKind.Warning);
+                        ToastService.Instance.Show(LanguageManager.Pick("화물차 후방·하부 감시 영역을 드래그해 지정하세요.", "Drag over the rear and underside of the truck."), ToastKind.Warning);
                         return;
                     }
                     if (!await EnsureRangeFramesLoadedAsync(ct).ConfigureAwait(true)) return;
                     CargoDropResult res = await MajorViolationAssistService.AnalyzeCargoDropAsync(_rangeFrames, ScaleRectToRange(cRoi), ct).ConfigureAwait(true);
                     _session.CargoDrop = res;
                     ViolResultSummaryText.Text = res.Summary;
-                    SetStatusBadge(ViolResultBadge, ViolResultBadgeText, res.DropDetected ? "낙하물 이탈 징후" : "특이 징후 미검출", res.DropDetected);
-                    ViolChartTitleText.Text = "후방 감시 영역 이탈 동체 에너지 시계열";
+                    SetStatusBadge(ViolResultBadge, ViolResultBadgeText, res.DropDetected ? LanguageManager.Pick("낙하물 이탈 징후", "Possible falling cargo") : LanguageManager.Pick("특이 징후 미검출", "Nothing unusual"), res.DropDetected);
+                    ViolChartTitleText.Text = LanguageManager.Pick("후방 감시 영역 이탈 동체 에너지 시계열", "Motion leaving the rear watch area over time");
                     SetSingleSeriesChart(res.MotionEnergySeries, Color.FromRgb(0xF5, 0x9E, 0x0B));
                     break;
                 }
@@ -926,15 +1129,15 @@ public partial class ForensicWorkbenchWindow : Window
                 {
                     if (_primaryRoi is not Int32Rect vBox)
                     {
-                        ToastService.Instance.Show("추적할 차량 영역을 드래그해 지정하세요.", ToastKind.Warning);
+                        ToastService.Instance.Show(LanguageManager.Pick("추적할 차량 영역을 드래그해 지정하세요.", "Drag over the vehicle to track."), ToastKind.Warning);
                         return;
                     }
                     if (!await EnsureRangeFramesLoadedAsync(ct).ConfigureAwait(true)) return;
                     WeavingBehaviorResult res = await MajorViolationAssistService.AnalyzeWeavingAsync(_rangeFrames, ScaleRectToRange(vBox), ct).ConfigureAwait(true);
                     _session.WeavingBehavior = res;
                     ViolResultSummaryText.Text = res.Summary;
-                    SetStatusBadge(ViolResultBadge, ViolResultBadgeText, res.IrregularWeavingSuspected ? "반복 사행 징후" : "특이 징후 미검출", res.IrregularWeavingSuspected);
-                    ViolChartTitleText.Text = "차량 횡방향 진동 편차 (중심선 기준 ±px)";
+                    SetStatusBadge(ViolResultBadge, ViolResultBadgeText, res.IrregularWeavingSuspected ? LanguageManager.Pick("반복 사행 징후", "Repeated weaving") : LanguageManager.Pick("특이 징후 미검출", "Nothing unusual"), res.IrregularWeavingSuspected);
+                    ViolChartTitleText.Text = LanguageManager.Pick("차량 횡방향 진동 편차 (중심선 기준 ±px)", "Side-to-side drift of the vehicle (±px from its center line)");
                     DrawMultiLinePlot(ViolChartCanvas, new[] { (res.LateralSeries, Color.FromRgb(0x8B, 0x5C, 0xF6)) }, drawZeroAxis: true);
                     _activeChartValues = res.LateralSeries;
                     _activeChartColor = Color.FromRgb(0x8B, 0x5C, 0xF6);
@@ -1061,7 +1264,7 @@ public partial class ForensicWorkbenchWindow : Window
         _homogCalibPts.Clear();
         _calibration = null;
         _homogPickMode = HomogPickMode.Calibrate4Points;
-        HomogCalibStatusText.Text = "기준 4점: 도로 기준 영역의 네 모서리를 시계방향으로 클릭하세요 (0/4)";
+        HomogCalibStatusText.Text = LanguageManager.Pick("기준 4점: 도로 기준 영역의 네 모서리를 시계방향으로 클릭하세요 (0/4)", "4 reference points: click the four corners of the road area clockwise (0/4)");
         DrawHomogOverlay();
     }
 
@@ -1069,19 +1272,19 @@ public partial class ForensicWorkbenchWindow : Window
     {
         if (_calibration is null)
         {
-            ToastService.Instance.Show("먼저 [도로 모서리 4점 찍기]로 기준 영역을 지정해 주세요.", ToastKind.Warning);
+            ToastService.Instance.Show(LanguageManager.Pick("먼저 [도로 모서리 4점 찍기]로 기준 영역을 지정해 주세요.", "First set the reference area with [Mark 4 road corners]."), ToastKind.Warning);
             return;
         }
         _homogPickMode = HomogPickMode.PickVehiclePoint;
-        ToastService.Instance.Show("왼쪽 영상에서 차량 바퀴 바닥 위치를 클릭하세요.", ToastKind.Info);
+        ToastService.Instance.Show(LanguageManager.Pick("왼쪽 영상에서 차량 바퀴 바닥 위치를 클릭하세요.", "Click where the vehicle's wheel touches the road in the left view."), ToastKind.Info);
     }
 
     private void ClearTrajectory_Click(object sender, RoutedEventArgs e)
     {
         _trajectoryPts.Clear();
         _session.SpeedMeasurement = null;
-        TrajectoryCountText.Text = "기록된 위치: 0점 (최소 2점 필요)";
-        HomogResultText.Text = "기록한 바퀴 위치를 초기화했습니다.";
+        TrajectoryCountText.Text = LanguageManager.Pick("기록된 위치: 0점 (최소 2점 필요)", "Recorded points: 0 (at least 2 needed)");
+        HomogResultText.Text = LanguageManager.Pick("기록한 바퀴 위치를 초기화했습니다.", "Cleared the recorded wheel positions.");
         DrawHomogOverlay();
     }
 
@@ -1091,7 +1294,7 @@ public partial class ForensicWorkbenchWindow : Window
         if (_homogPickMode == HomogPickMode.Calibrate4Points)
         {
             _homogCalibPts.Add(pos);
-            HomogCalibStatusText.Text = $"기준 4점: 모서리 {_homogCalibPts.Count}/4 클릭됨";
+            HomogCalibStatusText.Text = LanguageManager.Pick($"기준 4점: 모서리 {_homogCalibPts.Count}/4 클릭됨", $"4 reference points: {_homogCalibPts.Count}/4 corners clicked");
             if (_homogCalibPts.Count == 4)
             {
                 try
@@ -1100,7 +1303,7 @@ public partial class ForensicWorkbenchWindow : Window
                     double lM = double.TryParse(WorldLengthBox.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out double lv) ? lv : 8.0;
                     _calibration = HomographyMeasurementService.Calibrate(_homogCalibPts.ToArray(), wM, lM);
                     _homogPickMode = HomogPickMode.None;
-                    HomogCalibStatusText.Text = $"기준 지정 완료 ({wM:0.##}m×{lM:0.##}m · 맞춤 오차 {_calibration.ReprojectionErrorPx:0.00}px)";
+                    HomogCalibStatusText.Text = LanguageManager.Pick($"기준 지정 완료 ({wM:0.##}m×{lM:0.##}m · 맞춤 오차 {_calibration.ReprojectionErrorPx:0.00}px)", $"Reference set ({wM:0.##} m × {lM:0.##} m · fit error {_calibration.ReprojectionErrorPx:0.00}px)");
                     BirdEyeImage.Source = HomographyMeasurementService.RenderBirdEyeView(_initialFrame, _calibration);
                 }
                 catch (Exception ex)
@@ -1119,7 +1322,7 @@ public partial class ForensicWorkbenchWindow : Window
                 : _startMs / 1000.0;
             _trajectoryPts.Add((ts, pos));
             _homogPickMode = HomogPickMode.None;
-            TrajectoryCountText.Text = $"기록된 접지점: {_trajectoryPts.Count}점";
+            TrajectoryCountText.Text = LanguageManager.Pick($"기록된 접지점: {_trajectoryPts.Count}점", $"Recorded ground points: {_trajectoryPts.Count}");
 
             if (_trajectoryPts.Count >= 2)
                 RecalculateHomographyMeasurement();
@@ -1138,7 +1341,7 @@ public partial class ForensicWorkbenchWindow : Window
         if (_rangeFrames.Count == 0 || index < 0 || index >= _rangeFrames.Count) return;
         SampledVideoFrame f = _rangeFrames[index];
         HomogFrameImage.Source = f.Bitmap;
-        HomogFrameTimeText.Text = $"프레임 #{index + 1}/{_rangeFrames.Count} · 시각 {f.TimestampSec:0.00}초";
+        HomogFrameTimeText.Text = LanguageManager.Pick($"프레임 #{index + 1}/{_rangeFrames.Count} · 시각 {f.TimestampSec:0.00}초", $"Frame #{index + 1}/{_rangeFrames.Count} · {f.TimestampSec:0.00}s");
     }
 
     private void DrawHomogOverlay()
@@ -1168,7 +1371,7 @@ public partial class ForensicWorkbenchWindow : Window
     {
         RunAudioButton.IsEnabled = false;
         AudioProgressBar.Visibility = Visibility.Visible;
-        AudioSummaryText.Text = "오디오 스트림 추출 및 주파수 피크 분석 중...";
+        AudioSummaryText.Text = LanguageManager.Pick("오디오 스트림 추출 및 주파수 피크 분석 중...", "Extracting audio and analyzing frequency peaks…");
         try
         {
             CancellationToken ct = ResetWorkToken();
@@ -1236,8 +1439,8 @@ public partial class ForensicWorkbenchWindow : Window
         IntegrityProgressBar.Visibility = Visibility.Visible;
         IntegrityResultBadge.Visibility = Visibility.Collapsed;
         AiResultBadge.Visibility = Visibility.Collapsed;
-        IntegritySummaryText.Text = "패킷 타임스탬프·GOP·프레임 유사도를 점검하는 중입니다...";
-        AiSummaryText.Text = "C2PA·메타·주파수·노이즈·얼굴경계를 분석하는 중입니다...";
+        IntegritySummaryText.Text = LanguageManager.Pick("패킷 타임스탬프·GOP·프레임 유사도를 점검하는 중입니다...", "Checking packet timestamps, GOP and frame similarity…");
+        AiSummaryText.Text = LanguageManager.Pick("C2PA·메타·주파수·노이즈·얼굴경계를 분석하는 중입니다...", "Analyzing C2PA, metadata, frequency, noise and face edges…");
         try
         {
             CancellationToken ct = ResetWorkToken();
@@ -1254,7 +1457,7 @@ public partial class ForensicWorkbenchWindow : Window
             IntegritySummaryText.Text = res.Summary;
             int totalAnomalies = res.PtsDiscontinuityCount + res.GopAnomalyCount + res.DuplicateFrameCount + res.CutJumpCount;
             SetStatusBadge(IntegrityResultBadge, IntegrityResultBadgeText,
-                totalAnomalies == 0 ? "시간축 이상 징후 없음" : $"주의 구간 {totalAnomalies}건 발견",
+                totalAnomalies == 0 ? LanguageManager.Pick("시간축 이상 징후 없음", "No timeline anomalies") : LanguageManager.Pick($"주의 구간 {totalAnomalies}건 발견", $"{totalAnomalies} section(s) need attention"),
                 totalAnomalies > 0);
 
             ApplyAiResultToUi(aiRes);
@@ -1280,7 +1483,7 @@ public partial class ForensicWorkbenchWindow : Window
         RunAiOnlyButton.IsEnabled = false;
         IntegrityProgressBar.Visibility = Visibility.Visible;
         AiResultBadge.Visibility = Visibility.Collapsed;
-        AiSummaryText.Text = "오프라인 AI 생성·편집 신호 분석 중...";
+        AiSummaryText.Text = LanguageManager.Pick("오프라인 AI 생성·편집 신호 분석 중...", "Analyzing offline for signs of AI generation or editing…");
         try
         {
             CancellationToken ct = ResetWorkToken();
@@ -1309,7 +1512,7 @@ public partial class ForensicWorkbenchWindow : Window
     {
         AiSummaryText.Text = aiRes.Summary;
         SetStatusBadge(AiResultBadge, AiResultBadgeText,
-            $"AI 위험도: {aiRes.RiskLevel} ({aiRes.RiskScore}/100)",
+            LanguageManager.Pick($"AI 위험도: {aiRes.RiskLevel} ({aiRes.RiskScore}/100)", $"AI risk: {aiRes.RiskLevel} ({aiRes.RiskScore}/100)"),
             aiRes.RiskScore >= 42);
     }
 
@@ -1434,7 +1637,7 @@ public partial class ForensicWorkbenchWindow : Window
         {
             Index = _redactRegions.Count + 1,
             PixelBox = new Int32Rect(x, y, w, h),
-            Label = "수동 마스킹 영역",
+            Label = LanguageManager.Pick("수동 마스킹 영역", "Manual mask"),
             Style = GetSelectedRedactStyle(),
             TrackMotion = ChkRedactTrackMotion.IsChecked == true
         });
@@ -1482,7 +1685,7 @@ public partial class ForensicWorkbenchWindow : Window
     {
         if (_redactRegions.Count == 0)
         {
-            ToastService.Instance.Show("먼저 마스킹할 영역을 1개 이상 추가하세요.", ToastKind.Warning);
+            ToastService.Instance.Show(LanguageManager.Pick("먼저 마스킹할 영역을 1개 이상 추가하세요.", "Add at least one area to mask first."), ToastKind.Warning);
             return;
         }
         string baseName = System.IO.Path.GetFileNameWithoutExtension(_fileName);

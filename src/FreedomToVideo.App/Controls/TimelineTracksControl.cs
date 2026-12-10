@@ -1,12 +1,15 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Automation.Peers;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using FreedomToVideo.Forensics;
 using FreedomToVideo.Media;
 using FreedomToVideo.Models;
+using FreedomToVideo.Services;
 
 namespace FreedomToVideo.Controls;
 
@@ -46,8 +49,12 @@ public sealed class TimelineTracksControl : FrameworkElement
     public double MarkerHeight { get; private set; } = 22;
     public double VideoHeight { get; private set; } = 52;
     public double AudioHeight { get; private set; } = 62;
+    private const double AiLanePitch = 16;
+    private const int MaxAiLanes = 3;
     private double PlateTrackHeight => _plateMarkers.Count > 0 ? MarkerHeight : 0;
-    private double AiTrackHeight => _aiEvents.Count > 0 || !string.IsNullOrEmpty(_aiStatus) || _aiProgress >= 0 ? MarkerHeight : 0;
+    private double AiTrackHeight => _aiEvents.Count == 0 && string.IsNullOrEmpty(_aiStatus) && _aiProgress < 0
+        ? 0
+        : _aiLaneCount <= 1 ? MarkerHeight : Math.Max(MarkerHeight, _aiLaneCount * AiLanePitch + 6);
     private double SpeedTrackHeight => _speeds.Count > 1 ? Math.Round(MarkerHeight * 1.8) : 0;
     public double TotalHeight => RulerHeight + MarkerHeight + AiTrackHeight + SpeedTrackHeight + PlateTrackHeight + VideoHeight + AudioHeight;
 
@@ -60,6 +67,10 @@ public sealed class TimelineTracksControl : FrameworkElement
     private IReadOnlyList<long> _bookmarks = Array.Empty<long>();
     private IReadOnlyList<TimelinePlateMarker> _plateMarkers = Array.Empty<TimelinePlateMarker>();
     private IReadOnlyList<AutoViolationEvent> _aiEvents = Array.Empty<AutoViolationEvent>();
+    private AutoViolationEvent? _selectedAiEvent;
+    private int _aiLaneCount = 1;
+    private readonly List<(AutoViolationEvent Event, int Lane)> _aiLayout = new();
+    private readonly List<(double X, int Lane, int ExtraCount)> _aiOverflowBadges = new();
     private IReadOnlyList<SpeedSample> _speeds = Array.Empty<SpeedSample>();
     private int _speedMax;
     private int _speedMin;
@@ -88,7 +99,11 @@ public sealed class TimelineTracksControl : FrameworkElement
             _thumbnailBatchTimer.Stop();
             Redraw();
         };
-        SizeChanged += (_, _) => Redraw();
+        SizeChanged += (_, _) =>
+        {
+            UpdateAiLayout();
+            Redraw();
+        };
     }
 
     protected override AutomationPeer OnCreateAutomationPeer() => new FrameworkElementAutomationPeer(this);
@@ -204,11 +219,26 @@ public sealed class TimelineTracksControl : FrameworkElement
         set
         {
             _aiEvents = value ?? Array.Empty<AutoViolationEvent>();
+            UpdateAiLayout();
             Height = TotalHeight;
             ToolTip = null;
             Redraw();
         }
     }
+
+    public AutoViolationEvent? SelectedAutoViolation
+    {
+        get => _selectedAiEvent;
+        set
+        {
+            if (ReferenceEquals(_selectedAiEvent, value)) return;
+            _selectedAiEvent = value;
+            Redraw();
+        }
+    }
+
+    internal int AiLaneCount => _aiLaneCount;
+    internal double CurrentAiTrackHeight => AiTrackHeight;
 
     /// <summary>Dashcam on-screen speed (from the AI scan) drawn as a graph on its own track under the AI track.</summary>
     public IReadOnlyList<SpeedSample> SpeedSamples
@@ -295,6 +325,7 @@ public sealed class TimelineTracksControl : FrameworkElement
         bool changed = Math.Abs(start - _viewStartMs) > 0.5 || Math.Abs(span - _viewSpanMs) > 0.5;
         _viewStartMs = start;
         _viewSpanMs = span;
+        UpdateAiLayout();
         Redraw();
         if (changed) ViewChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -371,7 +402,7 @@ public sealed class TimelineTracksControl : FrameworkElement
         if (AiTrackHeight > 0)
             DrawHeader(dc, AiTrackLabel, _aiStatus, yAi, AiTrackHeight, text, muted);
         if (SpeedTrackHeight > 0)
-            DrawHeader(dc, SpeedTrackLabel, AutoAnalysisChannelBadge ?? (_speeds.Any(s => s.Source == SpeedSource.Osd) ? "km/h" : "추정"), ySpeed, SpeedTrackHeight, text, muted);
+            DrawHeader(dc, SpeedTrackLabel, AutoAnalysisChannelBadge ?? (_speeds.Any(s => s.Source == SpeedSource.Osd) ? "km/h" : LanguageManager.Pick("추정", "est.")), ySpeed, SpeedTrackHeight, text, muted);
         if (PlateTrackHeight > 0)
             DrawHeader(dc, PlateTrackLabel, null, yPlates, PlateTrackHeight, text, muted);
         DrawHeader(dc, VideoTrackLabel, ChannelBadge, yVideo, VideoHeight, text, muted);
@@ -602,15 +633,90 @@ public sealed class TimelineTracksControl : FrameworkElement
         }
     }
 
-    public static Color AutoViolationColor(AutoViolationKind kind) => kind switch
+    public static Color AutoViolationColor(AutoViolationKind kind)
     {
-        AutoViolationKind.SignalViolation => Color.FromRgb(0xEF, 0x44, 0x44),
-        AutoViolationKind.CenterLineCrossing => Color.FromRgb(0xEA, 0xB3, 0x08),
-        AutoViolationKind.CrosswalkPedestrian => Color.FromRgb(0x10, 0xB9, 0x81),
-        AutoViolationKind.Speeding => Color.FromRgb(0xF9, 0x73, 0x16),
-        AutoViolationKind.SchoolZoneSpeeding => Color.FromRgb(0xEC, 0x48, 0x99),
-        _ => Color.FromRgb(0xA7, 0x8B, 0xFA)
-    };
+        var (r, g, b) = AutoViolationEvent.ColorRgb(kind);
+        return Color.FromRgb(r, g, b);
+    }
+
+    private void UpdateAiLayout()
+    {
+        _aiLayout.Clear();
+        _aiOverflowBadges.Clear();
+        if (_aiEvents.Count == 0)
+        {
+            _aiLaneCount = 1;
+            Height = TotalHeight;
+            return;
+        }
+
+        double contentLeft = HeaderWidth;
+        double contentWidth = ActualWidth > HeaderWidth + 20 ? ActualWidth - HeaderWidth : 800;
+        double viewStart = _viewSpanMs > 0 ? _viewStartMs : 0;
+        double viewSpan = _viewSpanMs > 0 ? _viewSpanMs : Math.Max(1, _durationMs);
+        double XOf(double ms) => contentLeft + (ms - viewStart) / Math.Max(1, viewSpan) * contentWidth;
+
+        (double Left, double Right) SpanOf(AutoViolationEvent ev)
+        {
+            double x0 = XOf(ev.StartMs), x1 = XOf(ev.EndMs);
+            if (x1 - x0 < 10)
+            {
+                double mid = (x0 + x1) / 2;
+                x0 = mid - 5;
+                x1 = mid + 5;
+            }
+            return (x0, x1);
+        }
+
+        var laneEnds = new double[MaxAiLanes];
+        Array.Fill(laneEnds, double.NegativeInfinity);
+        int maxLaneUsed = 0;
+
+        foreach (AutoViolationEvent ev in _aiEvents.OrderBy(e => e.StartMs).ThenBy(e => e.AnchorMs).ThenBy(e => e.Kind))
+        {
+            var (left, right) = SpanOf(ev);
+            int chosen = -1;
+            for (int lane = 0; lane < MaxAiLanes; lane++)
+            {
+                if (left > laneEnds[lane] + 2)
+                {
+                    chosen = lane;
+                    break;
+                }
+            }
+
+            if (chosen >= 0)
+            {
+                laneEnds[chosen] = right;
+                maxLaneUsed = Math.Max(maxLaneUsed, chosen);
+                _aiLayout.Add((ev, chosen));
+            }
+            else
+            {
+                int overflowLane = MaxAiLanes - 1;
+                maxLaneUsed = Math.Max(maxLaneUsed, overflowLane);
+                laneEnds[overflowLane] = Math.Max(laneEnds[overflowLane], right);
+                _aiLayout.Add((ev, overflowLane));
+                int existingIdx = _aiOverflowBadges.FindIndex(b => Math.Abs(b.X - right) <= 18);
+                if (existingIdx >= 0)
+                    _aiOverflowBadges[existingIdx] = (Math.Max(_aiOverflowBadges[existingIdx].X, right), overflowLane, _aiOverflowBadges[existingIdx].ExtraCount + 1);
+                else
+                    _aiOverflowBadges.Add((right, overflowLane, 1));
+            }
+        }
+
+        _aiLaneCount = Math.Max(1, maxLaneUsed + 1);
+        Height = TotalHeight;
+    }
+
+    private Rect AiLaneRect(AutoViolationEvent ev, int lane, double y, double h)
+    {
+        double x0 = MsToX(ev.StartMs), x1 = MsToX(ev.EndMs);
+        if (x1 - x0 < 10) { double mid = (x0 + x1) / 2; x0 = mid - 5; x1 = mid + 5; }
+        if (_aiLaneCount <= 1) return new Rect(x0, y + 3, x1 - x0, Math.Max(4, h - 6));
+        double laneTop = y + 3 + lane * AiLanePitch;
+        return new Rect(x0, laneTop, x1 - x0, Math.Max(4, AiLanePitch - 2));
+    }
 
     private void DrawAutoViolations(DrawingContext dc, double y)
     {
@@ -622,27 +728,53 @@ public sealed class TimelineTracksControl : FrameworkElement
             double done = MsToX(_durationMs * _aiProgress);
             dc.DrawRectangle(Solid(Color.FromArgb(0x55, 0x4C, 0x87, 0xF6)), null,
                 new Rect(x0, y + 4, Math.Max(0, Math.Min(done, x1) - x0), Math.Max(2, h - 8)));
-            FormattedText msg = Text($"AI가 법규 위반 의심 구간을 찾는 중… {_aiProgress * 100:0}%", Math.Min(10.5, h - 6),
+            FormattedText msg = Text(LanguageManager.Pick($"AI가 법규 위반 의심 구간을 찾는 중… {_aiProgress * 100:0}%", $"AI is looking for possible violations… {_aiProgress * 100:0}%"), Math.Min(10.5, h - 6),
                 Res("PoliceSubTextBrush", Color.FromRgb(0xC7, 0xCD, 0xD3)));
             dc.DrawText(msg, new Point(ContentLeft + 8, y + (h - msg.Height) / 2));
         }
-        foreach (AutoViolationEvent ev in _aiEvents)
+
+        if (_aiLayout.Count != _aiEvents.Count) UpdateAiLayout();
+        foreach (var (ev, lane) in _aiLayout)
         {
-            Rect r = AutoViolationRect(ev, y, h);
+            Rect r = AiLaneRect(ev, lane, y, h);
             if (r.Right < ContentLeft || r.Left > ContentLeft + ContentWidth) continue;
             Color c = AutoViolationColor(ev.Kind);
-            // Stronger fill for higher confidence; the outline keeps weak ones visible.
-            byte alpha = (byte)Math.Clamp(90 + ev.Confidence * 165, 90, 255);
+            bool selected = ReferenceEquals(ev, _selectedAiEvent);
+            byte alpha = (byte)Math.Clamp((selected ? 160 : 95) + ev.Confidence * 150, 95, 255);
             var fill = Solid(Color.FromArgb(alpha, c.R, c.G, c.B));
-            var pen = new Pen(Solid(c), 1);
+            var pen = selected ? new Pen(Brushes.White, 2) : new Pen(Solid(c), 1);
             pen.Freeze();
             dc.DrawRoundedRectangle(fill, pen, r, 3, 3);
             if (r.Width >= 26)
             {
-                FormattedText label = Text(ev.KindLabel, Math.Min(10.5, h - 6), Brushes.White, bold: true);
+                FormattedText label = Text(ev.KindLabel, Math.Min(10.0, r.Height - 2), Brushes.White, bold: true);
                 if (label.Width + 6 <= r.Width)
                     dc.DrawText(label, new Point(r.X + 4, r.Y + (r.Height - label.Height) / 2));
             }
+        }
+        foreach (var (ev, lane) in _aiLayout)
+        {
+            Rect r = AiLaneRect(ev, lane, y, h);
+            double x = MsToX(ev.AnchorMs);
+            if (x < ContentLeft || x > ContentLeft + ContentWidth) continue;
+            bool selected = ReferenceEquals(ev, _selectedAiEvent);
+            var pin = new Pen(selected ? Brushes.White : Solid(AutoViolationColor(ev.Kind)), selected ? 2.5 : 2);
+            pin.Freeze();
+            dc.DrawLine(pin, new Point(x, r.Top - 1), new Point(x, r.Bottom + 1));
+            if (selected)
+                DrawPin(dc, x, Math.Max(y, r.Top - 4), 6, 5, Brushes.White);
+        }
+        foreach (var (bx, lane, extra) in _aiOverflowBadges)
+        {
+            if (bx < ContentLeft || bx > ContentLeft + ContentWidth) continue;
+            double laneTop = y + 3 + lane * AiLanePitch;
+            FormattedText badgeText = Text($"+{extra}", 9.5, Brushes.White, bold: true);
+            double bw = badgeText.Width + 8;
+            var badgeRect = new Rect(Math.Min(ContentLeft + ContentWidth - bw - 2, bx + 2), laneTop, bw, Math.Max(12, AiLanePitch - 2));
+            var bg = Solid(Color.FromArgb(0xEE, 0x1E, 0x29, 0x3B));
+            var border = new Pen(Brushes.White, 1); border.Freeze();
+            dc.DrawRoundedRectangle(bg, border, badgeRect, 3, 3);
+            dc.DrawText(badgeText, new Point(badgeRect.X + 4, badgeRect.Y + (badgeRect.Height - badgeText.Height) / 2));
         }
     }
 
@@ -745,7 +877,7 @@ public sealed class TimelineTracksControl : FrameworkElement
                 best = s;
         return best is { } b
             ? $"{FormatRuler(b.TimeMs, 100)} · {b.ReviewText}" +
-                (b.Source == SpeedSource.Rough ? "\n과속 후보 판정에서 제외한 값" : string.Empty)
+                (b.Source == SpeedSource.Rough ? LanguageManager.Pick("\n과속 후보 판정에서 제외한 값", "\nNot used for speeding candidates") : string.Empty)
             : null;
     }
 
@@ -756,16 +888,51 @@ public sealed class TimelineTracksControl : FrameworkElement
         return new Rect(x0, y + 3, x1 - x0, Math.Max(4, h - 6));
     }
 
-    private AutoViolationEvent? HitAutoViolation(Point p)
+    internal IReadOnlyList<AutoViolationEvent> HitAutoViolations(Point p)
     {
         double top = RulerHeight + MarkerHeight;
-        if (AiTrackHeight <= 0 || p.X < ContentLeft || p.Y < top || p.Y >= top + AiTrackHeight) return null;
+        if (AiTrackHeight <= 0 || p.X < ContentLeft || p.X > ContentLeft + ContentWidth ||
+            p.Y < top || p.Y >= top + AiTrackHeight)
+            return Array.Empty<AutoViolationEvent>();
         return _aiEvents
             .Select(ev => (ev, r: AutoViolationRect(ev, top, AiTrackHeight)))
             .Where(t => p.X >= t.r.Left - 3 && p.X <= t.r.Right + 3)
-            .OrderBy(t => Math.Abs((t.r.Left + t.r.Right) / 2 - p.X))
+            .OrderBy(t => t.ev.AnchorMs)
+            .ThenBy(t => t.ev.Kind)
             .Select(t => t.ev)
-            .FirstOrDefault();
+            .ToArray();
+    }
+
+    private AutoViolationEvent? HitAutoViolationDirect(Point p, IReadOnlyList<AutoViolationEvent> candidates)
+    {
+        if (candidates.Count == 0) return null;
+        if (candidates.Count == 1) return candidates[0];
+        double top = RulerHeight + MarkerHeight;
+        if (_aiLayout.Count != _aiEvents.Count) UpdateAiLayout();
+        if (_aiOverflowBadges.Any(b => p.X >= b.X - 2 && p.X <= b.X + 28)) return null;
+        var inLane = _aiLayout
+            .Where(t => candidates.Contains(t.Event))
+            .Select(t => (t.Event, r: AiLaneRect(t.Event, t.Lane, top, AiTrackHeight)))
+            .Where(t => p.X >= t.r.Left - 2 && p.X <= t.r.Right + 2 && p.Y >= t.r.Top - 1 && p.Y <= t.r.Bottom + 1)
+            .Select(t => t.Event)
+            .ToArray();
+        return inLane.Length == 1 ? inLane[0] : null;
+    }
+
+    internal ContextMenu BuildAutoViolationMenu(IReadOnlyList<AutoViolationEvent> events)
+    {
+        var menu = new ContextMenu { PlacementTarget = this, Placement = PlacementMode.MousePoint };
+        foreach (AutoViolationEvent candidate in events)
+        {
+            var item = new MenuItem
+            {
+                Header = $"{menu.Items.Count + 1}. {FormatRuler(candidate.AnchorMs, 100)} · {candidate.ReviewKindText} · {candidate.SubjectLabel}",
+                ToolTip = candidate.Detail
+            };
+            item.Click += (_, _) => AutoViolationActivated?.Invoke(this, candidate);
+            menu.Items.Add(item);
+        }
+        return menu;
     }
 
     private bool IsPlateMarkerInView(TimelinePlateMarker marker)
@@ -865,9 +1032,10 @@ public sealed class TimelineTracksControl : FrameworkElement
         Point p = e.GetPosition(this);
         if (p.X < ContentLeft) return;
 
-        if (!Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) && HitAutoViolation(p) is { } ai)
+        if (!Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) && HitAutoViolations(p) is { Count: > 0 } candidates)
         {
-            AutoViolationActivated?.Invoke(this, ai);
+            if (HitAutoViolationDirect(p, candidates) is { } direct) AutoViolationActivated?.Invoke(this, direct);
+            else BuildAutoViolationMenu(candidates).IsOpen = true;
             e.Handled = true;
             return;
         }
@@ -907,6 +1075,18 @@ public sealed class TimelineTracksControl : FrameworkElement
         e.Handled = true;
     }
 
+    protected override void OnMouseRightButtonUp(MouseButtonEventArgs e)
+    {
+        base.OnMouseRightButtonUp(e);
+        if (_durationMs <= 0) return;
+        Point p = e.GetPosition(this);
+        if (HitAutoViolations(p) is { Count: > 1 } candidates)
+        {
+            BuildAutoViolationMenu(candidates).IsOpen = true;
+            e.Handled = true;
+        }
+    }
+
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
@@ -929,12 +1109,18 @@ public sealed class TimelineTracksControl : FrameworkElement
             return;
         }
 
-        AutoViolationEvent? ai = HitAutoViolation(p);
+        IReadOnlyList<AutoViolationEvent> candidates = HitAutoViolations(p);
+        AutoViolationEvent? directAi = HitAutoViolationDirect(p, candidates);
+        AutoViolationEvent? ai = directAi ?? candidates.FirstOrDefault();
         TimelinePlateMarker? plate = ai is null ? HitPlateMarker(p) : null;
         LoudAudioEvent? ev = ai is null && plate is null ? HitLoudEvent(p) : null;
         long? bm = ai is null && plate is null && ev is null ? HitBookmark(p) : null;
         Cursor = ai is not null || plate is not null || ev is not null || bm is not null ? Cursors.Hand : p.X >= ContentLeft ? Cursors.IBeam : null;
-        object? tip = ai is not null ? AutoViolationTooltip(ai)
+        object? tip = candidates.Count > 1
+            ? (directAi is not null
+                ? AutoViolationTooltip(directAi) + LanguageManager.Pick($"\n(동시 후보 {candidates.Count}건 · 우클릭으로 전체 목록)", $"\n({candidates.Count} overlapping candidates · right-click for all)")
+                : LanguageManager.Pick($"검토 후보 {candidates.Count}건 · 클릭해서 선택", $"{candidates.Count} review candidates · click to choose"))
+            : ai is not null ? AutoViolationTooltip(ai)
             : plate is not null ? PlateMarkerTooltip?.Invoke(plate)
             : ev is not null ? LoudEventTooltip?.Invoke(ev)
             : bm is null ? HitSpeed(p) : null;
@@ -942,7 +1128,7 @@ public sealed class TimelineTracksControl : FrameworkElement
     }
 
     private static string AutoViolationTooltip(AutoViolationEvent ev)
-        => $"{FormatRuler(ev.AnchorMs, 100)} · {ev.Title} (신뢰도 {ev.Confidence * 100:0}%)\n{ev.Detail}\n클릭: 이 구간 선택 · AI 참고 표시이며 위반 판정이 아닙니다.";
+        => LanguageManager.Pick($"{FormatRuler(ev.AnchorMs, 100)} · {ev.Title} (신뢰도 {ev.Confidence * 100:0}%)\n{ev.Detail}\n클릭: 이 구간 선택 · AI 참고 표시이며 위반 판정이 아닙니다.", $"{FormatRuler(ev.AnchorMs, 100)} · {ev.Title} (confidence {ev.Confidence * 100:0}%)\n{ev.Detail}\nClick to select this section · AI reference only, not a ruling.");
 
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
     {

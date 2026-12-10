@@ -990,7 +990,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 _ = LoadKeyframesAsync(value.Track.Ordinal);
             }
             ApplyVolume();
-            if (_autoViolationReady && value is not null) _ = StartAutoViolationScanAsync();
+            if (_autoViolationReady && !_autoViolationUserSkipped && value is not null) _ = StartAutoViolationScanAsync();
         }
     }
 
@@ -1353,7 +1353,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             else
             {
                 CurrentEngine?.SelectVideoTrack(value.Id);
-                if (_autoViolationReady) _ = StartAutoViolationScanAsync();
+                if (_autoViolationReady && !_autoViolationUserSkipped) _ = StartAutoViolationScanAsync();
             }
             _ = LoadKeyframesAsync(value.Ordinal);
         }
@@ -1498,7 +1498,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ClearRecentCommand.RaiseCanExecuteChanged();
         SaveProjectSessionCommand.RaiseCanExecuteChanged();
         ToastService.Instance.Show(
-            $"OPSEC 완전 삭제 완료 (캐시 {summary.CacheEntriesRemoved}개·임시 {summary.TempEntriesRemoved}개·로그 {summary.LogFilesCleared}개·최근목록/클립보드 정리)",
+            LanguageManager.Pick($"사용 흔적 삭제 완료 (캐시 {summary.CacheEntriesRemoved}개·임시 {summary.TempEntriesRemoved}개·로그 {summary.LogFilesCleared}개·최근목록/클립보드 정리)", $"Traces cleared ({summary.CacheEntriesRemoved} cache, {summary.TempEntriesRemoved} temp, {summary.LogFilesCleared} log items; recent list and clipboard cleared)"),
             ToastKind.Success);
     }
 
@@ -1600,6 +1600,84 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 SetBusy("L.Opening");
             }
 
+            MediaMetadata? preMetadata = null;
+            AutoViolationScanResult? preScanResult = null;
+            AudioLoudnessProfile? preAudioProfile = null;
+            bool userSkippedAnalysis = false;
+            PreOpenAnalysisMode preMode = DefaultPreOpenAnalysisMode;
+
+            if (preMode != PreOpenAnalysisMode.BackgroundAfterOpen)
+            {
+                try { preMetadata = await _ffprobe.AnalyzeAsync(playbackPath, ct).ConfigureAwait(true); }
+                catch (OperationCanceledException) { throw; }
+                catch { preMetadata = null; }
+
+                var preStream = preMetadata?.VideoStreams.FirstOrDefault();
+                long preDurationMs = preMetadata is { DurationMs: > 0 } ? preMetadata.DurationMs : (preStream?.DurationMs ?? 0);
+                if (preDurationMs >= 2000)
+                {
+                    int preW = preStream?.Width ?? 0;
+                    int preH = preStream?.Height ?? 0;
+                    double preFps = preStream is { AverageFps: > 0 } ? preStream.AverageFps : (preStream?.Fps ?? 0);
+                    int preOrdinal = 0;
+
+                    if (preMode == PreOpenAnalysisMode.Prompt)
+                    {
+                        IsBusy = false;
+                        IsBusyIndeterminate = false;
+                        var prompt = new TimelineAnalysisPromptWindow(
+                            playbackPath, Path.GetFileName(_originalPath), preDurationMs, preW, preH, preFps, preOrdinal);
+                        WindowHelper.ShowDialogSafe(prompt);
+                        if (prompt.Outcome == TimelineAnalysisPromptOutcome.Cancelled)
+                        {
+                            CloseInternal(keepStatus: false);
+                            SetStatus("L.Ready");
+                            return;
+                        }
+                        if (prompt.Outcome == TimelineAnalysisPromptOutcome.AnalyzeCompleted)
+                        {
+                            preScanResult = prompt.ScanResult;
+                            preAudioProfile = prompt.AudioProfile;
+                        }
+                        else
+                        {
+                            userSkippedAnalysis = true;
+                        }
+                        IsBusy = true;
+                        IsBusyIndeterminate = true;
+                        SetBusy("L.Opening");
+                    }
+                    else if (preMode == PreOpenAnalysisMode.AnalyzeBeforeOpen)
+                    {
+                        SetBusy("L.Analyzing");
+                        SetStatus("L.Analyzing");
+                        Task<AudioLoudnessProfile?> audioTask = Task.Run<AudioLoudnessProfile?>(async () =>
+                        {
+                            try { return await AudioLoudnessAnalyzer.AnalyzeAsync(playbackPath, ct).ConfigureAwait(false); }
+                            catch (OperationCanceledException) { throw; }
+                            catch { return null; }
+                        }, ct);
+                        preScanResult = await Task.Run(() => AutoViolationScanService.ScanAsync(
+                            playbackPath, preDurationMs, preW, preH,
+                            new AutoViolationScanOptions
+                            {
+                                VideoStreamOrdinal = preOrdinal,
+                                LoudEventsProvider = async token => (await audioTask.ConfigureAwait(false))?.Events ?? Array.Empty<LoudAudioEvent>(),
+                                SourceFps = preFps
+                            },
+                            progress: null, ct), ct).ConfigureAwait(true);
+                        try { preAudioProfile = await audioTask.ConfigureAwait(true); }
+                        catch (OperationCanceledException) { throw; }
+                        catch { preAudioProfile = null; }
+                        SetBusy("L.Opening");
+                    }
+                    else if (preMode == PreOpenAnalysisMode.Skip)
+                    {
+                        userSkippedAnalysis = true;
+                    }
+                }
+            }
+
             AppLog.Info("Open: router open " + playbackPath);
             bool opened = await _router.OpenAsync(playbackPath, preferredOverride: engineHint, cancellationToken: ct).ConfigureAwait(true);
             AppLog.Info("Open: router result " + opened);
@@ -1638,7 +1716,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             SetBusy("L.Analyzing");
             SetStatus("L.Analyzing");
 
-            MediaMetadata metadata = await _ffprobe.AnalyzeAsync(playbackPath, ct).ConfigureAwait(true);
+            MediaMetadata metadata = preMetadata ?? await _ffprobe.AnalyzeAsync(playbackPath, ct).ConfigureAwait(true);
             AppLog.Info("Open: metadata done");
             MediaMetadata fileInfo = MediaMetadata.FromFile(_originalPath);
             metadata.FilePath = fileInfo.FilePath;
@@ -1662,9 +1740,37 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             if (SelectedVideoTrack is null) _ = LoadKeyframesAsync(0);
             LoadBookmarksForCurrentFile();
             _ = StartHashComputationAsync(_originalPath);
-            _ = LoadAudioLoudnessAsync(_playbackPath);
-            _autoViolationReady = true;
-            _ = StartAutoViolationScanAsync();
+            if (preAudioProfile is not null)
+            {
+                AudioLoudness = preAudioProfile;
+                IsAudioAnalyzing = false;
+            }
+            else
+            {
+                _ = LoadAudioLoudnessAsync(_playbackPath);
+            }
+
+            int activeOrd = SelectedVideoTrack?.Ordinal ?? 0;
+            if (preScanResult is not null)
+            {
+                _ = LoadTimelineThumbnailsAsync(_playbackPath, DurationMs, activeOrd, 0);
+                _autoViolationUserSkipped = false;
+                _autoViolationReady = true;
+                ApplyAutoViolationScanResult(preScanResult, activeOrd, offset: 0, timelineDuration: DurationMs, showToast: true);
+            }
+            else if (userSkippedAnalysis)
+            {
+                _ = LoadTimelineThumbnailsAsync(_playbackPath, DurationMs, activeOrd, 0);
+                _autoViolationUserSkipped = true;
+                _autoViolationReady = true;
+                SetAutoViolationProgress(-1, "L.UiReviewSkipped");
+            }
+            else
+            {
+                _autoViolationUserSkipped = false;
+                _autoViolationReady = true;
+                _ = StartAutoViolationScanAsync();
+            }
             AppLog.Info("Open: background tasks started");
 
             SetStatus("L.OfflineReady");
@@ -1930,7 +2036,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         if (channel is null || !channel.IsExternalFile || ReferenceEquals(channel.Engine, CurrentEngine)) return;
         channel.TimeOffsetMs += deltaMs;
-        if (_autoViolationReady && ReferenceEquals(channel, ActiveChannel)) _ = StartAutoViolationScanAsync();
+        if (_autoViolationReady && !_autoViolationUserSkipped && ReferenceEquals(channel, ActiveChannel)) _ = StartAutoViolationScanAsync();
         OnPropertyChanged(nameof(TimelinePlateMarkers));
         long target = Math.Max(0, PositionMs + channel.TimeOffsetMs);
         if (channel.Engine.DurationMs > 0) target = Math.Min(target, channel.Engine.DurationMs);
@@ -1969,7 +2075,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 if (est.Success)
                 {
                     ch.TimeOffsetMs = est.OffsetMs;
-                    if (_autoViolationReady && ReferenceEquals(ch, ActiveChannel)) _ = StartAutoViolationScanAsync();
+                    if (_autoViolationReady && !_autoViolationUserSkipped && ReferenceEquals(ch, ActiveChannel)) _ = StartAutoViolationScanAsync();
                     OnPropertyChanged(nameof(TimelinePlateMarkers));
                     long target = Math.Max(0, PositionMs + ch.TimeOffsetMs);
                     if (ch.Engine.DurationMs > 0) target = Math.Min(target, ch.Engine.DurationMs);
@@ -2822,7 +2928,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var dialog = new SaveFileDialog
         {
             Title = LanguageManager.Instance.Get("L.ExportBookmarks"),
-            Filter = "Text (*.txt)|*.txt|CSV (Excel 호환, *.csv)|*.csv",
+            Filter = LanguageManager.Pick("Text (*.txt)|*.txt|CSV (Excel 호환, *.csv)|*.csv", "Text (*.txt)|*.txt|CSV (Excel, *.csv)|*.csv"),
             FileName = Path.GetFileNameWithoutExtension(_originalPath) + "_bookmarks.txt",
             InitialDirectory = Path.GetDirectoryName(_originalPath)
         };
@@ -2861,8 +2967,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public bool HasFileStartKst => _fileStartKst.HasValue;
 
     public string FileStartKstSummary => _fileStartKst is DateTime kst
-        ? $"기준 설정됨 · 파일 시작 = {kst:yyyy-MM-dd HH:mm:ss} (+09:00)"
-        : "미설정 (설정 시 캡처·북마크·PDF에 실제 KST 시각 병기)";
+        ? LanguageManager.Pick($"기준 설정됨 · 파일 시작 = {kst:yyyy-MM-dd HH:mm:ss} (+09:00)", $"Set · file starts at {kst:yyyy-MM-dd HH:mm:ss} (+09:00)")
+        : LanguageManager.Pick("미설정 (설정 시 캡처·북마크·PDF에 실제 KST 시각 병기)", "Not set (when set, captures, bookmarks and PDFs also show real KST time)");
 
     public string RealKstInputText
     {
@@ -2884,19 +2990,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         string raw = _realKstInputText.Trim();
         if (!TryParseKstInput(raw, out DateTime parsed))
         {
-            ToastService.Instance.Show("형식 예: 2025-11-15 14:32:10 또는 14:32:10", ToastKind.Warning);
+            ToastService.Instance.Show(LanguageManager.Pick("형식 예: 2025-11-15 14:32:10 또는 14:32:10", "Format: 2025-11-15 14:32:10 or 14:32:10"), ToastKind.Warning);
             return;
         }
         long posMs = CurrentEngine?.PositionMs ?? _positionMs;
         FileStartKst = parsed.AddMilliseconds(-Math.Max(0, posMs));
-        ToastService.Instance.Show($"실제 시각 기준 적용됨 ({FileStartKst:yyyy-MM-dd HH:mm:ss} KST)", ToastKind.Success);
+        ToastService.Instance.Show(LanguageManager.Pick($"실제 시각 기준 적용됨 ({FileStartKst:yyyy-MM-dd HH:mm:ss} KST)", $"Real-time reference applied ({FileStartKst:yyyy-MM-dd HH:mm:ss} KST)"), ToastKind.Success);
     }
 
     private void ClearRealKstReference()
     {
         FileStartKst = null;
         RealKstInputText = string.Empty;
-        ToastService.Instance.Show("실제 시각(KST) 기준 보정을 초기화했습니다.", ToastKind.Info);
+        ToastService.Instance.Show(LanguageManager.Pick("실제 시각(KST) 기준 보정을 초기화했습니다.", "Cleared the real-time (KST) reference."), ToastKind.Info);
     }
 
     private async Task AutoDetectOsdKstAsync()
@@ -2908,13 +3014,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             var bmp = await engine.CaptureBitmapAsync(captureZoomedRegion: false, infoBarText: null).ConfigureAwait(true);
             if (bmp is null)
             {
-                ToastService.Instance.Show("프레임 캡처에 실패했습니다.", ToastKind.Warning);
+                ToastService.Instance.Show(LanguageManager.Pick("프레임 캡처에 실패했습니다.", "Couldn't capture the frame."), ToastKind.Warning);
                 return;
             }
             var osd = await AI.KoreanPlateOcrService.Instance.ExtractOsdTimestampAsync(bmp).ConfigureAwait(true);
             if (!osd.Found)
             {
-                ToastService.Instance.Show("화면에서 OSD 시각(HH:MM:SS)을 자동 판독하지 못했습니다. 직접 입력하세요.", ToastKind.Warning);
+                ToastService.Instance.Show(LanguageManager.Pick("화면에서 OSD 시각(HH:MM:SS)을 자동 판독하지 못했습니다. 직접 입력하세요.", "Couldn't read an on-screen time (HH:MM:SS). Enter it yourself."), ToastKind.Warning);
                 return;
             }
 
@@ -2923,12 +3029,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             RealKstInputText = detected.ToString("yyyy-MM-dd HH:mm:ss");
             long posMs = engine.PositionMs;
             FileStartKst = detected.AddMilliseconds(-Math.Max(0, posMs));
-            ToastService.Instance.Show($"OSD 시각 자동 인식: {osd.MatchedText} → 기준 적용 완료", ToastKind.Success);
+            ToastService.Instance.Show(LanguageManager.Pick($"OSD 시각 자동 인식: {osd.MatchedText} → 기준 적용 완료", $"On-screen time read: {osd.MatchedText} → reference applied"), ToastKind.Success);
         }
         catch (Exception ex)
         {
             AppLog.Warn("AutoDetectOsdKstAsync failed: " + ex.Message);
-            ToastService.Instance.Show("OSD 시각 판독 중 오류: " + ex.Message, ToastKind.Warning);
+            ToastService.Instance.Show(LanguageManager.Pick("OSD 시각 판독 중 오류: ", "Error reading the on-screen time: ") + ex.Message, ToastKind.Warning);
         }
     }
 
@@ -2984,7 +3090,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                                   !string.IsNullOrWhiteSpace(targetCh.SourcePath) &&
                                   !string.Equals(targetCh.SourcePath, _originalPath, StringComparison.OrdinalIgnoreCase);
         string sha = isExternalDiffFile
-            ? "외부채널"
+            ? LanguageManager.Pick("외부채널", "external")
             : (_metadata is { HashesReady: true } && _metadata.Sha256.Length >= 12
                 ? $"SHA256:{_metadata.Sha256[..12]}"
                 : "SHA256:pending");
@@ -3282,11 +3388,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (string.IsNullOrEmpty(_playbackPath)) return;
 
         bool exportGrid = Channels.Count > 1 && MultiChannelCaptureScope == MultiChannelCaptureScope.CompositeGrid;
-        string exportScope = exportGrid ? $"전체 채널 격자 ({Math.Min(Channels.Count, 4)}채널)"
-            : ActiveChannel?.Badge is { } badge ? $"{badge}만" : "현재 영상";
+        string exportScope = exportGrid ? LanguageManager.Pick($"전체 채널 격자 ({Math.Min(Channels.Count, 4)}채널)", $"All channels in a grid ({Math.Min(Channels.Count, 4)})")
+            : ActiveChannel?.Badge is { } badge ? LanguageManager.Pick($"{badge}만", $"{badge} only") : LanguageManager.Pick("현재 영상", "Current video");
         var dialog = new SaveFileDialog
         {
-            Title = $"{LanguageManager.Instance.Get("L.SaveSegment")} · {exportScope} · {FormatTime(start)}–{FormatTime(end)} · 가림 없음",
+            Title = LanguageManager.Pick($"{LanguageManager.Instance.Get("L.SaveSegment")} · {exportScope} · {FormatTime(start)}–{FormatTime(end)} · 가림 없음", $"{LanguageManager.Instance.Get("L.SaveSegment")} · {exportScope} · {FormatTime(start)}–{FormatTime(end)} · no masking"),
             Filter = "MP4 (*.mp4)|*.mp4",
             FileName = $"{Path.GetFileNameWithoutExtension(_originalPath)}{(exportGrid ? $"_{Channels.Count}ch_grid" : "")}_segment_{start / 1000}_{end / 1000}.mp4",
             InitialDirectory = Path.GetDirectoryName(_originalPath)
@@ -3454,8 +3560,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (string.IsNullOrWhiteSpace(_originalPath)) return Task.CompletedTask;
         var dialog = new SaveFileDialog
         {
-            Title = "분석 작업 세션 저장 (.ftvproj)",
-            Filter = "FreedomToVideo 작업 (*.ftvproj)|*.ftvproj",
+            Title = LanguageManager.Pick("분석 작업 세션 저장 (.ftvproj)", "Save work session (.ftvproj)"),
+            Filter = LanguageManager.Pick("FreedomToVideo 작업 (*.ftvproj)|*.ftvproj", "FreedomToVideo session (*.ftvproj)|*.ftvproj"),
             FileName = Path.GetFileNameWithoutExtension(_originalPath) + ".ftvproj",
             InitialDirectory = Path.GetDirectoryName(_originalPath) ?? AppPaths.DefaultCaptureDirectory
         };
@@ -3498,8 +3604,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (IsBusy) return;
         var dialog = new OpenFileDialog
         {
-            Title = "분석 작업 세션 불러오기 (.ftvproj)",
-            Filter = "FreedomToVideo 작업 (*.ftvproj)|*.ftvproj",
+            Title = LanguageManager.Pick("분석 작업 세션 불러오기 (.ftvproj)", "Open work session (.ftvproj)"),
+            Filter = LanguageManager.Pick("FreedomToVideo 작업 (*.ftvproj)|*.ftvproj", "FreedomToVideo session (*.ftvproj)|*.ftvproj"),
             CheckFileExists = true,
             Multiselect = false,
             InitialDirectory = Directory.Exists(_settings.Current.LastDirectory)
@@ -3525,7 +3631,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 paths.Add(data.PrimaryFilePath);
             if (paths.Count == 0)
             {
-                ToastService.Instance.Show("프로젝트에 연결된 원본 영상 파일을 찾을 수 없습니다.", ToastKind.Warning);
+                ToastService.Instance.Show(LanguageManager.Pick("프로젝트에 연결된 원본 영상 파일을 찾을 수 없습니다.", "Can't find the source video linked to this session."), ToastKind.Warning);
                 return;
             }
 
@@ -3557,7 +3663,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 SaveBookmarksNow();
             }
             if (data.PositionMs > 0) PerformSeek(data.PositionMs);
-            ToastService.Instance.Show($"작업 세션을 복원했습니다: {Path.GetFileName(sessionPath)}", ToastKind.Success);
+            ToastService.Instance.Show(LanguageManager.Pick($"작업 세션을 복원했습니다: {Path.GetFileName(sessionPath)}", $"Session restored: {Path.GetFileName(sessionPath)}"), ToastKind.Success);
         }
         catch (Exception ex)
         {
@@ -3787,10 +3893,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             string chPath = source.SourcePath;
             long chOff = source.OffsetMs;
             long dur = Math.Max(1000, engine.DurationMs > 0 ? engine.DurationMs : DurationMs);
-            AutoViolationEvent? review = explicitReview ?? FindAutoViolationAt(PositionMs);
-            System.Windows.Media.Imaging.BitmapSource? frame = explicitReview is null
+            bool hasExplicitRange = LoopStartMs is long loopStart && LoopEndMs is long loopEnd && loopEnd > loopStart;
+            AutoViolationEvent? review = explicitReview ?? (hasExplicitRange ? null : FindAutoViolationAt(PositionMs));
+            System.Windows.Media.Imaging.BitmapSource? frame = review is null
                 ? await engine.CaptureBitmapAsync(captureZoomedRegion: false, infoBarText: null).ConfigureAwait(true)
-                : await MediaEngineBase.GrabFrameViaFfmpegAsync(chPath, Math.Max(0, explicitReview.AnchorMs + chOff),
+                : await MediaEngineBase.GrabFrameViaFfmpegAsync(chPath, Math.Max(0, review.AnchorMs + chOff),
                     source.StreamOrdinal ?? 0).ConfigureAwait(true);
             if (frame is null)
             {
@@ -3798,11 +3905,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 return;
             }
 
-            long startMs = explicitReview is not null ? Math.Max(0, explicitReview.StartMs + chOff)
+            long startMs = review is not null ? Math.Max(0, review.StartMs + chOff)
                 : LoopStartMs is long a && LoopEndMs is long b && b > a
                 ? Math.Max(0, a + chOff)
                 : Math.Max(0, PositionMs + chOff - 3000);
-            long endMs = explicitReview is not null ? Math.Min(dur, Math.Max(startMs + 500, explicitReview.EndMs + chOff))
+            long endMs = review is not null ? Math.Min(dur, Math.Max(startMs + 500, review.EndMs + chOff))
                 : LoopStartMs is long a2 && LoopEndMs is long b2 && b2 > a2
                 ? Math.Max(startMs + 500, b2 + chOff)
                 : Math.Min(dur, Math.Max(startMs + 1000, PositionMs + chOff + 3000));
@@ -3890,6 +3997,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(CaptureMode));
         OnPropertyChanged(nameof(CaptureFormat));
         OnPropertyChanged(nameof(GuideHintText));
+        RefreshAutoViolationLocalization();
     }
 
     public string Title => LanguageManager.Instance.Get("L.AppTitle");
@@ -3960,6 +4068,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private void UpdateAllCommandStates()
     {
+        OnPropertyChanged(nameof(CanRunAutoViolationScan));
         OpenCommand.RaiseCanExecuteChanged();
         OpenPrevSiblingCommand.RaiseCanExecuteChanged();
         OpenNextSiblingCommand.RaiseCanExecuteChanged();

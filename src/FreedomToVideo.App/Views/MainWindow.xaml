@@ -42,7 +42,16 @@
                         <Path Data="{StaticResource IconShield}" Fill="White" Width="15" Height="15" Stretch="Uniform"
                               HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
-                    <Menu x:Name="MenuBar" Background="Transparent" Foreground="{DynamicResource PoliceTextBrush}" VerticalAlignment="Center">
+                    <Menu x:Name="MenuBar" Height="30" Padding="0" Background="Transparent"
+                          Foreground="{DynamicResource PoliceTextBrush}"
+                          VerticalAlignment="Center" VerticalContentAlignment="Center">
+                        <Menu.Template>
+                            <ControlTemplate TargetType="Menu">
+                                <Border Background="{TemplateBinding Background}" Padding="0" SnapsToDevicePixels="True">
+                                    <ItemsPresenter VerticalAlignment="Center" SnapsToDevicePixels="True" />
+                                </Border>
+                            </ControlTemplate>
+                        </Menu.Template>
                         <Menu.Resources>
                             <Style TargetType="MenuItem" BasedOn="{StaticResource MaterialDesignMenuItem}">
                                 <Setter Property="FontFamily" Value="{StaticResource PoliceFontFamily}" />
@@ -50,12 +59,55 @@
                                 <Setter Property="Height" Value="30" />
                                 <Setter Property="MaxHeight" Value="30" />
                                 <Setter Property="Padding" Value="9,0" />
+                                <Setter Property="VerticalContentAlignment" Value="Center" />
                                 <Setter Property="Foreground" Value="{DynamicResource PoliceTextBrush}" />
                                 <Setter Property="Background" Value="{DynamicResource PoliceBackgroundBrush}" />
                                 <Style.Triggers>
                                     <Trigger Property="Role" Value="TopLevelHeader">
                                         <Setter Property="Foreground" Value="{DynamicResource PoliceTextBrush}" />
                                         <Setter Property="Background" Value="Transparent" />
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="MenuItem">
+                                                    <Border x:Name="TopBorder" CornerRadius="6"
+                                                            Padding="{TemplateBinding Padding}"
+                                                            Background="{TemplateBinding Background}"
+                                                            SnapsToDevicePixels="True">
+                                                        <Grid>
+                                                            <ContentPresenter ContentSource="Header"
+                                                                              RecognizesAccessKey="True"
+                                                                              HorizontalAlignment="Center"
+                                                                              VerticalAlignment="Center" />
+                                                            <Popup x:Name="PART_Popup" AllowsTransparency="True" Focusable="False"
+                                                                   IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}"
+                                                                   Placement="Bottom"
+                                                                   PlacementTarget="{Binding ElementName=TopBorder}"
+                                                                   PopupAnimation="{DynamicResource {x:Static SystemParameters.MenuPopupAnimationKey}}">
+                                                                <Border Margin="0,4,0,0" Padding="0,4"
+                                                                        Background="{DynamicResource PoliceBackgroundBrush}"
+                                                                        BorderBrush="{DynamicResource PoliceBorderBrush}"
+                                                                        BorderThickness="1" CornerRadius="6">
+                                                                    <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                                                                  HorizontalScrollBarVisibility="Disabled">
+                                                                        <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle"
+                                                                                        KeyboardNavigation.TabNavigation="Cycle"
+                                                                                        Grid.IsSharedSizeScope="True" />
+                                                                    </ScrollViewer>
+                                                                </Border>
+                                                            </Popup>
+                                                        </Grid>
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsHighlighted" Value="True">
+                                                            <Setter TargetName="TopBorder" Property="Background" Value="{DynamicResource PoliceHoverBrush}" />
+                                                        </Trigger>
+                                                        <Trigger Property="IsSubmenuOpen" Value="True">
+                                                            <Setter TargetName="TopBorder" Property="Background" Value="{DynamicResource PoliceHoverBrush}" />
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
                                     </Trigger>
                                     <Trigger Property="Role" Value="TopLevelItem">
                                         <Setter Property="Foreground" Value="{DynamicResource PoliceTextBrush}" />
@@ -134,7 +186,7 @@
                             <Separator />
                             <MenuItem Header="{DynamicResource L.FullScreen}" Click="FullScreen_Click" InputGestureText="F11" />
                         </MenuItem>
-                        <MenuItem Header="{DynamicResource L.MenuHelp}">
+                        <MenuItem x:Name="HelpMenu" Header="{DynamicResource L.MenuHelp}">
                             <MenuItem Header="{DynamicResource L.MenuTutorial}" Command="{Binding StartInteractiveTutorialCommand}" />
                             <MenuItem Header="{DynamicResource L.BeginnerGuideBtn}" Command="{Binding BeginnerGuideCommand}" />
                             <MenuItem Header="{DynamicResource L.ShowBeginnerHintsToggle}" IsCheckable="True"
@@ -142,6 +194,7 @@
                             <Separator />
                             <MenuItem Header="{DynamicResource L.MenuShortcuts}" Click="Shortcuts_Click" InputGestureText="F1" />
                             <MenuItem Header="{DynamicResource L.OpenLogs}" Click="OpenLogs_Click" />
+                            <MenuItem Header="{DynamicResource L.ReportProblem}" Click="ReportProblem_Click" />
                             <Separator />
                             <MenuItem Header="{DynamicResource L.MenuAbout}" Command="{Binding AboutCommand}" />
                             <MenuItem Header="{DynamicResource L.MenuSbom}" Command="{Binding SbomCommand}" />
@@ -525,14 +578,38 @@
                         <Grid Margin="8,6">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
                                 <RowDefinition Height="*" />
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
-                            <TextBlock Text="{Binding AutoReviewStatusText}"
-                                       Style="{StaticResource PoliceLabelStyle}" FontWeight="SemiBold"
-                                       TextWrapping="Wrap" Margin="2,2,2,8" />
-                            <ListBox x:Name="AutoReviewList" Grid.Row="1" ItemsSource="{Binding AutoViolationEvents}"
+                            <Grid Grid.Row="0" Margin="2,2,2,6">
+                                <TextBlock Text="{Binding AutoReviewStatusText}"
+                                           Style="{StaticResource PoliceLabelStyle}" FontWeight="SemiBold"
+                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,84,0" />
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding SelectedAutoViolationIndexText}"
+                                               FontFamily="{StaticResource PoliceMonoFontFamily}" FontSize="11"
+                                               Foreground="{DynamicResource PoliceSubTextBrush}"
+                                               VerticalAlignment="Center" Margin="0,0,5,0" />
+                                    <Button Click="AutoReviewPrev_Click" IsEnabled="{Binding CanNavigateAutoViolations}"
+                                            Style="{StaticResource KrdsTileChipButtonStyle}" Padding="6,0"
+                                            Content="◀" ToolTip="{DynamicResource L.ReviewPrev}"
+                                            AutomationProperties.Name="{DynamicResource L.ReviewPrev}" />
+                                    <Button Click="AutoReviewNext_Click" IsEnabled="{Binding CanNavigateAutoViolations}"
+                                            Style="{StaticResource KrdsTileChipButtonStyle}" Padding="6,0" Margin="3,0,0,0"
+                                            Content="▶" ToolTip="{DynamicResource L.ReviewNext}"
+                                            AutomationProperties.Name="{DynamicResource L.ReviewNext}" />
+                                </StackPanel>
+                            </Grid>
+                            <ComboBox x:Name="AutoReviewFilterCombo" Grid.Row="1" Margin="0,0,0,6" FontSize="11.5"
+                                      ItemsSource="{Binding AutoViolationFilterOptions}"
+                                      SelectedItem="{Binding SelectedAutoViolationFilter, Mode=TwoWay}"
+                                      DisplayMemberPath="DisplayText"
+                                      Foreground="{DynamicResource PoliceTextBrush}"
+                                      AutomationProperties.Name="{DynamicResource L.ReviewFilterLabel}"
+                                      Visibility="{Binding HasAutoViolations, Converter={StaticResource BoolToVisibility}}" />
+                            <ListBox x:Name="AutoReviewList" Grid.Row="2" ItemsSource="{Binding FilteredAutoViolationEvents}"
                                      SelectedItem="{Binding SelectedAutoViolation, Mode=TwoWay}"
                                      SelectionChanged="AutoReviewList_SelectionChanged"
                                      PreviewKeyDown="AutoReviewList_PreviewKeyDown" MouseDoubleClick="AutoReviewList_MouseDoubleClick"
@@ -547,15 +624,21 @@
                                 </ListBox.ItemContainerStyle>
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
-                                        <StackPanel Margin="4,5">
-                                            <TextBlock Text="{Binding TimeText}" FontFamily="{StaticResource PoliceMonoFontFamily}"
-                                                       FontSize="11" Foreground="{DynamicResource PoliceSubTextBrush}" />
-                                            <TextBlock Text="{Binding ReviewKindText}" TextWrapping="Wrap" FontSize="12" FontWeight="SemiBold" />
+                                        <StackPanel Margin="3,4">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Ellipse Width="8" Height="8" Fill="{Binding MarkerColorHex}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                                <TextBlock Text="{Binding TimeText}" FontFamily="{StaticResource PoliceMonoFontFamily}"
+                                                           FontSize="11" Foreground="{DynamicResource PoliceSubTextBrush}" VerticalAlignment="Center" />
+                                                <TextBlock Text="{Binding SubjectLabel, StringFormat=' · {0}'}" FontSize="11"
+                                                           Foreground="{DynamicResource PoliceSubTextBrush}" VerticalAlignment="Center"
+                                                           TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding ReviewKindText}" TextWrapping="Wrap" FontSize="12" FontWeight="SemiBold" Margin="14,2,0,0" />
                                         </StackPanel>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
                             </ListBox>
-                            <ScrollViewer Grid.Row="2" MaxHeight="145" Margin="2,8,2,0" VerticalScrollBarVisibility="Auto"
+                            <ScrollViewer Grid.Row="3" MaxHeight="135" Margin="2,8,2,0" VerticalScrollBarVisibility="Auto"
                                           Visibility="{Binding HasSelectedAutoViolation, Converter={StaticResource BoolToVisibility}}">
                                 <StackPanel>
                                     <TextBlock Text="{Binding SelectedAutoViolation.Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
@@ -564,7 +647,12 @@
                                                Style="{StaticResource PoliceLabelStyle}" />
                                 </StackPanel>
                             </ScrollViewer>
-                            <WrapPanel Grid.Row="3" Margin="0,6,0,0">
+                            <WrapPanel Grid.Row="4" Margin="0,6,0,0">
+                                <Button Content="{DynamicResource L.ReviewRunScan}" Click="AutoReviewRunScan_Click"
+                                        IsEnabled="{Binding CanRunAutoViolationScan}"
+                                        ToolTip="{DynamicResource L.ReviewRunScanTip}"
+                                        AutomationProperties.Name="{DynamicResource L.ReviewRunScan}"
+                                        Style="{StaticResource PoliceChipButtonStyle}" Margin="0,0,4,4" />
                                 <Button Content="{DynamicResource L.ReviewOpen}" Click="AutoReviewOpen_Click"
                                         IsEnabled="{Binding HasSelectedAutoViolation}"
                                         Style="{StaticResource PoliceChipButtonStyle}" Margin="0,0,4,4" />
@@ -927,28 +1015,28 @@
 
                                 <WrapPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,16,0,0">
                                     <Button Command="{Binding OpenCommand}" Style="{StaticResource PoliceAccentButtonStyle}"
-                                            Padding="18,0" MinHeight="38" Margin="4">
+                                            Padding="18,0" MinHeight="38" Margin="4" AutomationProperties.Name="{DynamicResource L.Open}">
                                         <StackPanel Orientation="Horizontal">
                                             <Path Data="{StaticResource IconFolderOpen}" Fill="White" Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center" />
                                             <TextBlock Text="{DynamicResource L.Open}" Margin="8,0,0,0" VerticalAlignment="Center" />
                                         </StackPanel>
                                     </Button>
                                     <Button Command="{Binding StartInteractiveTutorialCommand}" Style="{StaticResource PoliceSecondaryButtonStyle}"
-                                            Padding="14,0" MinHeight="38" Margin="4">
+                                            Padding="14,0" MinHeight="38" Margin="4" AutomationProperties.Name="{DynamicResource L.TutorialStartBtn}">
                                         <StackPanel Orientation="Horizontal">
                                             <Path Data="{StaticResource IconPlay}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="13" Height="13" Stretch="Uniform" VerticalAlignment="Center" />
                                             <TextBlock Text="{DynamicResource L.TutorialStartBtn}" Margin="6,0,0,0" VerticalAlignment="Center" />
                                         </StackPanel>
                                     </Button>
                                     <Button Command="{Binding RepairVideoCommand}" Style="{StaticResource PoliceToolButtonStyle}"
-                                            Padding="14,0" MinHeight="38" Margin="4">
+                                            Padding="14,0" MinHeight="38" Margin="4" AutomationProperties.Name="{DynamicResource L.RepairVideo}">
                                         <StackPanel Orientation="Horizontal">
                                             <Path Data="{StaticResource IconRepair}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="14" Height="14" Stretch="Uniform" VerticalAlignment="Center" />
                                             <TextBlock Text="{DynamicResource L.RepairVideo}" Margin="6,0,0,0" VerticalAlignment="Center" />
                                         </StackPanel>
                                     </Button>
                                     <Button Command="{Binding BeginnerGuideCommand}" Style="{StaticResource PoliceToolButtonStyle}"
-                                            Padding="14,0" MinHeight="38" Margin="4">
+                                            Padding="14,0" MinHeight="38" Margin="4" AutomationProperties.Name="{DynamicResource L.BeginnerGuideBtn}">
                                         <StackPanel Orientation="Horizontal">
                                             <Path Data="{StaticResource IconGuide}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="14" Height="14" Stretch="Uniform" VerticalAlignment="Center" />
                                             <TextBlock Text="{DynamicResource L.BeginnerGuideBtn}" Margin="6,0,0,0" VerticalAlignment="Center" />
@@ -1012,34 +1100,35 @@
                             BorderBrush="{DynamicResource PoliceBorderBrush}" BorderThickness="0,1,0,0" Padding="6,4"
                             Visibility="{Binding HasMedia, Converter={StaticResource BoolToVisibility}}">
                         <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
 
-                            <DockPanel Grid.Column="0" LastChildFill="True">
-                                <Button DockPanel.Dock="Left" Command="{Binding JumpToTimeCommand}" Style="{StaticResource KrdsGhostButtonStyle}"
-                                        Height="32" MinHeight="32" Padding="6,0" HorizontalContentAlignment="Left"
+                                <Button x:Name="ViewerTimecode" Command="{Binding JumpToTimeCommand}" Style="{StaticResource KrdsGhostButtonStyle}"
+                                        MinHeight="32" Padding="6,0" HorizontalContentAlignment="Left" HorizontalAlignment="Left"
                                         ToolTip="{DynamicResource L.TipCurrentTime}" AutomationProperties.Name="{DynamicResource L.JumpToTime}">
-                                    <StackPanel Orientation="Horizontal">
+                                    <WrapPanel>
                                         <TextBlock Text="{Binding CurrentTimeText}" FontFamily="{StaticResource PoliceMonoFontFamily}" FontSize="18"
                                                    Foreground="{DynamicResource PoliceAccentBrush}" VerticalAlignment="Center" />
                                         <TextBlock Text="{Binding DurationText, StringFormat='/ {0}'}" FontFamily="{StaticResource PoliceMonoFontFamily}" FontSize="11"
                                                    Foreground="{DynamicResource PoliceSubTextBrush}" VerticalAlignment="Bottom" Margin="6,0,0,2" />
-                                    </StackPanel>
+                                    </WrapPanel>
                                 </Button>
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="4,0,4,0">
+
+                            <WrapPanel x:Name="SeekButtonsArea" Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center">
                                     <Button Content="-5s" Command="{Binding SeekRelativeCommand}" CommandParameter="-5"
-                                            ToolTip="{DynamicResource L.TipSeekBack}" AutomationProperties.Name="-5s"
+                                            ToolTip="{DynamicResource L.TipSeekBack}" AutomationProperties.Name="{DynamicResource L.SeekBackFive}"
                                             Style="{StaticResource KrdsGhostChipStyle}" MinWidth="34" />
                                     <Button Content="-1s" Command="{Binding SeekRelativeCommand}" CommandParameter="-1"
-                                            ToolTip="{DynamicResource L.TipSeekBack}" AutomationProperties.Name="-1s"
+                                            ToolTip="{DynamicResource L.TipSeekBack}" AutomationProperties.Name="{DynamicResource L.SeekBackOne}"
                                             Style="{StaticResource KrdsGhostChipStyle}" MinWidth="34" />
-                                </StackPanel>
-                            </DockPanel>
-
-                            <StackPanel x:Name="SeekButtonsArea" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
                                 <Button Command="{Binding PrevKeyframeCommand}" Style="{StaticResource KrdsGhostIconButtonStyle}" Width="32"
                                         ToolTip="{DynamicResource L.TipPrevKeyframe}" AutomationProperties.Name="{DynamicResource L.TipPrevKeyframe}">
                                     <Path Data="{StaticResource IconPrevKeyframe}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
@@ -1051,7 +1140,7 @@
                                           Width="13" Height="13" Stretch="Uniform" />
                                 </Button>
                                 <Button Command="{Binding PlayPauseCommand}" Style="{StaticResource KrdsTransportPrimaryButtonStyle}"
-                                        AutomationProperties.Name="{Binding PlayPauseGlyph}"
+                                        AutomationProperties.Name="{Binding PlayPauseText}"
                                         ToolTip="{DynamicResource L.TipPlayPause}" Margin="6,0">
                                     <Path Width="15" Height="15" Stretch="Uniform"
                                           Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}">
@@ -1068,7 +1157,7 @@
                                     </Path>
                                 </Button>
                                 <Button Command="{Binding StopCommand}" Style="{StaticResource KrdsGhostIconButtonStyle}" Width="32"
-                                        AutomationProperties.Name="⏹" ToolTip="{DynamicResource L.TipStop}">
+                                        AutomationProperties.Name="{DynamicResource L.Stop}" ToolTip="{DynamicResource L.TipStop}">
                                     <Path Data="{StaticResource IconStop}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                                           Width="12" Height="12" Stretch="Uniform" />
                                 </Button>
@@ -1082,10 +1171,16 @@
                                     <Path Data="{StaticResource IconNextKeyframe}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                                           Width="15" Height="13" Stretch="Uniform" />
                                 </Button>
-                            </StackPanel>
+                                <Button Content="+1s" Command="{Binding SeekRelativeCommand}" CommandParameter="1"
+                                        ToolTip="{DynamicResource L.TipSeekForward}" AutomationProperties.Name="{DynamicResource L.SeekForwardOne}"
+                                        Style="{StaticResource KrdsGhostChipStyle}" MinWidth="34" />
+                                <Button Content="+5s" Command="{Binding SeekRelativeCommand}" CommandParameter="5"
+                                        ToolTip="{DynamicResource L.TipSeekForward}" AutomationProperties.Name="{DynamicResource L.SeekForwardFive}"
+                                        Style="{StaticResource KrdsGhostChipStyle}" MinWidth="34" />
+                            </WrapPanel>
 
-                            <DockPanel Grid.Column="2" LastChildFill="True">
-                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <StackPanel x:Name="ViewerAudioOptions" Grid.Column="2" Orientation="Horizontal"
+                                            VerticalAlignment="Center" HorizontalAlignment="Right">
                                     <ComboBox Width="66" Height="28" ItemsSource="{Binding PlaybackRates}" SelectedItem="{Binding PlaybackRate, Mode=TwoWay}"
                                               Foreground="{DynamicResource PoliceTextBrush}" VerticalAlignment="Center" Margin="0,0,4,0"
                                               ToolTip="{DynamicResource L.TipSpeed}" AutomationProperties.Name="{DynamicResource L.Rate}">
@@ -1113,18 +1208,9 @@
                                     </Button>
                                     <Slider Width="76" Minimum="0" Maximum="100" Value="{Binding Volume, Mode=TwoWay}"
                                             IsEnabled="{Binding HasMedia}" VerticalAlignment="Center" Margin="2,0,2,0"
-                                            AutomationProperties.Name="{DynamicResource L.VolumeMuteTip}"
+                                            AutomationProperties.Name="{DynamicResource L.VolumeControl}"
                                             ToolTip="{Binding VolumeText}" />
                                 </StackPanel>
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="4,0,4,0">
-                                    <Button Content="+1s" Command="{Binding SeekRelativeCommand}" CommandParameter="1"
-                                            ToolTip="{DynamicResource L.TipSeekForward}" AutomationProperties.Name="+1s"
-                                            Style="{StaticResource KrdsGhostChipStyle}" MinWidth="34" />
-                                    <Button Content="+5s" Command="{Binding SeekRelativeCommand}" CommandParameter="5"
-                                            ToolTip="{DynamicResource L.TipSeekForward}" AutomationProperties.Name="+5s"
-                                            Style="{StaticResource KrdsGhostChipStyle}" MinWidth="34" />
-                                </StackPanel>
-                            </DockPanel>
                         </Grid>
                     </Border>
                 </Grid>
@@ -1146,14 +1232,14 @@
                     <TextBlock Text="{DynamicResource L.TransformSection}" Style="{StaticResource PoliceLabelStyle}" FontSize="11"
                                FontWeight="SemiBold" Margin="0,10,0,4" />
                     <UniformGrid Columns="3">
-                        <Button Command="{Binding RotateClockwiseCommand}" Style="{StaticResource PoliceChipButtonStyle}" MinHeight="28">
+                        <Button Command="{Binding RotateClockwiseCommand}" Style="{StaticResource PoliceChipButtonStyle}" MinHeight="28" AutomationProperties.Name="{DynamicResource L.Rotate90}">
                             <StackPanel Orientation="Horizontal">
                                 <Path Data="{StaticResource IconRotateCw}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                                       Width="13" Height="13" Stretch="Uniform" VerticalAlignment="Center" />
-                                <TextBlock Text="{DynamicResource L.Rotate90}" Margin="4,0,0,0" VerticalAlignment="Center" />
+                                <TextBlock Text="{DynamicResource L.Rotate90Short}" Margin="4,0,0,0" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
-                        <Button Command="{Binding ToggleFlipHorizontalCommand}" MinHeight="28">
+                        <Button Command="{Binding ToggleFlipHorizontalCommand}" MinHeight="28" AutomationProperties.Name="{DynamicResource L.FlipH}">
                             <Button.Style>
                                 <Style TargetType="Button" BasedOn="{StaticResource PoliceChipButtonStyle}">
                                     <Style.Triggers>
@@ -1170,7 +1256,7 @@
                                 <TextBlock Text="{DynamicResource L.FlipH}" Margin="4,0,0,0" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
-                        <Button Command="{Binding ToggleFlipVerticalCommand}" MinHeight="28">
+                        <Button Command="{Binding ToggleFlipVerticalCommand}" MinHeight="28" AutomationProperties.Name="{DynamicResource L.FlipV}">
                             <Button.Style>
                                 <Style TargetType="Button" BasedOn="{StaticResource PoliceChipButtonStyle}">
                                     <Style.Triggers>
@@ -1191,20 +1277,20 @@
 
                     <TextBlock Text="{DynamicResource L.PresetSection}" Style="{StaticResource PoliceLabelStyle}" FontSize="11"
                                FontWeight="SemiBold" Margin="0,10,0,4" />
-                    <UniformGrid Columns="4">
+                    <UniformGrid Columns="2">
                         <Button Content="{DynamicResource L.PresetDefault}" Command="{Binding ApplyColorPresetCommand}" CommandParameter="default"
-                                Style="{StaticResource PoliceChipButtonStyle}" FontSize="11" Padding="4,2" MinHeight="26" />
+                                Style="{StaticResource PoliceChipButtonStyle}" FontSize="12" Padding="6,3" Margin="0,0,4,4" MinHeight="28" />
                         <Button Content="{DynamicResource L.PresetNight}" Command="{Binding ApplyColorPresetCommand}" CommandParameter="night"
-                                Style="{StaticResource PoliceChipButtonStyle}" FontSize="11" Padding="4,2" MinHeight="26" />
+                                Style="{StaticResource PoliceChipButtonStyle}" FontSize="12" Padding="6,3" Margin="0,0,4,4" MinHeight="28" />
                         <Button Content="{DynamicResource L.PresetBacklight}" Command="{Binding ApplyColorPresetCommand}" CommandParameter="backlight"
-                                Style="{StaticResource PoliceChipButtonStyle}" FontSize="11" Padding="4,2" MinHeight="26" />
+                                Style="{StaticResource PoliceChipButtonStyle}" FontSize="12" Padding="6,3" Margin="0,0,4,4" MinHeight="28" />
                         <Button Content="{DynamicResource L.PresetPlate}" Command="{Binding ApplyColorPresetCommand}" CommandParameter="plate"
-                                Style="{StaticResource PoliceChipButtonStyle}" FontSize="11" Padding="4,2" MinHeight="26" />
+                                Style="{StaticResource PoliceChipButtonStyle}" FontSize="12" Padding="6,3" Margin="0,0,4,4" MinHeight="28" />
                     </UniformGrid>
 
                     <Grid Margin="0,10,0,0">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="62" />
+                            <ColumnDefinition Width="Auto" MinWidth="62" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="42" />
                         </Grid.ColumnDefinitions>
@@ -1349,6 +1435,7 @@
                                                 <Button Content="{DynamicResource L.KstApplyCurrent}" Command="{Binding ApplyRealKstReferenceCommand}"
                                                         Style="{StaticResource PoliceChipButtonStyle}" MinHeight="24" FontSize="11" Padding="7,2" Margin="0,0,4,4" />
                                                 <Button Content="{DynamicResource L.KstAutoOsd}" Command="{Binding AutoDetectOsdKstCommand}"
+                                                        ToolTip="{DynamicResource L.UiOsdHint}" AutomationProperties.HelpText="{DynamicResource L.UiOsdHint}"
                                                         Style="{StaticResource PoliceChipButtonStyle}" MinHeight="24" FontSize="11" Padding="7,2" Margin="0,0,4,4" />
                                                 <Button Content="{DynamicResource L.KstClear}" Command="{Binding ClearRealKstReferenceCommand}"
                                                         Style="{StaticResource PoliceChipButtonStyle}" MinHeight="24" FontSize="11" Padding="7,2" Margin="0,0,0,4" />
@@ -1476,6 +1563,25 @@
         <!-- ================= STATUS BAR ================= -->
         <Border x:Name="StatusBar" Grid.Row="3" Background="{DynamicResource PoliceSurfaceBrush}"
                 BorderBrush="{DynamicResource PoliceBorderBrush}" BorderThickness="0,1,0,0" Padding="12,3">
+            <StackPanel>
+            <Border x:Name="ErrorNotice" Visibility="Collapsed" Margin="0,3,0,6" Padding="10,7"
+                    BorderBrush="{DynamicResource PoliceDangerBrush}" BorderThickness="3,0,0,0"
+                    Background="{DynamicResource PoliceBackgroundBrush}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="ErrorNoticeText" VerticalAlignment="Center" TextWrapping="Wrap"
+                               MaxHeight="42" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite" />
+                    <WrapPanel Grid.Column="1" VerticalAlignment="Center" Margin="12,0,0,0">
+                        <Button x:Name="ErrorReportButton" Content="{DynamicResource L.ReportProblem}"
+                                Style="{StaticResource PoliceChipButtonStyle}" Click="ReportProblem_Click" Margin="0,0,6,0" />
+                        <Button Content="{DynamicResource L.Close}" Style="{StaticResource PoliceChipButtonStyle}"
+                                Click="DismissErrorNotice_Click" />
+                    </WrapPanel>
+                </Grid>
+            </Border>
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -1486,7 +1592,18 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0" Text="●" Foreground="{DynamicResource PoliceSuccessBrush}" VerticalAlignment="Center" FontSize="9" />
+                    <TextBlock Grid.Column="0" Text="●" VerticalAlignment="Center" FontSize="9">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="{DynamicResource PoliceSuccessBrush}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Visibility, ElementName=ErrorNotice}" Value="Visible">
+                                        <Setter Property="Foreground" Value="{DynamicResource PoliceDangerBrush}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
                     <TextBlock Grid.Column="1" Text="{Binding StatusMessage}" Style="{StaticResource PoliceLabelStyle}" FontSize="11.5"
                                Foreground="{DynamicResource PoliceSubTextBrush}" Margin="6,0,0,0" TextTrimming="CharacterEllipsis" />
                 </Grid>
@@ -1503,6 +1620,7 @@
                     <TextBlock Text="{Binding ArchitectureText}" Foreground="{DynamicResource PoliceSubTextBrush}" FontSize="11" VerticalAlignment="Center" />
                 </StackPanel>
             </Grid>
+            </StackPanel>
         </Border>
 
         <!-- ================= CAPTURE OPTIONS POPUP ================= -->
@@ -1576,7 +1694,7 @@
                     </CheckBox>
                     <Separator Margin="0,10,0,8" />
                     <Button Command="{Binding CopyFrameToClipboardCommand}" Style="{StaticResource PoliceToolButtonStyle}"
-                            FontSize="11.5" Padding="6,4" Margin="0,0,0,6" ToolTip="{DynamicResource L.TipCopyFrame}">
+                            FontSize="11.5" Padding="6,4" Margin="0,0,0,6" ToolTip="{DynamicResource L.TipCopyFrame}" AutomationProperties.Name="{DynamicResource L.TipCopyFrame}">
                         <StackPanel Orientation="Horizontal">
                             <Path Data="{StaticResource IconClipboard}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                                   Width="13" Height="13" Stretch="Uniform" VerticalAlignment="Center" />
