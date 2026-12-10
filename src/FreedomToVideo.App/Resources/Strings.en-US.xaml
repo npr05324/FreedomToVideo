@@ -518,6 +518,8 @@
     <sys:String x:Key="L.TabSpeedMeasurement">2. Speed</sys:String>
     <sys:String x:Key="L.TabAudioForensics">3. Audio</sys:String>
     <sys:String x:Key="L.TabIntegrity">4. Integrity</sys:String>
+    <sys:String x:Key="L.AiManipulationDetails">Details</sys:String>
+    <sys:String x:Key="L.AiManipulationDismiss">Dismiss warning</sys:String>
     <sys:String x:Key="L.TabRedaction">5. Masking</sys:String>
     <sys:String x:Key="L.TabReferencePdf">6. PDF report</sys:String>
 

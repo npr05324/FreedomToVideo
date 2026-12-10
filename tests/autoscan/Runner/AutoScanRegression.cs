@@ -76,6 +76,7 @@ internal static class AutoScanRegression
             VerifyDiagnosticPrivacy();
             if (verifyWindow && !AppSnapshot.VerifyChannelSwitch(multiInput)) return 1;
             if (verifyWindow && !AppSnapshot.VerifyPreOpenAnalysisFlow(multiInput)) return 1;
+            if (verifyWindow && !AiManipulationWarning.Verify()) return 1;
             return 0;
         }
         catch (Exception ex)

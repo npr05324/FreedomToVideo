@@ -1740,6 +1740,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             if (SelectedVideoTrack is null) _ = LoadKeyframesAsync(0);
             LoadBookmarksForCurrentFile();
             _ = StartHashComputationAsync(_originalPath);
+            _ = StartAiManipulationCheckAsync(_originalPath, _playbackPath);
             if (preAudioProfile is not null)
             {
                 AudioLoudness = preAudioProfile;
@@ -4143,6 +4144,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         CancelAndDispose(ref _audioLoudnessCts);
         CancelAndDispose(ref _thumbnailCts);
         ResetAutoViolationScan();
+        CancelAiManipulationCheck();
         TimelineThumbnailsReset?.Invoke(this, EventArgs.Empty);
         AudioLoudness = null;
         IsAudioAnalyzing = false;

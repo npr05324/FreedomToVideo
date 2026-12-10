@@ -833,6 +833,51 @@
                                                Foreground="{DynamicResource PolicePrimaryDarkBrush}" VerticalAlignment="Center" Margin="8,0,0,0" />
                                 </StackPanel>
                             </Grid>
+                            <!-- AI generation / manipulation warning (shown after the post-open offline check) -->
+                            <Border x:Name="AiManipulationBanner" Margin="4,4,0,1" Padding="8,4" CornerRadius="6" BorderThickness="1"
+                                    AutomationProperties.Name="{Binding AiManipulationBannerText}"
+                                    Visibility="{Binding HasAiManipulationWarning, Converter={StaticResource BoolToVisibility}}">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Background" Value="{DynamicResource KrdsWarningSubtleBrush}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource KrdsWarningBorderBrush}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsAiManipulationHigh}" Value="True">
+                                                <Setter Property="Background" Value="{DynamicResource KrdsDangerSubtleBrush}" />
+                                                <Setter Property="BorderBrush" Value="{DynamicResource KrdsDangerBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{Binding AiManipulationBannerText}" FontSize="11.5" FontWeight="SemiBold"
+                                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding AiManipulationBannerText}">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="{DynamicResource KrdsWarningTextBrush}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsAiManipulationHigh}" Value="True">
+                                                        <Setter Property="Foreground" Value="{DynamicResource PoliceDangerDarkBrush}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <Button Grid.Column="1" Command="{Binding ShowAiManipulationDetailsCommand}"
+                                            Style="{StaticResource PoliceChipButtonStyle}" FontSize="11" Padding="8,2" MinHeight="22" Margin="8,0,0,0">
+                                        <TextBlock Text="{DynamicResource L.AiManipulationDetails}" />
+                                    </Button>
+                                    <Button Grid.Column="2" Command="{Binding DismissAiManipulationWarningCommand}"
+                                            Style="{StaticResource PoliceChipButtonStyle}" FontSize="11" Padding="6,2" MinHeight="22" Margin="4,0,0,0"
+                                            Content="✕" ToolTip="{DynamicResource L.AiManipulationDismiss}"
+                                            AutomationProperties.Name="{DynamicResource L.AiManipulationDismiss}" />
+                                </Grid>
+                            </Border>
                             <Border Margin="4,4,0,1" Padding="8,3" CornerRadius="6"
                                     Background="{DynamicResource KrdsPrimarySubtleBrush}" BorderBrush="{DynamicResource PoliceBorderBrush}" BorderThickness="1"
                                     Visibility="{Binding HasPairedChannelCandidates, Converter={StaticResource BoolToVisibility}}">
