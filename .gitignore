@@ -31,6 +31,7 @@ id_ed25519*
 
 # User media, captures and analysis data
 *.mp4
+!/docs/freedom-to-video-demo.mp4
 *.mkv
 *.avi
 *.mov

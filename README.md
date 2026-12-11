@@ -32,6 +32,12 @@ C# WPF (.NET 10)로 작성된 Windows 데스크톱 미디어 분석 애플리케
 표준 영상, 다채널 블랙박스, CCTV 전용 포맷, 충격으로 인덱스가 파손된 AVI까지
 **읽기 전용 원본 보존** 원칙으로 열람·분석할 수 있습니다.
 
+## 시연 영상
+
+[![영상에 자유를 시연 영상](docs/readme-images/playback.jpg)](docs/freedom-to-video-demo.mp4)
+
+[시연 영상 (MP4)](docs/freedom-to-video-demo.mp4)
+
 ## 화면으로 보는 사용법
 
 ### 영상 열기 전 타임라인 AI 분석 안내
