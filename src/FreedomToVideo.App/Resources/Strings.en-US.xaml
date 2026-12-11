@@ -518,6 +518,9 @@
     <sys:String x:Key="L.TabSpeedMeasurement">2. Speed</sys:String>
     <sys:String x:Key="L.TabAudioForensics">3. Audio</sys:String>
     <sys:String x:Key="L.TabIntegrity">4. Integrity</sys:String>
+    <sys:String x:Key="L.ReviewMarkCorrect">✓ Correct</sys:String>
+    <sys:String x:Key="L.ReviewMarkWrong">✗ Wrong</sys:String>
+    <sys:String x:Key="L.ReviewFeedbackTip">Records your judgement of this review point. It is saved on this PC only and used to measure and improve the AI analysis. Moves on to the next point afterwards.</sys:String>
     <sys:String x:Key="L.AiManipulationDetails">Details</sys:String>
     <sys:String x:Key="L.AiManipulationDismiss">Dismiss warning</sys:String>
     <sys:String x:Key="L.TabRedaction">5. Masking</sys:String>

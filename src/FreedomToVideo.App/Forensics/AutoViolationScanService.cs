@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -219,6 +220,8 @@ public sealed class AutoViolationScanOptions
     public double SourceFps { get; init; }
     /// <summary>Horizontal field of view of the camera in degrees for lane speed; 0 = typical dashcam (120°).</summary>
     public double CameraHfovDeg { get; init; }
+    /// <summary>Re-examine short-lived candidates at a higher frame rate (better timing, fewer false alarms).</summary>
+    public bool RefineCandidates { get; init; } = !string.Equals(Environment.GetEnvironmentVariable("FTV_SCAN_REFINE"), "0", StringComparison.Ordinal);
 }
 
 /// <summary>
@@ -311,17 +314,127 @@ public static class AutoViolationScanService
         int frameBytes = w * h * 4;
 
         // The Korean-road model (if installed) replaces the COCO detector and the lit-lamp heuristics.
-        string sceneModelPath = AppPaths.KoreanRoadSceneModelPath;
-        string debrisModelPath = AppPaths.KoreanRoadDebrisModelPath;
-        string landmarkModelPath = AppPaths.KoreanRoadLandmarkModelPath;
-        string cargoModelPath = AppPaths.KoreanCargoHazardModelPath;
         bool koreanModel = KoreanRoadDetectorService.Instance.IsReady;
-        bool extraModels = File.Exists(sceneModelPath) || File.Exists(debrisModelPath) ||
-                           File.Exists(landmarkModelPath) || File.Exists(cargoModelPath);
-        bool detectorReady = koreanModel || RoadObjectDetectorService.Instance.IsReady || extraModels;
+        using var models = new ScanModels();
+        bool detectorReady = koreanModel || RoadObjectDetectorService.Instance.IsReady || models.Any;
         var sw = Stopwatch.StartNew();
-        var frames = new List<FrameObs>();
+        // One monotonic bar across the main pass, the lane-speed pass and the candidate re-check.
+        var reportedBox = new StrongBox<double>(0);
+        void Report(double v)
+        {
+            double prev;
+            do
+            {
+                prev = Volatile.Read(ref reportedBox.Value);
+                if (v <= prev) return;
+            } while (Interlocked.CompareExchange(ref reportedBox.Value, v, prev) != prev);
+            progress?.Report(v);
+        }
+        List<FrameObs> frames = await AnalyzeFramesAsync(ffmpeg, videoPath, options.VideoStreamOrdinal, fps, w, h,
+            startSec: 0, lengthSec: null, models, readOsd: true,
+            t => Report(Math.Clamp(t / durationSec * MainPassShare, 0, MainPassShare)), ct).ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
 
+        // Speed: the dashcam's on-screen GPS speed when it shows one, otherwise lane-line estimation.
+        List<SpeedSample> speeds = SpeedSamplesOf(frames).Select(s => new SpeedSample(Ms(s.T), s.V)).ToList();
+        if (speeds.Count < durationSec * 0.3 && options.EstimateSpeedFromLanes)
+        {
+            try
+            {
+                var laneProgress = progress is null ? null
+                    : new Progress<double>(p => Report(MainPassShare + (LaneSpeedShareEnd - MainPassShare) * p));
+                IReadOnlyList<SpeedSample> lane = await LaneSpeedEstimator.EstimateAsync(
+                    videoPath, options.VideoStreamOrdinal, sourceWidth, sourceHeight, options.SourceFps, durationSec,
+                    options.CameraHfovDeg, t => RoadHintAt(frames, t), t => MovingAt(frames, t), laneProgress, ct).ConfigureAwait(false);
+                if (lane.Count > speeds.Count) speeds = lane.ToList();
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex) { AppLog.Warn("Auto scan: lane speed estimation failed: " + ex.Message); }
+        }
+
+        var events = FindFrameEvents(frames, fps);
+        events.AddRange(FindSpeedingEvents(frames, speeds, options.SpeedLimitKmh));
+
+        if (options.LoudEventsProvider is not null)
+        {
+            try
+            {
+                IReadOnlyList<LoudAudioEvent> loud = await options.LoudEventsProvider(ct).ConfigureAwait(false);
+                events.AddRange(FindImpactEvents(frames, loud));
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex) { AppLog.Warn("Auto scan: loud events unavailable: " + ex.Message); }
+        }
+
+        List<AutoViolationEvent> candidates = MergeEvents(events);
+        if (options.RefineCandidates && candidates.Any(e => IsRefinable(e.Kind)))
+        {
+            // The second look goes from wherever the bar is now to the end, so it never appears frozen.
+            double from = Volatile.Read(ref reportedBox.Value);
+            candidates = MergeEvents(await RefineCandidatesAsync(ffmpeg, videoPath, options, candidates, durationSec,
+                options.SourceFps, w, h, models, f => Report(from + (0.99 - from) * f), ct).ConfigureAwait(false));
+        }
+        List<AutoViolationEvent> merged = candidates
+            .Where(e => e.Confidence >= options.MinConfidence)
+            .Where(e => e.Kind != AutoViolationKind.SidewalkIntrusion || HasOrdinaryRoadContext(frames, e.AnchorMs / 1000.0))
+            .OrderBy(e => e.StartMs)
+            .ToList();
+        sw.Stop();
+        if (frames.Count >= 15)
+            Volatile.Write(ref _observedSecPerFrame, Math.Clamp(sw.Elapsed.TotalSeconds / frames.Count, 0.03, 2.5));
+        progress?.Report(1.0);
+
+        return new AutoViolationScanResult
+        {
+            Events = merged,
+            FramesAnalyzed = frames.Count,
+            SampleFps = fps,
+            ProcessingSec = sw.Elapsed.TotalSeconds,
+            DetectorAvailable = detectorReady,
+            Cues = options.KeepCues ? frames.Select(f => f.ToCue()).ToList() : Array.Empty<AutoScanFrameCue>(),
+            SpeedSamples = speeds
+        };
+    }
+
+    /// <summary>Optional road models, loaded once per scan and shared by the main and refinement passes.</summary>
+    private sealed class ScanModels : IDisposable
+    {
+        public readonly RoadSceneDetector? Scene;
+        public readonly RoadDebrisDetector? Debris;
+        public readonly RoadLandmarkDetector? Landmark;
+        public readonly CargoHazardDetector? Cargo;
+        public bool SceneFailed, DebrisFailed, LandmarkFailed, CargoFailed;
+
+        public ScanModels()
+        {
+            Scene = File.Exists(AppPaths.KoreanRoadSceneModelPath) ? new RoadSceneDetector(AppPaths.KoreanRoadSceneModelPath) : null;
+            Debris = File.Exists(AppPaths.KoreanRoadDebrisModelPath) ? new RoadDebrisDetector(AppPaths.KoreanRoadDebrisModelPath) : null;
+            Landmark = File.Exists(AppPaths.KoreanRoadLandmarkModelPath) ? new RoadLandmarkDetector(AppPaths.KoreanRoadLandmarkModelPath) : null;
+            Cargo = File.Exists(AppPaths.KoreanCargoHazardModelPath) ? new CargoHazardDetector(AppPaths.KoreanCargoHazardModelPath) : null;
+        }
+
+        public bool Any => Scene is not null || Debris is not null || Landmark is not null || Cargo is not null;
+
+        public void Dispose()
+        {
+            Scene?.Dispose();
+            Debris?.Dispose();
+            Landmark?.Dispose();
+            Cargo?.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Decodes <paramref name="lengthSec"/> seconds from <paramref name="startSec"/> (whole file when null) at
+    /// <paramref name="fps"/> and analyses every sample. Sample times are absolute (seconds from the file start).
+    /// </summary>
+    private static async Task<List<FrameObs>> AnalyzeFramesAsync(string ffmpeg, string videoPath, int streamOrdinal,
+        double fps, int w, int h, double startSec, double? lengthSec, ScanModels models, bool readOsd,
+        Action<double>? reportTime, CancellationToken ct)
+    {
+        var frames = new List<FrameObs>();
+        int frameBytes = w * h * 4;
+        bool koreanModel = KoreanRoadDetectorService.Instance.IsReady;
         var psi = new ProcessStartInfo(ffmpeg)
         {
             UseShellExecute = false,
@@ -331,16 +444,17 @@ public static class AutoViolationScanService
             RedirectStandardInput = false
         };
         string localInput = AppPaths.ToSafeLocalFileInput(videoPath);
-        foreach (string a in new[]
-                 {
-                     "-hide_banner", "-loglevel", "error", "-nostdin",
-                     "-protocol_whitelist", "file,pipe",
-                     "-i", localInput,
-                     "-map", $"0:v:{options.VideoStreamOrdinal}", "-an", "-sn",
-                     "-vf", $"fps={fps.ToString("0.###", CultureInfo.InvariantCulture)},scale={w}:{h}:flags=bilinear",
-                     "-pix_fmt", "bgra", "-f", "rawvideo", "pipe:1"
-                 })
-            psi.ArgumentList.Add(a);
+        var args = new List<string> { "-hide_banner", "-loglevel", "error", "-nostdin", "-protocol_whitelist", "file,pipe" };
+        if (startSec > 0) args.AddRange(new[] { "-ss", startSec.ToString("0.###", CultureInfo.InvariantCulture) });
+        args.AddRange(new[] { "-i", localInput });
+        if (lengthSec is double len) args.AddRange(new[] { "-t", len.ToString("0.###", CultureInfo.InvariantCulture) });
+        args.AddRange(new[]
+        {
+            "-map", $"0:v:{streamOrdinal}", "-an", "-sn",
+            "-vf", $"fps={fps.ToString("0.###", CultureInfo.InvariantCulture)},scale={w}:{h}:flags=bilinear",
+            "-pix_fmt", "bgra", "-f", "rawvideo", "pipe:1"
+        });
+        foreach (string a in args) psi.ArgumentList.Add(a);
 
         using var proc = new Process { StartInfo = psi };
         var decodeErrors = new Queue<string>(6);
@@ -366,18 +480,18 @@ public static class AutoViolationScanService
             Stream stdout = proc.StandardOutput.BaseStream;
             byte[] buffer = new byte[frameBytes];
             float[]? prevGrid = null;
+            // Motion thresholds are calibrated for samples ~1/3 s apart: compare against the grid that far back.
+            int motionLag = Math.Max(1, (int)Math.Round(fps / 3.0));
+            var gridHistory = new Queue<float[]>(motionLag + 1);
             int index = 0;
-            var osd = new OsdSpeedTracker(fps);
-            using var sceneModel = File.Exists(sceneModelPath) ? new RoadSceneDetector(sceneModelPath) : null;
-            using var debrisModel = File.Exists(debrisModelPath) ? new RoadDebrisDetector(debrisModelPath) : null;
-            using var landmarkModel = File.Exists(landmarkModelPath) ? new RoadLandmarkDetector(landmarkModelPath) : null;
-            using var cargoModel = File.Exists(cargoModelPath) ? new CargoHazardDetector(cargoModelPath) : null;
-            bool sceneModelFailed = false, debrisModelFailed = false, landmarkModelFailed = false, cargoModelFailed = false;
+            var osd = readOsd ? new OsdSpeedTracker(fps) : null;
+            var profile = ScanProfile.Enabled ? new ScanProfile() : null;
             while (true)
             {
+                if (profile is not null) profile.Lap("other");
                 ct.ThrowIfCancellationRequested();
                 if (!await ReadExactAsync(stdout, buffer, ct).ConfigureAwait(false)) break;
-                double t = index / fps;
+                double t = startSec + index / fps;
                 index++;
 
                 IReadOnlyList<RoadObjectDetection> dets = Array.Empty<RoadObjectDetection>();
@@ -394,16 +508,46 @@ public static class AutoViolationScanService
                     dets = await RoadObjectDetectorService.Instance.DetectTrafficObjectsAsync(bmp, 0.30f, ct).ConfigureAwait(false);
                 }
 
-                FrameObs obs = AnalyzeFrame(buffer, w, h, t, dets, kr, ref prevGrid);
+                float[]? motionRef = gridHistory.Count >= motionLag ? gridHistory.Peek() : gridHistory.LastOrDefault();
+                FrameObs obs = AnalyzeFrame(buffer, w, h, t, dets, kr, motionRef, ref prevGrid);
+                gridHistory.Enqueue(prevGrid!);
+                while (gridHistory.Count > motionLag) gridHistory.Dequeue();
+                if (profile is not null) profile.Lap("decode+detector+rules");
+                // The OSD search (several OCR passes when no speed overlay is locked yet) only reads the frame, so it
+                // runs alongside the auxiliary models instead of after them.
+                int osdFrame = index - 1;
+                Task<int?>? osdTask = osd is { } tracker ? Task.Run(() => tracker.Read(buffer, w, h, osdFrame), ct) : null;
                 if (!obs.SceneCut)
                 {
-                    if (sceneModel is not null && !sceneModelFailed)
+                    // The four auxiliary models are independent sessions reading the same frame: run them at once
+                    // and apply their results in the usual order afterwards.
+                    var lane = obs.Lane;
+                    (Point, Point)? laneSegment = lane is null ? null :
+                        (new Point(lane.XAt(lane.TopY), lane.TopY), new Point(lane.BottomX, LaneRefY));
+                    Task<RoadSceneGeometry>? sceneTask = models.Scene is { } scene && !models.SceneFailed
+                        ? Task.Run(() => scene.Detect(buffer, w, h, laneSegment), ct) : null;
+                    Task<IReadOnlyList<RoadLandmarkDetection>>? landmarkTask = models.Landmark is { } landmark && !models.LandmarkFailed
+                        ? Task.Run(() => landmark.Detect(buffer, w, h, 0.35f), ct) : null;
+                    Task<IReadOnlyList<RoadDebrisDetection>>? debrisTask = models.Debris is { } debris && !models.DebrisFailed
+                        ? Task.Run(() => debris.Detect(buffer, w, h, 0.42f), ct) : null;
+                    Task<IReadOnlyList<CargoHazardDetection>>? cargoTask = models.Cargo is { } cargo && !models.CargoFailed
+                        ? Task.Run(() => cargo.Detect(buffer, w, h, 0.45f), ct) : null;
+                    try
+                    {
+                        await Task.WhenAll(new Task?[] { sceneTask, landmarkTask, debrisTask, cargoTask }.OfType<Task>()).ConfigureAwait(false);
+                    }
+                    catch (Exception) when (!ct.IsCancellationRequested)
+                    {
+                        // Each failure is handled below, per model.
+                    }
+                    ct.ThrowIfCancellationRequested();
+                    if (profile is not null) profile.Lap("aux models (parallel)");
+
+                    if (sceneTask is not null)
                     {
                         try
                         {
-                            var lane = obs.Lane;
-                            RoadSceneGeometry geometry = sceneModel.Detect(buffer, w, h, lane is null ? null :
-                                (new Point(lane.XAt(lane.TopY), lane.TopY), new Point(lane.BottomX, LaneRefY)));
+                            RoadSceneGeometry geometry = sceneTask.GetAwaiter().GetResult();
                             obs.StopLine = geometry.StopLine;
                             obs.SolidWhiteLane = geometry.SolidWhiteLane;
                             if (obs.Lane is null && geometry.YellowCenterLine is { } yellowLine)
@@ -419,47 +563,47 @@ public static class AutoViolationScanService
                         }
                         catch (Exception ex) when (ex is not OperationCanceledException)
                         {
-                            sceneModelFailed = true;
+                            models.SceneFailed = true;
                             AppLog.Warn($"Road-marking model unavailable for this scan ({ex.GetType().Name}).");
                         }
                     }
 
-                    if (landmarkModel is not null && !landmarkModelFailed)
+                    if (landmarkTask is not null)
                     {
                         try
                         {
-                            ApplyLandmarkDetections(obs, landmarkModel.Detect(buffer, w, h, 0.35f), w, h);
+                            ApplyLandmarkDetections(obs, landmarkTask.GetAwaiter().GetResult(), w, h);
                         }
                         catch (Exception ex) when (ex is not OperationCanceledException)
                         {
-                            landmarkModelFailed = true;
+                            models.LandmarkFailed = true;
                             AppLog.Warn($"Road-landmark model unavailable for this scan ({ex.GetType().Name}).");
                         }
                     }
 
-                    if (debrisModel is not null && !debrisModelFailed)
+                    if (debrisTask is not null)
                     {
                         try
                         {
-                            ApplyDebrisDetections(obs, debrisModel.Detect(buffer, w, h, 0.42f), w, h);
+                            ApplyDebrisDetections(obs, debrisTask.GetAwaiter().GetResult(), w, h);
                         }
                         catch (Exception ex) when (ex is not OperationCanceledException)
                         {
-                            debrisModelFailed = true;
+                            models.DebrisFailed = true;
                             AppLog.Warn($"Road-debris model unavailable for this scan ({ex.GetType().Name}).");
                         }
                     }
 
-                    if (cargoModel is not null && !cargoModelFailed)
+                    if (cargoTask is not null)
                     {
                         try
                         {
-                            foreach (CargoHazardDetection ch in cargoModel.Detect(buffer, w, h, 0.45f))
+                            foreach (CargoHazardDetection ch in cargoTask.GetAwaiter().GetResult())
                                 obs.CargoHazards.Add((ToNormalized(ch.PixelBox, w, h), ch.Class));
                         }
                         catch (Exception ex) when (ex is not OperationCanceledException)
                         {
-                            cargoModelFailed = true;
+                            models.CargoFailed = true;
                             AppLog.Warn($"Cargo-hazard model unavailable for this scan ({ex.GetType().Name}).");
                         }
                     }
@@ -467,12 +611,14 @@ public static class AutoViolationScanService
                     DetectRailroadCrossing(buffer, w, h, obs, obs.ExcludeBoxes);
                     DetectSidewalkBoundary(buffer, w, h, obs, obs.ExcludeBoxes);
                 }
-                obs.SpeedKmh = osd.Read(buffer, w, h, index - 1);
+                if (osdTask is not null) obs.SpeedKmh = await osdTask.ConfigureAwait(false);
                 if (kr is not null) ReadSpeedSign(buffer, w, h, kr, obs);
+                if (profile is not null) profile.Lap("rules+osd");
                 frames.Add(obs);
-                progress?.Report(Math.Clamp(t / durationSec * MainPassShare, 0, MainPassShare));
+                reportTime?.Invoke(t);
             }
 
+            profile?.Report(index, startSec, lengthSec);
             // EOF also occurs when FFmpeg rejects the input or stops partway through decoding.
             await proc.WaitForExitAsync(ct).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
@@ -480,7 +626,7 @@ public static class AutoViolationScanService
             {
                 string diagnostic = string.Join(" | ", decodeErrors);
                 throw new InvalidDataException(
-                    $"Automatic scan decoder failed (FFmpeg exit {proc.ExitCode}, stream {options.VideoStreamOrdinal}, " +
+                    $"Automatic scan decoder failed (FFmpeg exit {proc.ExitCode}, stream {streamOrdinal}, " +
                     $"frames {frames.Count}): {diagnostic}");
             }
         }
@@ -488,25 +634,33 @@ public static class AutoViolationScanService
         {
             try { if (!proc.HasExited) proc.Kill(entireProcessTree: true); } catch { /* ignore */ }
         }
-        ct.ThrowIfCancellationRequested();
+        return frames;
+    }
 
-        // Speed: the dashcam's on-screen GPS speed when it shows one, otherwise lane-line estimation.
-        List<SpeedSample> speeds = SpeedSamplesOf(frames).Select(s => new SpeedSample(Ms(s.T), s.V)).ToList();
-        if (speeds.Count < durationSec * 0.3 && options.EstimateSpeedFromLanes)
+    /// <summary>Per-stage wall time of the frame loop, printed when FTV_SCAN_PROFILE=1 (diagnostics only).</summary>
+    private sealed class ScanProfile
+    {
+        internal static readonly bool Enabled = Environment.GetEnvironmentVariable("FTV_SCAN_PROFILE") == "1";
+        private readonly Stopwatch _sw = Stopwatch.StartNew();
+        private readonly Dictionary<string, double> _ms = new();
+
+        public void Lap(string stage)
         {
-            try
-            {
-                var laneProgress = progress is null ? null
-                    : new Progress<double>(p => progress.Report(MainPassShare + (0.99 - MainPassShare) * p));
-                IReadOnlyList<SpeedSample> lane = await LaneSpeedEstimator.EstimateAsync(
-                    videoPath, options.VideoStreamOrdinal, sourceWidth, sourceHeight, options.SourceFps, durationSec,
-                    options.CameraHfovDeg, t => RoadHintAt(frames, t), t => MovingAt(frames, t), laneProgress, ct).ConfigureAwait(false);
-                if (lane.Count > speeds.Count) speeds = lane.ToList();
-            }
-            catch (OperationCanceledException) { throw; }
-            catch (Exception ex) { AppLog.Warn("Auto scan: lane speed estimation failed: " + ex.Message); }
+            _ms[stage] = _ms.GetValueOrDefault(stage) + _sw.Elapsed.TotalMilliseconds;
+            _sw.Restart();
         }
 
+        public void Report(int frames, double startSec, double? lengthSec)
+        {
+            if (frames == 0) return;
+            string parts = string.Join(", ", _ms.OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Key} {kv.Value / frames:0.0}"));
+            Console.WriteLine($"[scan profile] {frames} frames from {startSec:0.#}s{(lengthSec is double l ? $" (+{l:0.#}s)" : "")}: ms/frame {parts}");
+        }
+    }
+
+    /// <summary>All picture-based finders (everything except speed and audio).</summary>
+    private static List<AutoViolationEvent> FindFrameEvents(List<FrameObs> frames, double fps)
+    {
         var tracks = BuildVehicleTracks(frames);
         var events = new List<AutoViolationEvent>();
         events.AddRange(FindSignalViolations(frames, fps));
@@ -518,43 +672,104 @@ public static class AutoViolationScanService
         events.AddRange(FindSidewalkIntrusionEvents(frames, tracks));
         events.AddRange(FindOpenDoorDepartureEvents(frames, tracks));
         events.AddRange(FindIrregularWeavingEvents(frames, tracks));
-        events.AddRange(FindSpeedingEvents(frames, speeds, options.SpeedLimitKmh));
         events.AddRange(FindCargoHazardEvents(frames, tracks));
+        return events;
+    }
 
-        if (options.LoudEventsProvider is not null)
+    /// <summary>Kinds whose decisive moment is short, so a denser second look improves both the decision and its time.</summary>
+    internal static bool IsRefinable(AutoViolationKind kind) => kind is
+        AutoViolationKind.SignalViolation or AutoViolationKind.CenterLineCrossing or AutoViolationKind.OvertakingViolation or
+        AutoViolationKind.CrosswalkPedestrian or AutoViolationKind.RailroadCrossingViolation or
+        AutoViolationKind.SidewalkIntrusion or AutoViolationKind.OpenDoorDeparture;
+
+    /// <summary>Sample rate of the refinement pass.</summary>
+    internal const double RefineFps = 8.0;
+    /// <summary>Seconds of context decoded before and after a candidate.</summary>
+    private const double RefinePadSec = 2.5;
+    /// <summary>Upper bound of decoded refinement seconds per scan (keeps long videos with many candidates bounded).</summary>
+    private const double RefineBudgetSec = 240;
+    /// <summary>Confidence multiplier for candidates the denser pass could not reproduce.</summary>
+    internal const double RefineMissFactor = 0.55;
+
+    /// <summary>
+    /// Second look at short-lived candidates: decodes a few seconds around each at <see cref="RefineFps"/>, reruns the
+    /// finders there and keeps the dense result (better timing and boxes). Candidates the dense pass does not reproduce
+    /// lose confidence instead of disappearing, so a weak but real case can still pass the threshold.
+    /// </summary>
+    private static async Task<List<AutoViolationEvent>> RefineCandidatesAsync(string ffmpeg, string videoPath,
+        AutoViolationScanOptions options, List<AutoViolationEvent> candidates, double durationSec, double sourceFps,
+        int w, int h, ScanModels models, Action<double>? reportFraction, CancellationToken ct)
+    {
+        double fps2 = sourceFps > 0 ? Math.Min(RefineFps, sourceFps) : RefineFps;
+        var result = new List<AutoViolationEvent>(candidates.Count);
+        double budget = RefineBudgetSec;
+        var refined = new Dictionary<AutoViolationEvent, AutoViolationEvent?>();
+        // Highest confidence first so the budget goes to the candidates that matter most.
+        var plan = new List<(AutoViolationEvent Ev, double Start, double Len)>();
+        foreach (AutoViolationEvent ev in candidates.Where(e => IsRefinable(e.Kind)).OrderByDescending(e => e.Confidence))
         {
+            double start = Math.Max(0, ev.StartMs / 1000.0 - RefinePadSec);
+            double end = Math.Min(durationSec, ev.EndMs / 1000.0 + RefinePadSec);
+            double len = end - start;
+            if (len <= 0.5 || len > budget) continue;
+            budget -= len;
+            plan.Add((ev, start, len));
+        }
+        double total = Math.Max(1e-6, plan.Sum(p => p.Len)), done = 0;
+        foreach (var (ev, start, len) in plan)
+        {
+            List<FrameObs> dense;
+            double doneBefore = done;
             try
             {
-                IReadOnlyList<LoudAudioEvent> loud = await options.LoudEventsProvider(ct).ConfigureAwait(false);
-                events.AddRange(FindImpactEvents(frames, loud));
+                dense = await AnalyzeFramesAsync(ffmpeg, videoPath, options.VideoStreamOrdinal, fps2, w, h,
+                    start, len, models, readOsd: false,
+                    t => reportFraction?.Invoke(Math.Clamp((doneBefore + t - start) / total, 0, 1)), ct).ConfigureAwait(false);
             }
             catch (OperationCanceledException) { throw; }
-            catch (Exception ex) { AppLog.Warn("Auto scan: loud events unavailable: " + ex.Message); }
+            catch (Exception ex)
+            {
+                AppLog.Warn("Auto scan: refinement pass skipped: " + ex.Message);
+                continue;
+            }
+            finally
+            {
+                done += len;
+                reportFraction?.Invoke(Math.Clamp(done / total, 0, 1));
+            }
+            AutoViolationEvent? match = FindFrameEvents(dense, fps2)
+                .Where(d => d.Kind == ev.Kind && d.EndMs >= ev.StartMs - 1000 && d.StartMs <= ev.EndMs + 1000)
+                .MaxBy(d => d.Confidence);
+            refined[ev] = match;
         }
 
-        List<AutoViolationEvent> merged = MergeEvents(events)
-            .Where(e => e.Confidence >= options.MinConfidence)
-            .OrderBy(e => e.StartMs)
-            .ToList();
-        sw.Stop();
-        if (frames.Count >= 15)
-            Volatile.Write(ref _observedSecPerFrame, Math.Clamp(sw.Elapsed.TotalSeconds / frames.Count, 0.03, 2.5));
-        progress?.Report(1.0);
-
-        return new AutoViolationScanResult
+        foreach (AutoViolationEvent ev in candidates)
         {
-            Events = merged,
-            FramesAnalyzed = frames.Count,
-            SampleFps = fps,
-            ProcessingSec = sw.Elapsed.TotalSeconds,
-            DetectorAvailable = detectorReady,
-            Cues = options.KeepCues ? frames.Select(f => f.ToCue()).ToList() : Array.Empty<AutoScanFrameCue>(),
-            SpeedSamples = speeds
-        };
+            if (!refined.TryGetValue(ev, out AutoViolationEvent? match))
+            {
+                result.Add(ev);
+                continue;
+            }
+            if (match is null)
+            {
+                ev.Confidence *= RefineMissFactor;
+                result.Add(ev);
+            }
+            else
+            {
+                // Denser sampling adds frame-count bonuses inside the finders, so keep the main pass score:
+                // the second look only confirms and sharpens timing and boxes.
+                match.Confidence = ev.Confidence;
+                result.Add(match);
+            }
+        }
+        return result;
     }
 
     /// <summary>Share of the progress bar used by the main pass (the lane-speed pass, if needed, takes the rest).</summary>
     private const double MainPassShare = 0.8;
+    /// <summary>End of the lane-speed share; the candidate re-check uses whatever remains up to 99 %.</summary>
+    private const double LaneSpeedShareEnd = 0.9;
 
     /// <summary>+1 ordinary road (vehicle signals or crosswalks within 30 s), -1 expressway (a confirmed 90+ limit
     /// sign in the last 5 minutes), 0 unknown.</summary>
@@ -564,6 +779,14 @@ public static class AutoViolationScanService
         if (f.Any(o => Math.Abs(o.T - t) <= 30 && (o.Signal is not null || o.Crosswalk is not null))) return 1;
         return 0;
     }
+
+    /// <summary>
+    /// Sidewalks exist on ordinary roads, which show vehicle signals, crosswalks or pedestrians within about fifteen seconds.
+    /// Expressway guard rails and bright concrete shoulders look like curbs to the boundary detector, so
+    /// sidewalk-intrusion candidates without such context are not raised.
+    /// </summary>
+    internal static bool HasOrdinaryRoadContext(List<FrameObs> f, double t, double windowSec = 15) =>
+        f.Any(o => Math.Abs(o.T - t) <= windowSec && (o.Signal is not null || o.Crosswalk is not null || o.Pedestrians.Count > 0));
 
     private static bool? MovingAt(List<FrameObs> f, double t)
     {
@@ -580,14 +803,18 @@ public static class AutoViolationScanService
 
     /// <summary>
     /// Reads the dashcam's burned-in speed about once per second. The first seconds search every OSD strip;
-    /// after a hit only that strip is read. Videos without a speed OSD stop being searched after ~12 s.
+    /// after a hit only that strip is read. Videos without a speed OSD stop being searched after ~12 s; the full
+    /// search is the expensive part (every strip, both polarities), so it runs on a widening schedule.
     /// </summary>
     private sealed class OsdSpeedTracker
     {
+        // Seconds (relative to the search start) at which a full search runs: 7 searches cover the first 12 s.
+        private static readonly int[] SearchOffsets = { 0, 1, 2, 3, 5, 8, 12 };
         private readonly int _every;
         private int _strip = -1;
         private bool _invert;
-        private int _searches;
+        private int _searchStartSec;
+        private int _searchStep;
         private int _misses;
         private int? _last;
         private int _lastFrame = -1;
@@ -598,7 +825,13 @@ public static class AutoViolationScanService
         {
             if (frameIndex % _every != 0)
                 return _last is not null && frameIndex - _lastFrame <= _every * 2 ? _last : null;
-            if (_strip < 0 && _searches >= 12) return null;
+            if (_strip < 0)
+            {
+                if (_searchStep >= SearchOffsets.Length) return null;
+                int sec = frameIndex / _every;
+                if (sec < _searchStartSec + SearchOffsets[_searchStep]) return null;
+                _searchStep++;
+            }
             KoreanPlateOcrService.OsdSpeedRead r;
             try
             {
@@ -609,15 +842,18 @@ public static class AutoViolationScanService
             catch (Exception ex)
             {
                 AppLog.Warn("Auto scan: OSD speed read failed: " + ex.Message);
-                _searches = int.MaxValue;
+                _searchStep = SearchOffsets.Length;
                 _strip = -1;
                 return null;
             }
-            if (_strip < 0) _searches++;
             if (!r.Found)
             {
                 // Lost the lock for a while (bright sky behind the text, ...): search again a few times.
-                if (_strip >= 0 && ++_misses >= 8) { _strip = -1; _searches = 6; _misses = 0; }
+                if (_strip >= 0 && ++_misses >= 8)
+                {
+                    _strip = -1; _misses = 0;
+                    _searchStartSec = frameIndex / _every; _searchStep = 1;   // offsets 1,2,3,5,8,12 from now
+                }
                 _last = null;
                 return null;
             }
@@ -707,6 +943,8 @@ public static class AutoViolationScanService
         public double T;
         public double Motion;
         public bool SceneCut;
+        /// <summary>Horizontal scenery shift since the previous sample (fraction of width), for tracking.</summary>
+        public double ShiftX;
         public LaneObs? Lane;
         public (Point Start, Point End)? SolidWhiteLane;
         public SignalObs? Signal;
@@ -815,8 +1053,10 @@ public static class AutoViolationScanService
         }
     }
 
+    /// <param name="motionRefGrid">Luma grid of the sample about 1/3 s earlier (motion thresholds are calibrated for that spacing).</param>
+    /// <param name="prevGrid">Luma grid of the immediately preceding sample (camera shift for tracking); replaced by this frame's grid.</param>
     private static FrameObs AnalyzeFrame(byte[] bgra, int w, int h, double t,
-        IReadOnlyList<RoadObjectDetection> dets, IReadOnlyList<KoreanRoadDetection>? kr, ref float[]? prevGrid)
+        IReadOnlyList<RoadObjectDetection> dets, IReadOnlyList<KoreanRoadDetection>? kr, float[]? motionRefGrid, ref float[]? prevGrid)
     {
         var obs = new FrameObs { T = t };
         var exclude = new List<Int32Rect>();
@@ -831,11 +1071,13 @@ public static class AutoViolationScanService
         }
 
         float[] grid = BuildLumaGrid(bgra, w, h, out int gw, out int gh);
-        if (prevGrid is not null && prevGrid.Length == grid.Length)
+        if (motionRefGrid is not null && motionRefGrid.Length == grid.Length)
         {
-            obs.Motion = GridMotion(prevGrid, grid, gw, gh, w, h, exclude);
+            obs.Motion = GridMotion(motionRefGrid, grid, gw, gh, w, h, exclude);
             obs.SceneCut = obs.Motion >= SceneCutMotion;
         }
+        if (!obs.SceneCut && prevGrid is not null && prevGrid.Length == grid.Length)
+            obs.ShiftX = GridHorizontalShift(prevGrid, grid, gw, gh);
         prevGrid = grid;
 
         obs.ExcludeBoxes = exclude;
@@ -845,6 +1087,42 @@ public static class AutoViolationScanService
         obs.RedSurface = DetectRedSurface(bgra, w, h, exclude);
         ExtractVehicleAppearances(bgra, w, h, obs);
         return obs;
+    }
+
+    /// <summary>
+    /// Camera-motion compensation for tracking: horizontal image shift (fraction of the width) of the
+    /// above-road band between two samples, i.e. how far scenery moved because the camera car turned.
+    /// Positive = content moved right. Sub-cell precision by parabolic refinement; 0 when ambiguous.
+    /// </summary>
+    internal static double GridHorizontalShift(float[] prev, float[] cur, int gw, int gh)
+    {
+        const int maxShift = 10;
+        int gy0 = (int)(gh * 0.12), gy1 = (int)(gh * 0.46);
+        var cost = new double[2 * maxShift + 1];
+        for (int s = -maxShift; s <= maxShift; s++)
+        {
+            double sum = 0; int n = 0;
+            for (int gy = gy0; gy < gy1; gy++)
+            {
+                int row = gy * gw;
+                for (int gx = maxShift; gx < gw - maxShift; gx++)
+                {
+                    sum += Math.Abs(cur[row + gx] - prev[row + gx - s]);
+                    n++;
+                }
+            }
+            cost[s + maxShift] = sum / Math.Max(1, n);
+        }
+        int best = 0;
+        for (int i = 1; i < cost.Length; i++) if (cost[i] < cost[best]) best = i;
+        double mean = cost.Average();
+        // Flat or repetitive scenery (sky, fog, night) gives no reliable minimum.
+        if (mean - cost[best] < 1.5) return 0;
+        if (best == 0 || best == cost.Length - 1) return (best - maxShift) / (double)gw;
+        double a = cost[best - 1], b = cost[best], c = cost[best + 1];
+        double denom = a - 2 * b + c;
+        double frac = denom > 1e-6 ? 0.5 * (a - c) / denom : 0;
+        return (best - maxShift + Math.Clamp(frac, -0.5, 0.5)) / gw;
     }
 
     private const int GridCols = 96;
@@ -1852,6 +2130,8 @@ public static class AutoViolationScanService
         public int Id;
         public readonly List<(FrameObs Frame, NormalizedRect Box)> Obs = new();
         public NormalizedRect Last => Obs[^1].Box;
+        /// <summary>Cumulative camera shift (fraction of width) at each observation, parallel to <see cref="Obs"/>.</summary>
+        public readonly List<double> CameraAt = new();
     }
 
     private static double Iou(NormalizedRect a, NormalizedRect b)
@@ -1863,34 +2143,116 @@ public static class AutoViolationScanService
         return union <= 0 ? 0 : inter / union;
     }
 
+    /// <summary>Seconds a track survives without a matching detection (occlusion, missed detection).</summary>
+    private const double TrackMaxGapSec = 1.5;
+
+    /// <summary>
+    /// Predicts where a track's box is at time <paramref name="t"/>: constant velocity of centre and size from the
+    /// last two observations (damped, clamped) plus the camera's horizontal scenery shift since the last observation.
+    /// </summary>
+    internal static NormalizedRect PredictBox(Track track, double t, double cameraNow)
+    {
+        var (lastFrame, last) = track.Obs[^1];
+        double dt = t - lastFrame.T;
+        double vx = 0, vy = 0, vw = 0, vh = 0;
+        if (track.Obs.Count >= 2)
+        {
+            var (prevFrame, prev) = track.Obs[^2];
+            double span = lastFrame.T - prevFrame.T;
+            if (span > 1e-3 && span <= TrackMaxGapSec)
+            {
+                // Own motion only: remove the scenery shift the camera caused between the two observations.
+                double camera = track.CameraAt.Count == track.Obs.Count ? track.CameraAt[^1] - track.CameraAt[^2] : 0;
+                vx = ((last.X + last.Width / 2) - (prev.X + prev.Width / 2) - camera) / span;
+                vy = ((last.Y + last.Height / 2) - (prev.Y + prev.Height / 2)) / span;
+                vw = (last.Width - prev.Width) / span;
+                vh = (last.Height - prev.Height) / span;
+            }
+        }
+        // Damp the velocity: detections jitter, and a wrong prediction must not overshoot past the true box.
+        double k = 0.85 * Math.Min(dt, 1.0);
+        double w = Math.Clamp(last.Width + vw * k, last.Width * 0.6, last.Width * 1.6);
+        double h = Math.Clamp(last.Height + vh * k, last.Height * 0.6, last.Height * 1.6);
+        double cameraShiftX = track.CameraAt.Count == track.Obs.Count ? cameraNow - track.CameraAt[^1] : 0;
+        double cx = last.X + last.Width / 2 + Math.Clamp(vx * k, -0.25, 0.25) + cameraShiftX;
+        double cy = last.Y + last.Height / 2 + Math.Clamp(vy * k, -0.15, 0.15);
+        return new NormalizedRect(cx - w / 2, cy - h / 2, w, h);
+    }
+
+    /// <summary>
+    /// Association score between a predicted track box and a detection: IoU when they overlap; otherwise a small
+    /// score from centre distance relative to box size (low sample rates leave fast or near cars without overlap).
+    /// 0 = not allowed.
+    /// </summary>
+    internal static double AssociationScore(NormalizedRect predicted, NormalizedRect box, bool hasVelocity = true)
+    {
+        double sizeRatio = Math.Sqrt(box.Width * box.Height / Math.Max(1e-9, predicted.Width * predicted.Height));
+        if (sizeRatio < 0.55 || sizeRatio > 1.8) return 0;
+        double iou = Iou(predicted, box);
+        if (iou >= 0.15) return iou;
+        double dx = (box.X + box.Width / 2) - (predicted.X + predicted.Width / 2);
+        double dy = (box.Y + box.Height / 2) - (predicted.Y + predicted.Height / 2);
+        double scale = Math.Max(predicted.Width, box.Width);
+        double d = Math.Sqrt(dx * dx + dy * dy) / Math.Max(1e-6, scale);
+        if (d < 0.6) return 0.15 * (1 - d / 0.6);
+        // A track seen once has no velocity yet: allow a sideways jump (crossing traffic at a low sample rate) when
+        // the box stays on the same image row with nearly the same size. Scores below any overlap-based match.
+        if (!hasVelocity && sizeRatio is > 0.75 and < 1.33 && Math.Abs(dy) < 0.5 * Math.Max(predicted.Height, box.Height))
+        {
+            double side = Math.Abs(dx) / Math.Max(1e-6, scale);
+            if (side < 2.0) return 0.05 * (1 - side / 2.0);
+        }
+        return 0;
+    }
+
+    /// <summary>
+    /// Multi-object vehicle tracker (SORT/ByteTrack-style for low sample rates): motion prediction with camera
+    /// yaw compensation, globally best-first one-to-one association, and tracks kept alive through short gaps.
+    /// </summary>
     internal static List<Track> BuildVehicleTracks(List<FrameObs> f)
     {
         var all = new List<Track>();
         var active = new List<Track>();
+        double cumulativeShift = 0;
         int nextId = 1;
         foreach (FrameObs o in f)
         {
             if (o.SceneCut) active.Clear();
-            active.RemoveAll(t => o.T - t.Obs[^1].Frame.T > 1.0);
-            var used = new HashSet<Track>();
-            foreach (NormalizedRect box in o.Vehicles.OrderByDescending(v => v.Width * v.Height))
-            {
-                Track? match = null;
-                double bestIou = 0.2;
+            active.RemoveAll(t => o.T - t.Obs[^1].Frame.T > TrackMaxGapSec);
+            cumulativeShift += o.ShiftX;
+
+            // Camera shift accumulated since each track was last seen.
+            var predicted = new Dictionary<Track, NormalizedRect>(active.Count);
+            foreach (Track t in active)
+                predicted[t] = PredictBox(t, o.T, cumulativeShift);
+
+            var pairs = new List<(double Score, Track Track, int Box)>();
+            for (int b = 0; b < o.Vehicles.Count; b++)
                 foreach (Track t in active)
                 {
-                    if (used.Contains(t)) continue;
-                    double iou = Iou(t.Last, box);
-                    if (iou > bestIou) { bestIou = iou; match = t; }
+                    double s = AssociationScore(predicted[t], o.Vehicles[b], hasVelocity: t.Obs.Count >= 2);
+                    // Prefer tracks seen recently when scores tie.
+                    if (s > 0) pairs.Add((s - 0.01 * (o.T - t.Obs[^1].Frame.T), t, b));
                 }
-                if (match is null)
-                {
-                    match = new Track { Id = nextId++ };
-                    active.Add(match);
-                    all.Add(match);
-                }
-                match.Obs.Add((o, box));
-                used.Add(match);
+
+            var usedTracks = new HashSet<Track>();
+            var usedBoxes = new HashSet<int>();
+            foreach (var (_, track, b) in pairs.OrderByDescending(p => p.Score))
+            {
+                if (usedTracks.Contains(track) || usedBoxes.Contains(b)) continue;
+                track.Obs.Add((o, o.Vehicles[b]));
+                track.CameraAt.Add(cumulativeShift);
+                usedTracks.Add(track);
+                usedBoxes.Add(b);
+            }
+            for (int b = 0; b < o.Vehicles.Count; b++)
+            {
+                if (usedBoxes.Contains(b)) continue;
+                var track = new Track { Id = nextId++ };
+                track.Obs.Add((o, o.Vehicles[b]));
+                track.CameraAt.Add(cumulativeShift);
+                active.Add(track);
+                all.Add(track);
             }
         }
         return all;
@@ -2002,6 +2364,22 @@ public static class AutoViolationScanService
                 if (!((wasLeft && nowRight) || (wasRight && nowLeft))) continue;
                 double t0 = sig[k - 2].Frame.T, t1 = sig[k + 1].Frame.T;
                 if (t1 - t0 > 4.0 || CutBetween(f, t0, t1)) continue;
+                var window = sig.GetRange(k - 2, 4);
+                // The crossing must come from the vehicle moving over one stable line. When the "dominant" solid
+                // line switches to another marking, or the camera itself turns, the side flips without any crossing.
+                double LineXAt(((Point Start, Point End) Line, NormalizedRect Box) s)
+                {
+                    double ldy = s.Line.End.Y - s.Line.Start.Y;
+                    return s.Line.Start.X + (s.Line.End.X - s.Line.Start.X) / ldy * (s.Box.Y + s.Box.Height - s.Line.Start.Y);
+                }
+                var lineXs = window.Select(s => LineXAt((s.Line, s.Box))).ToList();
+                if (lineXs.Max() - lineXs.Min() > 0.05) continue;
+                // Far-away vehicles near the vanishing point sit on the line's extension and flip sides on noise.
+                if (window.Min(s => s.Box.Width) < 0.04) continue;
+                // Temporal vote on the line type (lane-tracking practice: accept "solid" only when it persists):
+                // a dashed line whose gaps flicker into a "solid" mask on a few frames must not count as solid.
+                var around = f.Where(o => !o.SceneCut && o.T >= t0 - 1.0 && o.T <= t1 + 1.0).ToList();
+                if (around.Count >= 4 && around.Count(o => o.SolidWhiteLane is not null) < around.Count * 0.6) continue;
 
                 var anchor = sig[k - 1];
                 bool noChangeMarking = f.Count(o => o.NoLaneChangeLine && !o.SceneCut && o.T >= t0 - 4.0 && o.T <= t1 + 1.5) >= 1;
@@ -2078,12 +2456,24 @@ public static class AutoViolationScanService
                 if (common[^1].A.Width < 0.04) continue;
 
                 var mid = common[common.Count / 2];
-                bool noChange = f.Count(o => (o.NoLaneChangeLine || o.SolidWhiteLane.HasValue) && !o.SceneCut && o.T >= tStart - 2.0 && o.T <= tEnd + 1.0) >= 1;
-                double conf = 0.42 + (lateGapX <= 0.11 ? 0.08 : 0) + (noChange ? 0.12 : 0);
+                // Passing and changing lanes across a dashed line is legal. Only a solid line that lies inside the
+                // lateral path vehicle A actually swept (not e.g. the road-edge line) makes this a candidate.
+                double xLo = Math.Min(Cx(common[0].A), Cx(common[^1].A)), xHi = Math.Max(Cx(common[0].A), Cx(common[^1].A));
+                bool crossedSolid = common.Any(c =>
+                {
+                    if (c.Frame.SolidWhiteLane is not { } sl || c.Frame.SceneCut) return false;
+                    double dy = sl.End.Y - sl.Start.Y;
+                    if (Math.Abs(dy) < 0.08) return false;
+                    double lx = sl.Start.X + (sl.End.X - sl.Start.X) / dy * (By(c.A) - sl.Start.Y);
+                    return lx > xLo + 0.01 && lx < xHi - 0.01;
+                });
+                bool noChangeMarking = f.Any(o => o.NoLaneChangeLine && !o.SceneCut && o.T >= tStart - 2.0 && o.T <= tEnd + 1.0);
+                if (!crossedSolid && !noChangeMarking) continue;
+                double conf = 0.42 + (lateGapX <= 0.11 ? 0.08 : 0) + (crossedSolid ? 0.12 : 0) + (noChangeMarking ? 0.06 : 0);
                 ReviewCopy detail = new ReviewCopy(
                     $"옆 차로 차량이 비교 차량 앞쪽으로 빠르게 진입하며 순서가 바뀐 정황입니다 ({tStart:0.0}초~{tEnd:0.0}초).",
                     $"A vehicle from an adjacent lane moved ahead of another vehicle and changed order ({tStart:0.0}s–{tEnd:0.0}s).");
-                if (noChange)
+                if (crossedSolid || noChangeMarking)
                     detail += new ReviewCopy(" 실선·진로변경제한선 표시가 함께 관찰되었습니다.", " Solid line or no-lane-change markings were also present.");
                 detail += new ReviewCopy(" 앞지르기 방법·끼어들기 금지 또는 안전거리 확보 여부를 확인하세요.", " Check passing rules, cut-in prohibitions, and safe following distance.");
 
@@ -2871,7 +3261,11 @@ public static class AutoViolationScanService
         foreach (Track tr in tracks)
         {
             if (tr.Obs.Count < 8) continue;
-            var valid = tr.Obs.Where(o => !o.Frame.SceneCut && o.Box.Width is >= 0.05 and <= 0.55 && o.Box.Y + o.Box.Height >= 0.45).ToList();
+            // Subtract the camera's own yaw (estimated from the background) so ego steering is not read as weaving.
+            bool hasCamera = tr.CameraAt.Count == tr.Obs.Count;
+            var valid = tr.Obs
+                .Select((o, i) => (o.Frame, Box: hasCamera ? o.Box with { X = o.Box.X - (tr.CameraAt[i] - tr.CameraAt[0]) } : o.Box))
+                .Where(o => !o.Frame.SceneCut && o.Box.Width is >= 0.05 and <= 0.55 && o.Box.Y + o.Box.Height >= 0.45).ToList();
             if (valid.Count < 8) continue;
 
             AutoViolationEvent? bestForTrack = null;
@@ -2887,6 +3281,8 @@ public static class AutoViolationScanService
                 var win = valid.Skip(start).Take(end - start + 1).ToList();
                 var motions = win.Select(o => o.Frame.Motion).OrderBy(v => v).ToList();
                 if (motions[motions.Count / 2] >= 28.0) continue;
+                // In slow queues detector-box jitter looks like weaving; only judge while traffic is actually flowing.
+                if (win.Count(o => o.Frame.Moving) < win.Count * 0.7) continue;
 
                 // Reject if ego car itself is steering/changing lanes strongly in this window.
                 var egoLanes = win.Where(o => o.Frame.Lane is not null).Select(o => o.Frame.Lane!.BottomX).ToList();

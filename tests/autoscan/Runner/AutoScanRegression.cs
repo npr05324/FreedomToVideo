@@ -22,6 +22,9 @@ internal static class AutoScanRegression
         string segment = Path.ChangeExtension(input, ".segment.mp4");
         try
         {
+            Evaluation.VerifyScoring();
+            Evaluation.VerifyTracker();
+            Evaluation.VerifyFeedback();
             File.WriteAllText(input, "This is not a video.");
             var options = new AutoViolationScanOptions { EstimateSpeedFromLanes = false };
 
@@ -66,12 +69,20 @@ internal static class AutoScanRegression
                     video.Write(frame);
                 }
             }
+            var reported = new List<double>();
             var result = AutoViolationScanService.ScanAsync(validInput, 1000, width, height,
-                new AutoViolationScanOptions { SampleFps = 2, AnalysisWidth = width, EstimateSpeedFromLanes = false })
+                new AutoViolationScanOptions { SampleFps = 2, AnalysisWidth = width, EstimateSpeedFromLanes = false },
+                new SyncProgress(reported.Add))
                 .GetAwaiter().GetResult();
             if (result.FramesAnalyzed != 2 || result.Events.Count != 0)
                 throw new InvalidOperationException($"Expected two decoded frames and no events; got {result.FramesAnalyzed} frames and {result.Events.Count} events.");
+            if (reported.Count == 0 || reported[^1] != 1.0 || reported.Zip(reported.Skip(1)).Any(p => p.Second < p.First))
+                throw new InvalidOperationException($"Scan progress must rise monotonically to 100 %: {string.Join(", ", reported)}");
             Console.WriteLine("PASS: valid video reaches EOF and returns its two decoded frames.");
+            if (FreedomToVideo.ViewModels.MainViewModel.FormatRemaining(30) != "1분 이내" || FreedomToVideo.ViewModels.MainViewModel.FormatRemaining(125) != "약 3분 남음" ||
+                FreedomToVideo.ViewModels.MainViewModel.FormatRemaining(3 * 3600 + 60) != "약 3시간 1분 남음")
+                throw new InvalidOperationException("The remaining-time text of the scan status is wrong.");
+            Console.WriteLine("PASS: scan progress is monotonic and the status shows the remaining time.");
             VerifyMultiStream(multiInput, redacted, segment);
             VerifyDiagnosticPrivacy();
             if (verifyWindow && !AppSnapshot.VerifyChannelSwitch(multiInput)) return 1;
@@ -176,5 +187,14 @@ internal static class AutoScanRegression
         byte[] pixel = new byte[4];
         converted.CopyPixels(new Int32Rect(frame.PixelWidth / 2, frame.PixelHeight / 2, 1, 1), pixel, 4, 0);
         return pixel[2] > pixel[0];
+    }
+}
+
+/// <summary>IProgress that records values on the reporting thread (Progress&lt;T&gt; would post them later).</summary>
+internal sealed class SyncProgress(Action<double> report) : IProgress<double>
+{
+    public void Report(double value)
+    {
+        lock (this) report(value);
     }
 }

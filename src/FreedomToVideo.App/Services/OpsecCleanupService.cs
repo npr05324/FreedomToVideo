@@ -87,6 +87,8 @@ public static class OpsecCleanupService
             {
                 try { File.Delete(f); bmRemoved++; } catch { /* ignore */ }
             }
+            // "맞음/틀림" judgements on AI review points reference video paths, so they go with the bookmarks.
+            try { if (File.Exists(ReviewFeedbackService.FilePath)) { File.Delete(ReviewFeedbackService.FilePath); bmRemoved++; } } catch { /* ignore */ }
         }
 
         try

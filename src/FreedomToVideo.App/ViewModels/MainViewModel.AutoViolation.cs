@@ -66,6 +66,7 @@ public sealed partial class MainViewModel
             OnPropertyChanged(nameof(HasSelectedAutoViolation));
             OnPropertyChanged(nameof(SelectedAutoViolationSpeedText));
             OnPropertyChanged(nameof(SelectedAutoViolationIndexText));
+            OnSelectedReviewChangedForFeedback();
             if (value is not null && HasMedia && !IsBusy) SeekToTimelineMs(value.AnchorMs);
         }
     }
@@ -90,7 +91,7 @@ public sealed partial class MainViewModel
     {
         get
         {
-            string localStatus = IsAutoViolationScanning ? LanguageManager.Pick($"분석 중 · {AutoViolationProgress * 100:0}%", $"Analyzing · {AutoViolationProgress * 100:0}%")
+            string localStatus = IsAutoViolationScanning ? LanguageManager.Pick($"분석 중 · {AutoViolationProgress * 100:0}%", $"Analyzing · {AutoViolationProgress * 100:0}%") + AutoViolationRemainingSuffix()
                 : _autoReviewStatusKey is { } key ? LanguageManager.Instance.Get(key)
                 : _autoViolationEvents.Count > 0
                     ? (_autoViolationFilterKind.HasValue
@@ -128,6 +129,7 @@ public sealed partial class MainViewModel
             {
                 OnPropertyChanged(nameof(CanNavigateAutoViolations));
                 OnPropertyChanged(nameof(SelectedAutoViolationIndexText));
+            OnSelectedReviewChangedForFeedback();
                 OnPropertyChanged(nameof(AutoReviewStatusText));
             }
         }
@@ -262,8 +264,29 @@ public sealed partial class MainViewModel
         }
     }
 
+    private readonly System.Diagnostics.Stopwatch _autoViolationClock = new();
+
+    /// <summary>" · 약 3분 남음" once the scan has run long enough for a stable estimate, otherwise empty.</summary>
+    private string AutoViolationRemainingSuffix()
+    {
+        double p = _autoViolationProgress;
+        double elapsed = _autoViolationClock.Elapsed.TotalSeconds;
+        if (p < 0.05 || p >= 0.995 || elapsed < 8) return string.Empty;
+        return " · " + FormatRemaining(elapsed * (1 - p) / p);
+    }
+
+    internal static string FormatRemaining(double seconds)
+    {
+        if (seconds < 60) return LanguageManager.Pick("1분 이내", "under 1 min");
+        int minutes = (int)Math.Ceiling(seconds / 60);
+        if (minutes < 60) return LanguageManager.Pick($"약 {minutes}분 남음", $"about {minutes} min left");
+        return LanguageManager.Pick($"약 {minutes / 60}시간 {minutes % 60}분 남음", $"about {minutes / 60} h {minutes % 60} min left");
+    }
+
     private void SetAutoViolationProgress(double value, string? statusKey = null)
     {
+        if (value == 0 || value < 0) _autoViolationClock.Reset();
+        if (value == 0) _autoViolationClock.Start();
         _autoViolationProgress = value;
         _autoReviewStatusKey = statusKey;
         OnPropertyChanged(nameof(IsAutoViolationScanning));
@@ -297,8 +320,11 @@ public sealed partial class MainViewModel
         int ordinal,
         long offset,
         long timelineDuration,
-        bool showToast = true)
+        bool showToast = true,
+        string? sourcePath = null)
     {
+        _feedbackSource = (sourcePath ?? _playbackPath, ordinal, offset);
+        _feedbackVerdicts = string.IsNullOrWhiteSpace(_feedbackSource.Path) ? new() : ReviewFeedbackService.LoadFor(_feedbackSource.Path);
         AutoViolationEvents = result.Events.Where(e => e.EndMs >= offset && e.StartMs <= timelineDuration + offset)
             .Select(e =>
             {
@@ -369,7 +395,7 @@ public sealed partial class MainViewModel
                 progress, ct), ct).ConfigureAwait(true);
             if (ct.IsCancellationRequested) return;
 
-            ApplyAutoViolationScanResult(result, ordinal, offset, timelineDuration, showToast: true);
+            ApplyAutoViolationScanResult(result, ordinal, offset, timelineDuration, showToast: true, sourcePath: path);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)

@@ -188,7 +188,7 @@ C# WPF (.NET 10)로 작성된 Windows 데스크톱 미디어 분석 애플리케
 | 공개 모델 | `yolox_nano.onnx` | Megvii YOLOX-Nano 0.1.1rc0 | 일반 보행자·차량 객체 감지(폴백) | MS COCO 2017 배포 가중치 | Apache-2.0 |
 | 공개 모델 | `face_detection_yunet_2023mar.onnx` | OpenCV Zoo YuNet 2023mar | 개인정보 비식별용 얼굴 탐지 | WIDER FACE 배포 가중치 | MIT |
 | 한국 도로 모델 | `ftv_kr_road.onnx` | YOLOX-Tiny (`v3`, 960×960) | 신호등 상태(적/황/녹/좌회전)·차량·보행자·속도표지 | AI Hub **188**(신호등-도로표지판 인지 영상 수도권) 학습 · **187**(비수도권) 검증 | Apache-2.0 / GPL-3.0 |
-| 한국 도로 모델 | `ftv_kr_road_scene.onnx` | 경량 8채널 세그멘테이션 CNN (`v3`, 512×288) | 차선 색상(백/황/청)·실선/점선·정지선·횡단보도 영역 | AI Hub **196·197**(차선·횡단보도·정지선 인지 영상 주·야간) | GPL-3.0 |
+| 한국 도로 모델 | `ftv_kr_road_scene.onnx` | 경량 8채널 세그멘테이션 CNN (`v5`, MobileNetV3 U-Net, 512×288) | 차선 색상(백/황/청)·실선/점선·정지선·횡단보도 영역 | AI Hub **196·197**(차선·횡단보도·정지선 인지 영상 주·야간) | GPL-3.0 |
 | 한국 도로 모델 | `ftv_kr_road_debris.onnx` | YOLOX-Tiny (`v3`, 640×640) | 도로 위 정적 장애물·낙하물 감지 | AI Hub **178·179**(이상물체/도로 위 장애물 인지 영상) | Apache-2.0 / GPL-3.0 |
 | 한국 도로 모델 | `ftv_kr_road_landmark.onnx` | YOLOX-Tiny (`v3`, 640×640) | 어린이보호구역·속도제한·진로변경제한선·유턴 노면표시 | AI Hub **654**(도로 로드마크 인식 주행 영상) | Apache-2.0 / GPL-3.0 |
 | 한국 도로 모델 | `ftv_kr_cargo_hazard.onnx` | YOLOX-Tiny (`v3`, 640×640) | 화물 적재불량·과적 차량 감지 | AI Hub **530**(과적차량 도로 위험 데이터) | Apache-2.0 / GPL-3.0 |

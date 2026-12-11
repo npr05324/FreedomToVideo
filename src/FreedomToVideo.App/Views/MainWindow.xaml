@@ -645,6 +645,18 @@
                                     <TextBlock Text="{Binding SelectedAutoViolationSpeedText}" TextWrapping="Wrap" />
                                     <TextBlock Text="{Binding SelectedAutoViolation.Detail}" TextWrapping="Wrap"
                                                Style="{StaticResource PoliceLabelStyle}" />
+                                    <WrapPanel Margin="0,6,0,0">
+                                        <Button x:Name="ReviewCorrectButton" Command="{Binding MarkReviewCorrectCommand}"
+                                                Content="{DynamicResource L.ReviewMarkCorrect}" ToolTip="{DynamicResource L.ReviewFeedbackTip}"
+                                                AutomationProperties.Name="{DynamicResource L.ReviewMarkCorrect}"
+                                                Style="{StaticResource PoliceChipButtonStyle}" Margin="0,0,4,2" />
+                                        <Button x:Name="ReviewWrongButton" Command="{Binding MarkReviewWrongCommand}"
+                                                Content="{DynamicResource L.ReviewMarkWrong}" ToolTip="{DynamicResource L.ReviewFeedbackTip}"
+                                                AutomationProperties.Name="{DynamicResource L.ReviewMarkWrong}"
+                                                Style="{StaticResource PoliceChipButtonStyle}" Margin="0,0,0,2" />
+                                    </WrapPanel>
+                                    <TextBlock Text="{Binding SelectedReviewVerdictText}" TextWrapping="Wrap" FontSize="11"
+                                               Style="{StaticResource PoliceLabelStyle}" />
                                 </StackPanel>
                             </ScrollViewer>
                             <WrapPanel Grid.Row="4" Margin="0,6,0,0">

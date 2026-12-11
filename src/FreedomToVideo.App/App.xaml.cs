@@ -55,6 +55,9 @@ public partial class App : Application
     /// </summary>
     public static void ArmExitWatchdog(TimeSpan timeout)
     {
+        // Only the real application process exits with its main window. Hosts that embed MainWindow
+        // (the window regression runners) keep running after closing it.
+        if (Current is not App) return;
         var watchdog = new Thread(() =>
         {
             Thread.Sleep(timeout);

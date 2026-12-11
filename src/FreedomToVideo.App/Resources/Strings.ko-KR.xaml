@@ -518,6 +518,9 @@
     <sys:String x:Key="L.TabSpeedMeasurement">2. 속도·거리 계측</sys:String>
     <sys:String x:Key="L.TabAudioForensics">3. 음향 분석</sys:String>
     <sys:String x:Key="L.TabIntegrity">4. 무결성 점검</sys:String>
+    <sys:String x:Key="L.ReviewMarkCorrect">✓ 맞음</sys:String>
+    <sys:String x:Key="L.ReviewMarkWrong">✗ 틀림</sys:String>
+    <sys:String x:Key="L.ReviewFeedbackTip">이 검토 구간에 대한 판단을 기록합니다. 기록은 이 PC에만 저장되며 AI 분석 정확도를 측정·개선하는 데 쓰입니다. 기록 후 다음 구간으로 이동합니다.</sys:String>
     <sys:String x:Key="L.AiManipulationDetails">상세 보기</sys:String>
     <sys:String x:Key="L.AiManipulationDismiss">경고 닫기</sys:String>
     <sys:String x:Key="L.TabRedaction">5. 가림 처리</sys:String>

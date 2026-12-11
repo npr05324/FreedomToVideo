@@ -29,7 +29,7 @@
 | YOLOX-Nano | 0.1.1rc0 | Apache-2.0 | Megvii Inc. (https://github.com/Megvii-BaseDetection/YOLOX) | 오프라인 보행자·차량 도로 객체 감지 모델 (MS COCO 2017 가중치) |
 | YuNet (`face_detection_yunet_2023mar`) | 2023mar | MIT | OpenCV Zoo / Shiqi Yu (https://github.com/opencv/opencv_zoo) | 비식별화 전용 초경량 얼굴 감지 모델 (WIDER FACE 가중치) |
 | 한국 도로 신호·객체 모델 (`ftv_kr_road.onnx`) | v3 (960) | Apache-2.0 / GPL-3.0 | YOLOX 기반(Megvii) · 학습 데이터셋: 한국지능정보사회진흥원 AI Hub 188 (검증 187) | 신호등·차량·보행자·속도표지 감지 |
-| 한국 도로 차선·횡단보도 모델 (`ftv_kr_road_scene.onnx`) | v3 (512x288) | GPL-3.0 | 자체 경량 CNN · 학습 데이터셋: 한국지능정보사회진흥원 AI Hub 196·197 | 차선 색상·실선/점선·정지선·횡단보도 분할 |
+| 한국 도로 차선·횡단보도 모델 (`ftv_kr_road_scene.onnx`) | v5 (512x288, MobileNetV3) | GPL-3.0 | 자체 경량 CNN (MobileNetV3 U-Net) · 학습 데이터셋: 한국지능정보사회진흥원 AI Hub 196·197 | 차선 색상·실선/점선·정지선·횡단보도 분할 |
 | 도로 장애물·낙하물 모델 (`ftv_kr_road_debris.onnx`) | v3 (640) | Apache-2.0 / GPL-3.0 | YOLOX 기반(Megvii) · 학습 데이터셋: 한국지능정보사회진흥원 AI Hub 178·179 | 도로 위 정적 장애물·낙하물 감지 |
 | 도로 로드마크·보호구역 모델 (`ftv_kr_road_landmark.onnx`) | v3 (640) | Apache-2.0 / GPL-3.0 | YOLOX 기반(Megvii) · 학습 데이터셋: 한국지능정보사회진흥원 AI Hub 654 | 어린이보호구역·속도제한·진로변경제한선·유턴 노면표시 감지 |
 | 화물 적재불량·과적 모델 (`ftv_kr_cargo_hazard.onnx`) | v3 (640) | Apache-2.0 / GPL-3.0 | YOLOX 기반(Megvii) · 학습 데이터셋: 한국지능정보사회진흥원 AI Hub 530 | 적재불량·과적 화물차 감지 |

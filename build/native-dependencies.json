@@ -149,10 +149,10 @@
     {
       "type": "data",
       "name": "ftv_kr_road_scene.onnx (Korean Road Lane & Crosswalk Model)",
-      "version": "3.0",
+      "version": "5.0",
       "license": "GPL-3.0-only",
-      "purl": "pkg:generic/ftv-kr-road-scene@3.0",
-      "description": "Offline lane color/solidity, stop-line, and crosswalk segmentation ONNX weights trained on NIA AI Hub datasets 196 and 197. 본 모델은 한국지능정보사회진흥원의 Aihub 의 데이터셋을 학습한 결과물임을 고지합니다."
+      "purl": "pkg:generic/ftv-kr-road-scene@5.0",
+      "description": "Offline lane color/solidity, stop-line, and crosswalk segmentation ONNX weights (MobileNetV3 U-Net, half-resolution head) trained on NIA AI Hub datasets 196 and 197. 본 모델은 한국지능정보사회진흥원의 Aihub 의 데이터셋을 학습한 결과물임을 고지합니다."
     },
     {
       "type": "data",

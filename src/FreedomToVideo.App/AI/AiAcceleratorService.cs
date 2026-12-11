@@ -188,12 +188,21 @@ public sealed class AiAcceleratorService
         return new InferenceSession(modelPath, cpuOpts);
     }
 
-    private static SessionOptions BuildCpuOptions() => new()
+    private static SessionOptions BuildCpuOptions()
     {
-        GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL,
-        IntraOpNumThreads = Math.Clamp(Environment.ProcessorCount / 2, 1, 4),
-        InterOpNumThreads = 1
-    };
+        var options = new SessionOptions
+        {
+            GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL,
+            IntraOpNumThreads = Math.Clamp(Environment.ProcessorCount / 2, 1, 4),
+            InterOpNumThreads = 1
+        };
+        // Several CPU sessions (detector, road scene, landmark, debris, cargo) run concurrently during a scan.
+        // Spinning worker threads then burn the cores the other sessions need (ONNX Runtime threading guide),
+        // so idle intra-op threads block instead of spinning. FTV_ORT_SPIN=1 restores spinning for A/B checks.
+        if (Environment.GetEnvironmentVariable("FTV_ORT_SPIN") != "1")
+            options.AddSessionConfigEntry("session.intra_op.allow_spinning", "0");
+        return options;
+    }
 
     private static SessionOptions BuildDirectMlOptions() => new()
     {

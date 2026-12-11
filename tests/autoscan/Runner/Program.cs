@@ -25,6 +25,18 @@ internal static class Program
         if (args is ["--app-snapshot", var sc, var so]) return AppSnapshot.Run(sc, so);
         if (args is ["--readme-shots", var ro]) return ReadmeScreenshots.Run(ro);
         if (args is ["--ui-audit", var auditClip, var auditDir]) return UiAudit.Run(auditClip, auditDir);
+        if (args is ["--feedback-manifest", var feedbackOut, ..])
+        {
+            int fbIdx = Array.IndexOf(args, "--feedback");
+            return Evaluation.BuildManifestFromFeedback(feedbackOut, fbIdx >= 0 && fbIdx + 1 < args.Length ? args[fbIdx + 1] : null);
+        }
+        if (args is ["--eval", var manifest, ..])
+        {
+            int outIdx = Array.IndexOf(args, "--out");
+            int fi2 = Array.IndexOf(args, "--fps");
+            return Evaluation.Run(manifest, outIdx >= 0 && outIdx + 1 < args.Length ? args[outIdx + 1] : null,
+                fi2 >= 0 && fi2 + 1 < args.Length ? double.Parse(args[fi2 + 1], CultureInfo.InvariantCulture) : 0);
+        }
         if (args is ["--kr-image", var ki]) return KrImage(ki);
         if (args is ["--osd-image", var oi]) return OsdImage(oi);
         if (args is ["--lane-speed", var lv, ..]) return LaneSpeed(lv, args.Length > 2 ? double.Parse(args[2], CultureInfo.InvariantCulture) : 0);

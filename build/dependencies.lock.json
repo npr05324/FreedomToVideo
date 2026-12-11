@@ -136,8 +136,8 @@
                    },
                    {
                        "path":  "third_party/native/models/ftv_kr_road_scene.onnx",
-                       "size":  245320,
-                       "sha256":  "b52dbd564e3076b8fcd57bc14e9bdc88cd79b02853d24bb890bc164acc5c4455",
+                       "size":  3724562,
+                       "sha256":  "0c5005c2716bc4377670372c1d718e020b1241709c17eeba307950e588fc94ea",
                        "source":  "pinned"
                    },
                    {

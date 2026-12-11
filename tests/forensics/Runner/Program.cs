@@ -2431,6 +2431,8 @@ internal static class Program
                solidEv[0].LineNormalized.HasValue && solidEv[0].VehicleBox.HasValue,
             "Solid-line lane-change event was not detected.");
 
+        static List<AutoViolationScanService.FrameObs> PassFrames(bool solidBetweenLanes)
+        {
         var passFrames = new List<AutoViolationScanService.FrameObs>();
         for (int i = 0; i < 6; i++)
         {
@@ -2443,13 +2445,20 @@ internal static class Program
             {
                 T = i * 0.5,
                 Motion = 8,
+                SolidWhiteLane = solidBetweenLanes ? (new Point(0.43, 0.45), new Point(0.43, 0.92)) : null,
                 Vehicles = { new NormalizedRect(ax - 0.06, ay, 0.12, 0.16), new NormalizedRect(bx - 0.06, by, 0.12, 0.15) }
             });
         }
+        return passFrames;
+        }
+        var passFrames = PassFrames(solidBetweenLanes: true);
         var passTracks = AutoViolationScanService.BuildVehicleTracks(passFrames);
         var passEv = AutoViolationScanService.FindOvertakingEvents(passFrames, passTracks).ToList();
         Assert(passEv.Any(e => e.Kind == AutoViolationKind.OvertakingViolation && e.ComparisonVehicleBox.HasValue),
-            "Two-vehicle overtaking depth-order swap was not detected.");
+            "Two-vehicle overtaking depth-order swap across a solid line was not detected.");
+        var legalPass = PassFrames(solidBetweenLanes: false);
+        Assert(!AutoViolationScanService.FindOvertakingEvents(legalPass, AutoViolationScanService.BuildVehicleTracks(legalPass)).Any(),
+            "Passing across a dashed line (no solid line or no-lane-change marking) must not be flagged as overtaking.");
 
         // 4. Other-vehicle crosswalk failure-to-yield & School-zone AI marking speeding
         var cwFrames = new List<AutoViolationScanService.FrameObs>();

@@ -399,6 +399,10 @@ internal static class AppSnapshot
     internal static Application CreateTestApplication()
     {
         var application = Application.Current ?? new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        // Several window checks share one Application; registering the theme again on each call stacks duplicate
+        // MaterialDesign dictionaries and breaks its tab behaviours on later windows.
+        if (application.Resources.Contains("MultiChannelScopeDisplay"))
+            return application;
         application.Resources.MergedDictionaries.Add(new MaterialDesignThemes.Wpf.BundledTheme
         {
             BaseTheme = MaterialDesignThemes.Wpf.BaseTheme.Light,
