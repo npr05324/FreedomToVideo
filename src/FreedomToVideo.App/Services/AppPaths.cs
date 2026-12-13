@@ -70,7 +70,24 @@ public static class AppPaths
     public static string KoreanRoadModelPath => OptionalUserModelPath("FTV_KR_ROAD_MODEL", "ftv_kr_road.onnx");
 
     /// <summary>AI Hub 196/197 road-marking segmentation model (lanes, stop line, crosswalk).</summary>
-    public static string KoreanRoadSceneModelPath => OptionalUserModelPath("FTV_KR_ROAD_SCENE_MODEL", "ftv_kr_road_scene.onnx");
+    /// The scene model always runs on the CPU; on low-core PCs (or CPU-only mode) the bundled INT8 build is used when
+    /// present (about 40% faster, slightly lower accuracy). Env/user overrides always win.
+    public static string KoreanRoadSceneModelPath
+    {
+        get
+        {
+            string path = OptionalUserModelPath("FTV_KR_ROAD_SCENE_MODEL", "ftv_kr_road_scene.onnx");
+            if (!string.Equals(path, Path.Combine(ModelsDirectory, "ftv_kr_road_scene.onnx"), StringComparison.OrdinalIgnoreCase))
+                return path;
+            string int8 = Path.Combine(ModelsDirectory, "ftv_kr_road_scene_int8.onnx");
+            return PreferLightModels && File.Exists(int8) ? int8 : path;
+        }
+    }
+
+    /// <summary>True on PCs where CPU inference time dominates: 8 or fewer logical cores, or CPU-only AI mode.</summary>
+    internal static bool PreferLightModels =>
+        Environment.ProcessorCount <= 8 ||
+        FreedomToVideo.AI.AiAcceleratorService.Instance.Mode == FreedomToVideo.AI.AiAccelerationMode.CpuOnly;
 
     /// <summary>AI Hub 178/179 static road debris / obstacle detector.</summary>
     public static string KoreanRoadDebrisModelPath => OptionalUserModelPath("FTV_KR_ROAD_DEBRIS_MODEL", "ftv_kr_road_debris.onnx");

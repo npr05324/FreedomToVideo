@@ -156,6 +156,14 @@
     },
     {
       "type": "data",
+      "name": "ftv_kr_road_scene_int8.onnx (Korean Road Lane & Crosswalk Model, INT8)",
+      "version": "6.0",
+      "license": "GPL-3.0-only",
+      "purl": "pkg:generic/ftv-kr-road-scene-int8@6.0",
+      "description": "Static INT8 (QDQ, percentile-calibrated) build of ftv_kr_road_scene.onnx v6, used automatically on low-core or CPU-only PCs. Trained on NIA AI Hub datasets 196 and 197. 본 모델은 한국지능정보사회진흥원의 Aihub 의 데이터셋을 학습한 결과물임을 고지합니다."
+    },
+    {
+      "type": "data",
       "name": "ftv_kr_road_debris.onnx (Road Debris & Obstacle Model)",
       "version": "3.0",
       "license": "Apache-2.0",

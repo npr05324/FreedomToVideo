@@ -141,6 +141,12 @@
                        "source":  "pinned"
                    },
                    {
+                       "path":  "third_party/native/models/ftv_kr_road_scene_int8.onnx",
+                       "size":  3849352,
+                       "sha256":  "83c209d6c5dfee67d8e44d2aa2e6af8b06c509adc7b0432a4055fc4724f3faa3",
+                       "source":  "pinned"
+                   },
+                   {
                        "path":  "third_party/native/models/korean_ppocrv5_dict.txt",
                        "size":  47451,
                        "sha256":  "a88071c68c01707489baa79ebe0405b7beb5cca229f4fc94cc3ef992328802d7",

@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text;
 using FreedomToVideo.AI;
 using FreedomToVideo.Services;
@@ -118,26 +118,13 @@ public static class ObjectSearchService
     {
         var result = new List<ObjectOccurrence>();
 
-        foreach (AutoViolationScanService.Track tr in tracks)
+        foreach (var obs in LinkBrokenTracks(tracks.Select(t => t.Obs)))
         {
-            if (tr.Obs.Count < 2) continue;
-            var kinds = new Dictionary<ObjectKind, int>();
-            var colors = new Dictionary<VehicleColor, int>();
-            foreach (var (frame, box) in tr.Obs)
-            {
-                int i = frame.Vehicles.IndexOf(box);
-                ObjectKind kind = i >= 0 && i < frame.VehicleKinds.Count && VehicleKindOf(frame.VehicleKinds[i]) is { } k ? k : ObjectKind.Car;
-                kinds[kind] = kinds.GetValueOrDefault(kind) + 1;
-                if (i >= 0 && i < frame.VehicleColors.Count && frame.VehicleColors[i] != VehicleColor.Unknown)
-                    colors[frame.VehicleColors[i]] = colors.GetValueOrDefault(frame.VehicleColors[i]) + 1;
-            }
-            ObjectKind best = kinds.MaxBy(p => p.Value).Key;
-            // A colour must win a clear share of the votes; lighting changes otherwise flip it.
-            VehicleColor color = colors.Count > 0 && colors.MaxBy(p => p.Value) is var c && c.Value * 2 >= tr.Obs.Count
-                ? c.Key : VehicleColor.Unknown;
-            var anchor = tr.Obs.MaxBy(o => o.Box.Width * o.Box.Height);
-            result.Add(new ObjectOccurrence(best, color, null, Ms(tr.Obs[0].Frame.T), Ms(tr.Obs[^1].Frame.T),
-                Ms(anchor.Frame.T), anchor.Box, tr.Obs.Count));
+            if (obs.Count < 2) continue;
+            var (best, color) = Signature(obs);
+            var anchor = obs.MaxBy(o => o.Box.Width * o.Box.Height);
+            result.Add(new ObjectOccurrence(best, color, null, Ms(obs[0].Frame.T), Ms(obs[^1].Frame.T),
+                Ms(anchor.Frame.T), anchor.Box, obs.Count));
         }
 
         AddEpisodes(result, frames, ObjectKind.Person, o => o.Pedestrians.Count > 0 ? o.Pedestrians.MaxBy(p => p.Height) : null, minFrames: 2);
@@ -160,6 +147,70 @@ public static class ObjectSearchService
 
         result.Sort((a, b) => a.AnchorMs.CompareTo(b.AnchorMs));
         return result;
+    }
+
+    /// <summary>Majority vehicle kind and colour of one track.</summary>
+    private static (ObjectKind Kind, VehicleColor Color) Signature(IReadOnlyList<(AutoViolationScanService.FrameObs Frame, NormalizedRect Box)> obs)
+    {
+        var kinds = new Dictionary<ObjectKind, int>();
+        var colors = new Dictionary<VehicleColor, int>();
+        foreach (var (frame, box) in obs)
+        {
+            int i = frame.Vehicles.IndexOf(box);
+            ObjectKind kind = i >= 0 && i < frame.VehicleKinds.Count && VehicleKindOf(frame.VehicleKinds[i]) is { } k ? k : ObjectKind.Car;
+            kinds[kind] = kinds.GetValueOrDefault(kind) + 1;
+            if (i >= 0 && i < frame.VehicleColors.Count && frame.VehicleColors[i] != VehicleColor.Unknown)
+                colors[frame.VehicleColors[i]] = colors.GetValueOrDefault(frame.VehicleColors[i]) + 1;
+        }
+        ObjectKind best = kinds.Count > 0 ? kinds.MaxBy(p => p.Value).Key : ObjectKind.Car;
+        // A colour must win a clear share of the votes; lighting changes otherwise flip it.
+        VehicleColor color = colors.Count > 0 && colors.MaxBy(p => p.Value) is var c && c.Value * 2 >= obs.Count
+            ? c.Key : VehicleColor.Unknown;
+        return (best, color);
+    }
+
+    /// <summary>
+    /// Re-joins tracks the scan tracker split (occlusion, a missed detection): a later track that starts shortly after an
+    /// earlier one ends, near where it ended, with a similar box size, the same kind and a compatible colour is the same vehicle.
+    /// </summary>
+    internal static List<List<(AutoViolationScanService.FrameObs Frame, NormalizedRect Box)>> LinkBrokenTracks(
+        IEnumerable<IReadOnlyList<(AutoViolationScanService.FrameObs Frame, NormalizedRect Box)>> tracks)
+    {
+        const double maxGapSec = 2.0, maxCenterDist = 0.10;
+        var chains = new List<(List<(AutoViolationScanService.FrameObs Frame, NormalizedRect Box)> Obs, ObjectKind Kind, VehicleColor Color)>();
+        foreach (var t in tracks.Where(t => t.Count > 0).OrderBy(t => t[0].Frame.T))
+        {
+            var (kind, color) = Signature(t);
+            var head = t[0];
+            int bestIdx = -1;
+            double bestCost = double.MaxValue;
+            for (int c = 0; c < chains.Count; c++)
+            {
+                var (obs, ck, cc) = chains[c];
+                var tail = obs[^1];
+                double gap = head.Frame.T - tail.Frame.T;
+                if (gap <= 0 || gap > maxGapSec || ck != kind) continue;
+                if (cc != VehicleColor.Unknown && color != VehicleColor.Unknown && cc != color) continue;
+                if (head.Frame.SceneCut) continue;
+                double dx = (head.Box.X + head.Box.Width / 2) - (tail.Box.X + tail.Box.Width / 2);
+                double dy = (head.Box.Y + head.Box.Height / 2) - (tail.Box.Y + tail.Box.Height / 2);
+                double dist = Math.Sqrt(dx * dx + dy * dy);
+                double areaA = tail.Box.Width * tail.Box.Height, areaB = head.Box.Width * head.Box.Height;
+                double ratio = areaA > 0 && areaB > 0 ? Math.Max(areaA, areaB) / Math.Min(areaA, areaB) : double.MaxValue;
+                if (dist > maxCenterDist || ratio > 2.5) continue;
+                double cost = dist + gap * 0.02;
+                if (cost < bestCost) { bestCost = cost; bestIdx = c; }
+            }
+            if (bestIdx >= 0)
+            {
+                var (obs, ck, cc) = chains[bestIdx];
+                obs.AddRange(t);
+                chains[bestIdx] = (obs, ck, cc == VehicleColor.Unknown ? color : cc);
+            }
+            else
+                chains.Add((new List<(AutoViolationScanService.FrameObs, NormalizedRect)>(t), kind, color));
+        }
+        return chains.Select(c => c.Obs).ToList();
     }
 
     private static void AddEpisodes(List<ObjectOccurrence> into, List<AutoViolationScanService.FrameObs> frames, ObjectKind kind,

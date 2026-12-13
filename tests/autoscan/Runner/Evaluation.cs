@@ -402,6 +402,21 @@ internal static class Evaluation
         if (index.Count(o => o.Kind == ObjectKind.Person) != 1 || index.Count(o => o is { Kind: ObjectKind.SpeedLimitSign, Number: 50 }) != 1)
             throw new InvalidOperationException("Object index: expected one pedestrian episode and one 50 km/h sign.");
 
+        // A tracker split (1 s detection dropout) must re-join; a far-away car of another colour must not.
+        AutoViolationScanService.FrameObs F(double t) => new() { T = t, Motion = 8 };
+        (AutoViolationScanService.FrameObs, NormalizedRect) Car(double t, double x, VehicleColor col, List<AutoViolationScanService.FrameObs> fs)
+        {
+            var o = F(t); var b = new NormalizedRect(x, 0.5, 0.15, 0.12);
+            o.Vehicles.Add(b); o.VehicleKinds.Add(2); o.VehicleColors.Add(col); fs.Add(o); return (o, b);
+        }
+        var fs2 = new List<AutoViolationScanService.FrameObs>();
+        var partA = Enumerable.Range(0, 4).Select(i => Car(i * 0.33, 0.40 + i * 0.005, VehicleColor.White, fs2)).ToList();
+        var partB = Enumerable.Range(0, 4).Select(i => Car(2.0 + i * 0.33, 0.43 + i * 0.005, VehicleColor.White, fs2)).ToList();
+        var other = Enumerable.Range(0, 4).Select(i => Car(2.0 + i * 0.33, 0.05, VehicleColor.Black, fs2)).ToList();
+        var linked = ObjectSearchService.LinkBrokenTracks(new[] { partA, partB, other });
+        if (linked.Count != 2 || linked.Max(l => l.Count) != 8)
+            throw new InvalidOperationException($"Track linking: {linked.Count} chains (want 2, one with 8 obs).");
+
         var all = ObjectSearchService.BuildSuggestions(index);
         ObjectSuggestion? First(string q) => ObjectSearchService.Suggest(all, q).FirstOrDefault();
         void Expect(string q, ObjectKind kind, VehicleColor color = VehicleColor.Unknown, int? number = null)
@@ -424,7 +439,7 @@ internal static class Evaluation
         if (First("버스") is { } bus) throw new InvalidOperationException($"Autocomplete '버스' should be empty (no bus), got {bus.Kind}.");
         if (ObjectSearchService.Suggest(all, "파란 트럭").Any(s => s.Color == VehicleColor.Blue))
             throw new InvalidOperationException("Autocomplete '파란 트럭' suggested a colour that never appeared.");
-        Console.WriteLine("PASS: object search (8 colour classes, track merged to one red truck, 트/트러/ㅌㄹ/red truck/제한속도 50, absent objects not suggested).");
+        Console.WriteLine("PASS: object search (8 colour classes, track merged to one red truck, split tracks re-joined, 트/트러/ㅌㄹ/red truck/제한속도 50, absent objects not suggested).");
     }
 
     /// <summary>Self-test for the matching rules (no video needed).</summary>

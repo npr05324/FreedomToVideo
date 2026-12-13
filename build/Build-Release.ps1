@@ -181,12 +181,13 @@ try {
             'face_detection_yunet_2023mar.onnx',
             'ftv_kr_road.onnx',
             'ftv_kr_road_scene.onnx',
+            'ftv_kr_road_scene_int8.onnx',
             'ftv_kr_road_debris.onnx',
             'ftv_kr_road_landmark.onnx',
             'ftv_kr_cargo_hazard.onnx')) {
             if (-not (Test-Path (Join-Path $outDirAbs "runtime\models\$mdl"))) { throw "Missing bundled AI model $mdl in $outDirAbs" }
         }
-        Write-Step "Verified all 11 AI model/dictionary files in $outDirAbs\runtime\models"
+        Write-Step "Verified all 12 AI model/dictionary files in $outDirAbs\runtime\models"
     }
 
     if (-not $SkipSbom) {

@@ -204,6 +204,7 @@ function Ensure-AiModels {
         @{ File = 'face_detection_yunet_2023mar.onnx'; Url = 'https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx'; MinBytes = 150KB },
         @{ File = 'ftv_kr_road.onnx'; Url = 'https://github.com/npr05324/FreedomToVideo/releases/download/models-v3/ftv_kr_road.onnx'; MinBytes = 5MB },
         @{ File = 'ftv_kr_road_scene.onnx'; Url = 'https://github.com/npr05324/FreedomToVideo/releases/download/models-v6/ftv_kr_road_scene.onnx'; MinBytes = 1MB },
+        @{ File = 'ftv_kr_road_scene_int8.onnx'; Url = 'https://github.com/npr05324/FreedomToVideo/releases/download/models-v6/ftv_kr_road_scene_int8.onnx'; MinBytes = 1MB },
         @{ File = 'ftv_kr_road_debris.onnx'; Url = 'https://github.com/npr05324/FreedomToVideo/releases/download/models-v3/ftv_kr_road_debris.onnx'; MinBytes = 5MB },
         @{ File = 'ftv_kr_road_landmark.onnx'; Url = 'https://github.com/npr05324/FreedomToVideo/releases/download/models-v3/ftv_kr_road_landmark.onnx'; MinBytes = 5MB },
         @{ File = 'ftv_kr_cargo_hazard.onnx'; Url = 'https://github.com/npr05324/FreedomToVideo/releases/download/models-v3/ftv_kr_cargo_hazard.onnx'; MinBytes = 5MB }
@@ -241,6 +242,7 @@ $required = @(
     'models\face_detection_yunet_2023mar.onnx',
     'models\ftv_kr_road.onnx',
     'models\ftv_kr_road_scene.onnx',
+    'models\ftv_kr_road_scene_int8.onnx',
     'models\ftv_kr_road_debris.onnx',
     'models\ftv_kr_road_landmark.onnx',
     'models\ftv_kr_cargo_hazard.onnx',
