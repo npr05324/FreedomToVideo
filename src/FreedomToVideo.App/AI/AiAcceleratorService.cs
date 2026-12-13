@@ -102,11 +102,17 @@ public sealed class AiAcceleratorService
         }
     }
 
+    /// <summary>Adaptive intra-op threads for the primary detector (2/3 of logical cores, capped [2..8]).</summary>
+    internal static int PrimaryCpuThreads => Math.Clamp(Environment.ProcessorCount * 2 / 3, 2, 8);
+    /// <summary>Adaptive intra-op threads for concurrent auxiliary models (1/4 of logical cores, capped [1..3]).</summary>
+    internal static int AuxiliaryCpuThreads => Math.Clamp(Environment.ProcessorCount / 4, 1, 3);
+
     public InferenceSession CreateSession(
         string modelPath,
         bool allowHardwareAcceleration,
         out string activeProvider,
-        out bool usingDirectMl)
+        out bool usingDirectMl,
+        int? cpuIntraOpThreads = null)
     {
         HardwareProbeSnapshot hw = GetHardwareSnapshot();
 
@@ -161,7 +167,7 @@ public sealed class AiAcceleratorService
             }
         }
 
-        using SessionOptions cpuOpts = BuildCpuOptions();
+        using SessionOptions cpuOpts = BuildCpuOptions(cpuIntraOpThreads);
         InferenceSession cpu = new(modelPath, cpuOpts);
         // x86 never uses DirectML, so every acceleration preference ends here with the same label.
         activeProvider = !Environment.Is64BitProcess && _mode != AiAccelerationMode.CpuOnly
@@ -177,23 +183,25 @@ public sealed class AiAcceleratorService
         return cpu;
     }
 
-    public InferenceSession CreateCpuFallbackSession(string modelPath, string reason, out string activeProvider)
+    public InferenceSession CreateCpuFallbackSession(string modelPath, string reason, out string activeProvider, int? cpuIntraOpThreads = null)
     {
         _dmlRuntimeFailed = true;
         Services.AppLog.Warn($"Switching AI model {System.IO.Path.GetFileName(modelPath)} to CPU fallback: {reason}");
         activeProvider = LanguageManager.Pick("CPU (DirectML 예외 자동 폴백)", "CPU (fell back after a DirectML error)");
         _activeSummary = activeProvider;
         _reinitPending = false;
-        using SessionOptions cpuOpts = BuildCpuOptions();
+        using SessionOptions cpuOpts = BuildCpuOptions(cpuIntraOpThreads);
         return new InferenceSession(modelPath, cpuOpts);
     }
 
-    private static SessionOptions BuildCpuOptions()
+    private static SessionOptions BuildCpuOptions(int? intraOpThreads = null)
     {
         var options = new SessionOptions
         {
             GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL,
-            IntraOpNumThreads = Math.Clamp(Environment.ProcessorCount / 2, 1, 4),
+            IntraOpNumThreads = intraOpThreads is int requested
+                ? Math.Clamp(requested, 1, Environment.ProcessorCount)
+                : Math.Clamp(Environment.ProcessorCount / 2, 1, 4),
             InterOpNumThreads = 1
         };
         // Several CPU sessions (detector, road scene, landmark, debris, cargo) run concurrently during a scan.
@@ -439,6 +447,7 @@ public sealed class ManagedOnnxSession : IDisposable
 {
     private readonly Func<string> _modelPathProvider;
     private readonly bool _allowHardwareAcceleration;
+    private readonly Func<int?>? _cpuThreadOverride;
     private readonly object _sessionLock = new();
     private readonly object _runLock = new();
     private volatile InferenceSession? _session;
@@ -448,11 +457,16 @@ public sealed class ManagedOnnxSession : IDisposable
 
     private volatile string? _activeProvider;
 
-    public ManagedOnnxSession(Func<string> modelPathProvider, string defaultInputName, bool allowHardwareAcceleration = true)
+    public ManagedOnnxSession(
+        Func<string> modelPathProvider,
+        string defaultInputName,
+        bool allowHardwareAcceleration = true,
+        Func<int?>? cpuThreadOverride = null)
     {
         _modelPathProvider = modelPathProvider;
         InputName = defaultInputName;
         _allowHardwareAcceleration = allowHardwareAcceleration;
+        _cpuThreadOverride = cpuThreadOverride;
     }
 
     public string InputName { get; private set; }
@@ -504,7 +518,7 @@ public sealed class ManagedOnnxSession : IDisposable
                     _session = null;
                     _initAttempted = false;
                     _usingDirectMl = false;
-                    _session = AiAcceleratorService.Instance.CreateCpuFallbackSession(path, ex.Message, out string provider);
+                    _session = AiAcceleratorService.Instance.CreateCpuFallbackSession(path, ex.Message, out string provider, _cpuThreadOverride?.Invoke());
                     _activeProvider = provider;
                     InputName = _session.InputMetadata.Keys.FirstOrDefault() ?? InputName;
                     session = _session;
@@ -533,7 +547,8 @@ public sealed class ManagedOnnxSession : IDisposable
                     modelPath,
                     _allowHardwareAcceleration,
                     out string provider,
-                    out bool usedDml);
+                    out bool usedDml,
+                    _cpuThreadOverride?.Invoke());
                 _usingDirectMl = usedDml;
                 _activeProvider = provider;
                 InputName = _session.InputMetadata.Keys.FirstOrDefault() ?? InputName;

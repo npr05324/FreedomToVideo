@@ -552,6 +552,21 @@ public partial class ForensicWorkbenchWindow : Window
                     filled = string.Empty;
                 }
                 break;
+            case AutoViolationKind.SchoolZonePedestrian:
+                SelectPreset(MajorViolationPreset.SchoolZonePedestrian);
+                _autoPedestrianBox = ev.PedestrianBox?.ToPixels(fw, fh);
+                if (ev.PedestrianBox is { } szPed)
+                {
+                    Int32Rect pr = Inflate(szPed.ToPixels(fw, fh), 0.6, fw, fh);
+                    _primaryRoi = pr;
+                    PrimaryRoiStatusText.Text = LanguageManager.Pick($"보행자 주변 영역 (AI 자동): ({pr.X},{pr.Y}) {pr.Width}×{pr.Height}px", $"Area around pedestrian (AI): ({pr.X},{pr.Y}) {pr.Width}×{pr.Height}px");
+                    filled = LanguageManager.Pick("보행자 주변 영역", "area around the pedestrian");
+                }
+                else
+                {
+                    filled = string.Empty;
+                }
+                break;
             default:
                 filled = string.Empty;
                 break;

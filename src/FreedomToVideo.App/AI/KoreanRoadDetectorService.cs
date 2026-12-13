@@ -53,12 +53,17 @@ public sealed class KoreanRoadDetectorService : IDisposable
 
     public static KoreanRoadDetectorService Instance { get; } = new();
 
-    private readonly ManagedOnnxSession _onnx = new(() => AppPaths.KoreanRoadModelPath, "images", allowHardwareAcceleration: true);
+    private readonly ManagedOnnxSession _onnx = new(
+        () => AppPaths.KoreanRoadModelPath,
+        "images",
+        allowHardwareAcceleration: true,
+        cpuThreadOverride: () => AiAcceleratorService.PrimaryCpuThreads);
 
     private KoreanRoadDetectorService() { }
 
     public bool IsReady => File.Exists(AppPaths.KoreanRoadModelPath);
     public string ActiveProvider => _onnx.ActiveProvider;
+    public bool UsingDirectMl => _onnx.UsingDirectMl;
     public void ResetSession() => _onnx.ResetSession();
 
     /// <summary>Runs the model on a BGRA frame. Signals use a lower threshold because far heads are small.</summary>
@@ -67,39 +72,10 @@ public sealed class KoreanRoadDetectorService : IDisposable
         if (width < 16 || height < 16 || !_onnx.EnsureReady()) return Array.Empty<KoreanRoadDetection>();
         int[]? shape = _onnx.InputShape;
         int size = shape is { Length: 4 } && shape[2] > 0 ? shape[2] : 640;
-        int stride = width * 4;
-
-        float scale = Math.Min((float)size / width, (float)size / height);
-        int scaledW = Math.Clamp((int)(width * scale), 1, size);
-        int scaledH = Math.Clamp((int)(height * scale), 1, size);
         int plane = size * size;
-        float[] tensorData = ArrayPool<float>.Shared.Rent(3 * plane);
+        var (tensorData, scale) = YoloxTinyOnnxHelper.PrepareLetterbox(bgra, width, height, size);
         try
         {
-            Array.Fill(tensorData, 114f, 0, 3 * plane);
-            // Same bilinear resize + top-left letterbox (BGR, 0..255) as YOLOX's ValTransform.
-            for (int y = 0; y < scaledH; y++)
-            {
-                float sy = Math.Clamp((y + 0.5f) * height / scaledH - 0.5f, 0, height - 1);
-                int top = (int)sy;
-                int topRow = top * stride;
-                int bottomRow = Math.Min(top + 1, height - 1) * stride;
-                float wy = sy - top;
-                int dRow = y * size;
-                for (int x = 0; x < scaledW; x++)
-                {
-                    float sx = Math.Clamp((x + 0.5f) * width / scaledW - 0.5f, 0, width - 1);
-                    int left = (int)sx;
-                    int right = Math.Min(left + 1, width - 1);
-                    float wx = sx - left;
-                    int tl = topRow + left * 4, tr = topRow + right * 4, bl = bottomRow + left * 4, br = bottomRow + right * 4;
-                    int d = dRow + x;
-                    tensorData[d] = Lerp2(bgra[tl], bgra[tr], bgra[bl], bgra[br], wx, wy);
-                    tensorData[plane + d] = Lerp2(bgra[tl + 1], bgra[tr + 1], bgra[bl + 1], bgra[br + 1], wx, wy);
-                    tensorData[plane * 2 + d] = Lerp2(bgra[tl + 2], bgra[tr + 2], bgra[bl + 2], bgra[br + 2], wx, wy);
-                }
-            }
-
             var tensor = new DenseTensor<float>(tensorData.AsMemory(0, 3 * plane), new[] { 1, 3, size, size });
             return _onnx.Run(
                 name => NamedOnnxValue.CreateFromTensor(name, tensor),
@@ -116,27 +92,46 @@ public sealed class KoreanRoadDetectorService : IDisposable
     {
         int rows = outT.Dimensions[1];
         int cols = outT.Dimensions[2];
+        int rowStride = outT.Strides[1];
+        int columnStride = outT.Strides[2];
         // v1 models have 14 classes, v2 adds speed_limit; unknown extra classes are ignored.
         int classCount = Math.Min(cols - 5, (int)KoreanRoadClass.SpeedLimit + 1);
         if (classCount < MinClassCount) return Array.Empty<KoreanRoadDetection>();
         float floor = Math.Min(minConfidence, minSignalConfidence);
         var candidates = new List<KoreanRoadDetection>();
+        ReadOnlySpan<float> denseSpan = outT is DenseTensor<float> dense && columnStride == 1 ? dense.Buffer.Span : default;
+        bool useSpan = !denseSpan.IsEmpty;
+        float invScale = 1f / scale;
         int row = 0;
         foreach (int gs in Strides)
         {
             int g = size / gs;
+            float strideScale = gs * invScale;
             for (int gy = 0; gy < g && row < rows; gy++)
             {
                 for (int gx = 0; gx < g && row < rows; gx++, row++)
                 {
-                    float obj = outT[0, row, 4];
+                    int offset = row * rowStride;
+                    float obj = useSpan ? denseSpan[offset + 4] : outT.GetValue(offset + 4 * columnStride);
                     if (obj < floor) continue;
                     int best = -1;
                     float bestP = 0;
-                    for (int c = 0; c < classCount; c++)
+                    if (useSpan)
                     {
-                        float p = outT[0, row, 5 + c];
-                        if (p > bestP) { bestP = p; best = c; }
+                        int cBase = offset + 5;
+                        for (int c = 0; c < classCount; c++)
+                        {
+                            float p = denseSpan[cBase + c];
+                            if (p > bestP) { bestP = p; best = c; }
+                        }
+                    }
+                    else
+                    {
+                        for (int c = 0; c < classCount; c++)
+                        {
+                            float p = outT.GetValue(offset + (5 + c) * columnStride);
+                            if (p > bestP) { bestP = p; best = c; }
+                        }
                     }
                     if (best < 0) continue;
                     var cls = (KoreanRoadClass)best;
@@ -144,14 +139,18 @@ public sealed class KoreanRoadDetectorService : IDisposable
                     bool signal = cls is >= KoreanRoadClass.SignalRed and <= KoreanRoadClass.PedestrianSignal;
                     if (conf < (signal ? minSignalConfidence : minConfidence)) continue;
 
-                    float cx = (outT[0, row, 0] + gx) * gs / scale;
-                    float cy = (outT[0, row, 1] + gy) * gs / scale;
-                    float bw = (float)(Math.Exp(outT[0, row, 2]) * gs / scale);
-                    float bh = (float)(Math.Exp(outT[0, row, 3]) * gs / scale);
-                    int px = Math.Clamp((int)Math.Floor(cx - bw * 0.5f), 0, width);
-                    int py = Math.Clamp((int)Math.Floor(cy - bh * 0.5f), 0, height);
-                    int pw = Math.Clamp((int)Math.Ceiling(cx + bw * 0.5f), 0, width) - px;
-                    int ph = Math.Clamp((int)Math.Ceiling(cy + bh * 0.5f), 0, height) - py;
+                    float rawCx = useSpan ? denseSpan[offset] : outT.GetValue(offset);
+                    float rawCy = useSpan ? denseSpan[offset + 1] : outT.GetValue(offset + columnStride);
+                    float rawW = useSpan ? denseSpan[offset + 2] : outT.GetValue(offset + 2 * columnStride);
+                    float rawH = useSpan ? denseSpan[offset + 3] : outT.GetValue(offset + 3 * columnStride);
+                    float cx = (rawCx + gx) * strideScale;
+                    float cy = (rawCy + gy) * strideScale;
+                    float bw = MathF.Exp(rawW) * strideScale;
+                    float bh = MathF.Exp(rawH) * strideScale;
+                    int px = Math.Clamp((int)MathF.Floor(cx - bw * 0.5f), 0, width);
+                    int py = Math.Clamp((int)MathF.Floor(cy - bh * 0.5f), 0, height);
+                    int pw = Math.Clamp((int)MathF.Ceiling(cx + bw * 0.5f), 0, width) - px;
+                    int ph = Math.Clamp((int)MathF.Ceiling(cy + bh * 0.5f), 0, height) - py;
                     if (pw < 2 || ph < 2) continue;
                     candidates.Add(new KoreanRoadDetection { Class = cls, Confidence = conf, PixelBox = new Int32Rect(px, py, pw, ph) });
                 }
@@ -159,20 +158,22 @@ public sealed class KoreanRoadDetectorService : IDisposable
         }
 
         // Class-agnostic NMS among signal heads (one head must not be both red and green), per-class otherwise.
+        candidates.Sort((a, b) => b.Confidence.CompareTo(a.Confidence));
         var kept = new List<KoreanRoadDetection>();
-        foreach (KoreanRoadDetection d in candidates.OrderByDescending(c => c.Confidence))
+        foreach (KoreanRoadDetection d in candidates)
         {
-            bool dup = kept.Any(k => (k.Class == d.Class || (k.IsVehicleSignal && d.IsVehicleSignal)) && IoU(k.PixelBox, d.PixelBox) > 0.45f);
+            bool dup = false;
+            foreach (KoreanRoadDetection k in kept)
+            {
+                if ((k.Class == d.Class || (k.IsVehicleSignal && d.IsVehicleSignal)) && IoU(k.PixelBox, d.PixelBox) > 0.45f)
+                {
+                    dup = true;
+                    break;
+                }
+            }
             if (!dup) kept.Add(d);
         }
         return kept;
-    }
-
-    private static float Lerp2(byte tl, byte tr, byte bl, byte br, float wx, float wy)
-    {
-        float top = tl + (tr - tl) * wx;
-        float bottom = bl + (br - bl) * wx;
-        return top + (bottom - top) * wy;
     }
 
     private static float IoU(Int32Rect a, Int32Rect b)

@@ -24,6 +24,8 @@ internal static class AutoScanRegression
         {
             Evaluation.VerifyScoring();
             Evaluation.VerifyTracker();
+            Evaluation.VerifyAddedRules();
+            Evaluation.VerifyObjectSearch();
             Evaluation.VerifyFeedback();
             File.WriteAllText(input, "This is not a video.");
             var options = new AutoViolationScanOptions { EstimateSpeedFromLanes = false };

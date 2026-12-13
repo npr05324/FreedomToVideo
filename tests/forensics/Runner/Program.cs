@@ -976,6 +976,20 @@ internal static class Program
             "Crosswalk decoding should select the central marking and exclude the side-road marking.");
         Assert(geometry.StopLine == new Rect(150 / 512.0, 215 / 288.0, 210 / 512.0, 3 / 288.0),
             "Stop-line decoding must retain the source-normalized marking bounds.");
+        // Same scene from a 640x352 model: the decoder follows the tensor size and scales its thresholds.
+        var big = new Microsoft.ML.OnnxRuntime.Tensors.DenseTensor<float>(new[] { 1, 8, 352, 640 });
+        big.Buffer.Span.Fill(-8);
+        for (int y = 220; y < 246; y++)
+            for (int x = 225; x < 400; x++)
+                big[0, 2, y, x] = 8;
+        for (int y = 263; y < 267; y++)
+            for (int x = 188; x < 450; x++)
+                big[0, 1, y, x] = 8;
+        RoadSceneGeometry bigGeometry = RoadSceneDetector.Decode(big);
+        Assert(bigGeometry.Crosswalk == new Rect(225 / 640.0, 220 / 352.0, 175 / 640.0, 26 / 352.0) &&
+               bigGeometry.StopLine == new Rect(188 / 640.0, 263 / 352.0, 262 / 640.0, 4 / 352.0),
+            "640x352 logits must decode to the same normalized crosswalk and stop line.");
+        RoadSceneDetector.Decode(logits);   // back to 512x288 for the checks below
         var reference = (new Point(0.5, 0.5), new Point(0.5, 0.9));
         for (int y = 150; y < 220; y++)
         {
@@ -2376,6 +2390,29 @@ internal static class Program
         Assert(RoadSceneDetector.Decode(logits).SolidWhiteLane is null,
             "Dotted white line should not be reported as a solid white lane.");
 
+        // Sessions of the same size share letterboxed pixels, while mixed model sizes stay independent.
+        var bgra = new byte[16 * 8 * 4];
+        for (int i = 0; i < bgra.Length; i += 4)
+        {
+            bgra[i] = 7;
+            bgra[i + 1] = 19;
+            bgra[i + 2] = 101;
+        }
+        using (var input = new YoloxTinyOnnxHelper.FrameInput(bgra, 16, 8))
+        {
+            var results = new (Memory<float> Pixels, float Scale)[3];
+            Parallel.For(0, results.Length, i => results[i] = input.GetLetterbox(16));
+            var (pixels, scale) = results[0];
+            Assert(results.All(result => result.Pixels.Equals(pixels) && result.Scale == 1f),
+                "Same-size auxiliary sessions must share the prepared pixels.");
+            var (smaller, smallerScale) = input.GetLetterbox(8);
+            Assert(!smaller.Equals(pixels) && smaller.Length == 3 * 64 && smallerScale == 0.5f,
+                "Different model resolutions must receive separate tensors.");
+            Assert(scale == 1f && pixels.Span[0] == 7f && pixels.Span[256] == 19f &&
+                   pixels.Span[512] == 101f && pixels.Span[128] == 114f && smaller.Span[32] == 114f,
+                "The shared tensor must preserve BGR channel order and letterbox padding.");
+        }
+
         // 2. YOLOX-Tiny raw decoders: debris (1 class), landmark (7 classes), cargo hazard (2 classes)
         static Microsoft.ML.OnnxRuntime.Tensors.DenseTensor<float> MakeYolox(int classes, params (int gx, int gy, int cls, float obj, float prob, float wExp, float hExp)[] items)
         {
@@ -2397,6 +2434,12 @@ internal static class Program
         var debris = RoadDebrisDetector.Decode(debrisOut, 640, 0.5f, 1280, 720);
         Assert(debris.Count == 1 && debris[0].PixelBox.Width > 80 && debris[0].PixelBox.Height > 50,
             "RoadDebrisDetector failed to decode synthetic YOLOX output.");
+
+        var reversed = new Microsoft.ML.OnnxRuntime.Tensors.DenseTensor<float>(new[] { 1, 8400, 6 }, reverseStride: true);
+        const int debrisRow = 30 * 80 + 40;
+        for (int col = 0; col < 6; col++) reversed[0, debrisRow, col] = debrisOut[0, debrisRow, col];
+        Assert(debris.SequenceEqual(RoadDebrisDetector.Decode(reversed, 640, 0.5f, 1280, 720)),
+            "YOLOX decoding must respect the strides of the output tensor.");
 
         var lmOut = MakeYolox(7, (20, 45, 0, 0.9f, 0.85f, 8f, 6f), (30, 55, 2, 0.85f, 0.80f, 4f, 12f), (50, 50, 3, 0.85f, 0.80f, 6f, 6f));
         var landmarks = RoadLandmarkDetector.Decode(lmOut, 640, 1.0f, 640, 480);

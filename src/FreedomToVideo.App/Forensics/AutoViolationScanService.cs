@@ -1,7 +1,9 @@
+using System.Buffers;
 using System.Runtime.CompilerServices;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Threading.Channels;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -36,7 +38,9 @@ public enum AutoViolationKind
     /// <summary>Door opening change coupled with vehicle departure (#10).</summary>
     OpenDoorDeparture,
     /// <summary>Repeated lateral weaving oscillations along the lane (#8 indirect reference only).</summary>
-    IrregularWeaving
+    IrregularWeaving,
+    /// <summary>Camera car passes close to a pedestrian in its path inside a school zone without slowing (#11).</summary>
+    SchoolZonePedestrian
 }
 
 public enum AutoViolationSubject
@@ -122,6 +126,7 @@ public sealed class AutoViolationEvent : ObservableObject
         AutoViolationKind.SidewalkIntrusion => (0x8B, 0x5C, 0xF6),
         AutoViolationKind.OpenDoorDeparture => (0x14, 0xB8, 0xA6),
         AutoViolationKind.IrregularWeaving => (0x63, 0x66, 0xF1),
+        AutoViolationKind.SchoolZonePedestrian => (0xDB, 0x27, 0x77),
         _ => (0xA7, 0x8B, 0xFA)
     };
 
@@ -141,6 +146,7 @@ public sealed class AutoViolationEvent : ObservableObject
         AutoViolationKind.SidewalkIntrusion => LanguageManager.Pick("보도 침범", "Sidewalk intrusion"),
         AutoViolationKind.OpenDoorDeparture => LanguageManager.Pick("개문 발차", "Open-door departure"),
         AutoViolationKind.IrregularWeaving => LanguageManager.Pick("사행 주행(참고)", "Weaving (indirect)"),
+        AutoViolationKind.SchoolZonePedestrian => LanguageManager.Pick("어린이보호구역 보행자", "School-zone pedestrian"),
         _ => kind.ToString()
     };
 
@@ -176,6 +182,8 @@ public sealed class AutoViolationScanResult
     public bool DetectorAvailable { get; init; }
     /// <summary>Per-frame cues, kept only when requested (test runner / tuning).</summary>
     public IReadOnlyList<AutoScanFrameCue> Cues { get; init; } = Array.Empty<AutoScanFrameCue>();
+    /// <summary>Objects seen during the scan, for the object search box (vehicles per track, signs/markings per episode).</summary>
+    public IReadOnlyList<ObjectOccurrence> Objects { get; init; } = Array.Empty<ObjectOccurrence>();
 }
 
 /// <summary>Compact per-frame summary, exposed for diagnostics.</summary>
@@ -392,8 +400,23 @@ public static class AutoViolationScanService
             ProcessingSec = sw.Elapsed.TotalSeconds,
             DetectorAvailable = detectorReady,
             Cues = options.KeepCues ? frames.Select(f => f.ToCue()).ToList() : Array.Empty<AutoScanFrameCue>(),
-            SpeedSamples = speeds
+            SpeedSamples = speeds,
+            Objects = BuildObjectIndexSafe(frames)
         };
+    }
+
+    /// <summary>Searchable objects from the main pass (reuses its detections; never fails the scan).</summary>
+    private static IReadOnlyList<ObjectOccurrence> BuildObjectIndexSafe(List<FrameObs> frames)
+    {
+        try
+        {
+            return ObjectSearchService.BuildIndex(frames, BuildVehicleTracks(frames));
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("Auto scan: object index failed: " + ex.Message);
+            return Array.Empty<ObjectOccurrence>();
+        }
     }
 
     /// <summary>Optional road models, loaded once per scan and shared by the main and refinement passes.</summary>
@@ -475,147 +498,248 @@ public static class AutoViolationScanService
             try { if (!proc.HasExited) proc.Kill(entireProcessTree: true); } catch { /* ignore */ }
         });
 
+        var osd = readOsd ? new OsdSpeedTracker(fps) : null;
+        Channel<(FrameObs Obs, int FrameIndex, byte[]? PooledFrame)>? osdChannel = osd is null
+            ? null
+            : Channel.CreateBounded<(FrameObs Obs, int FrameIndex, byte[]? PooledFrame)>(
+                new BoundedChannelOptions(64) { SingleReader = true, SingleWriter = true, FullMode = BoundedChannelFullMode.Wait });
+        Task? osdWorkerTask = osd is null || osdChannel is null
+            ? null
+            : Task.Run(async () =>
+            {
+                await foreach (var item in osdChannel.Reader.ReadAllAsync(ct).ConfigureAwait(false))
+                {
+                    try
+                    {
+                        item.Obs.SpeedKmh = osd.Read(item.PooledFrame, w, h, item.FrameIndex);
+                    }
+                    finally
+                    {
+                        if (item.PooledFrame is not null)
+                            ArrayPool<byte>.Shared.Return(item.PooledFrame);
+                    }
+                }
+            }, ct);
+
         try
         {
             Stream stdout = proc.StandardOutput.BaseStream;
             byte[] buffer = new byte[frameBytes];
+            byte[] nextBuffer = new byte[frameBytes];
             float[]? prevGrid = null;
             // Motion thresholds are calibrated for samples ~1/3 s apart: compare against the grid that far back.
             int motionLag = Math.Max(1, (int)Math.Round(fps / 3.0));
             var gridHistory = new Queue<float[]>(motionLag + 1);
             int index = 0;
-            var osd = readOsd ? new OsdSpeedTracker(fps) : null;
             var profile = ScanProfile.Enabled ? new ScanProfile() : null;
-            while (true)
+            bool hasFrame = await ReadExactAsync(stdout, nextBuffer, ct).ConfigureAwait(false);
+            while (hasFrame)
             {
                 if (profile is not null) profile.Lap("other");
                 ct.ThrowIfCancellationRequested();
-                if (!await ReadExactAsync(stdout, buffer, ct).ConfigureAwait(false)) break;
+                (buffer, nextBuffer) = (nextBuffer, buffer);
                 double t = startSec + index / fps;
+                int osdFrame = index;
                 index++;
 
-                IReadOnlyList<RoadObjectDetection> dets = Array.Empty<RoadObjectDetection>();
-                IReadOnlyList<KoreanRoadDetection>? kr = null;
-                if (koreanModel)
+                // Overlap next-frame decode and run all available road/marking/object models as one parallel wave.
+                Task<bool> nextReadTask = ReadExactAsync(stdout, nextBuffer, ct);
+                using var auxiliaryInput = new YoloxTinyOnnxHelper.FrameInput(buffer, w, h);
+                RoadSceneDetector.RoadSceneLogits? sceneLogits = null;
+                Task<IReadOnlyList<KoreanRoadDetection>>? krTask = null;
+                Task<IReadOnlyList<RoadObjectDetection>>? cocoTask = null;
+                Task<RoadSceneDetector.RoadSceneLogits?>? sceneLogitsTask = models.Scene is { } sceneModel && !models.SceneFailed
+                    ? Task.Run(() => sceneModel.InferLogits(buffer, w, h), ct) : null;
+                Task<IReadOnlyList<RoadLandmarkDetection>>? landmarkTask = models.Landmark is { } landmark && !models.LandmarkFailed
+                    ? Task.Run(() => landmark.Detect(auxiliaryInput, 0.35f), ct) : null;
+                Task<IReadOnlyList<RoadDebrisDetection>>? debrisTask = models.Debris is { } debris && !models.DebrisFailed
+                    ? Task.Run(() => debris.Detect(auxiliaryInput, 0.42f), ct) : null;
+                Task<IReadOnlyList<CargoHazardDetection>>? cargoTask = models.Cargo is { } cargo && !models.CargoFailed
+                    ? Task.Run(() => cargo.Detect(auxiliaryInput, 0.45f), ct) : null;
+                try
                 {
-                    kr = KoreanRoadDetectorService.Instance.Detect(buffer, w, h, 0.35f, ModelSignalConfidence);
-                    dets = ToGeneralDetections(kr);
-                }
-                else if (RoadObjectDetectorService.Instance.IsReady)
-                {
-                    BitmapSource bmp = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, buffer, w * 4);
-                    bmp.Freeze();
-                    dets = await RoadObjectDetectorService.Instance.DetectTrafficObjectsAsync(bmp, 0.30f, ct).ConfigureAwait(false);
-                }
-
-                float[]? motionRef = gridHistory.Count >= motionLag ? gridHistory.Peek() : gridHistory.LastOrDefault();
-                FrameObs obs = AnalyzeFrame(buffer, w, h, t, dets, kr, motionRef, ref prevGrid);
-                gridHistory.Enqueue(prevGrid!);
-                while (gridHistory.Count > motionLag) gridHistory.Dequeue();
-                if (profile is not null) profile.Lap("decode+detector+rules");
-                // The OSD search (several OCR passes when no speed overlay is locked yet) only reads the frame, so it
-                // runs alongside the auxiliary models instead of after them.
-                int osdFrame = index - 1;
-                Task<int?>? osdTask = osd is { } tracker ? Task.Run(() => tracker.Read(buffer, w, h, osdFrame), ct) : null;
-                if (!obs.SceneCut)
-                {
-                    // The four auxiliary models are independent sessions reading the same frame: run them at once
-                    // and apply their results in the usual order afterwards.
-                    var lane = obs.Lane;
-                    (Point, Point)? laneSegment = lane is null ? null :
-                        (new Point(lane.XAt(lane.TopY), lane.TopY), new Point(lane.BottomX, LaneRefY));
-                    Task<RoadSceneGeometry>? sceneTask = models.Scene is { } scene && !models.SceneFailed
-                        ? Task.Run(() => scene.Detect(buffer, w, h, laneSegment), ct) : null;
-                    Task<IReadOnlyList<RoadLandmarkDetection>>? landmarkTask = models.Landmark is { } landmark && !models.LandmarkFailed
-                        ? Task.Run(() => landmark.Detect(buffer, w, h, 0.35f), ct) : null;
-                    Task<IReadOnlyList<RoadDebrisDetection>>? debrisTask = models.Debris is { } debris && !models.DebrisFailed
-                        ? Task.Run(() => debris.Detect(buffer, w, h, 0.42f), ct) : null;
-                    Task<IReadOnlyList<CargoHazardDetection>>? cargoTask = models.Cargo is { } cargo && !models.CargoFailed
-                        ? Task.Run(() => cargo.Detect(buffer, w, h, 0.45f), ct) : null;
-                    try
+                    if (koreanModel)
                     {
-                        await Task.WhenAll(new Task?[] { sceneTask, landmarkTask, debrisTask, cargoTask }.OfType<Task>()).ConfigureAwait(false);
+                        krTask = Task.Run(() => KoreanRoadDetectorService.Instance.Detect(buffer, w, h, 0.35f, ModelSignalConfidence), ct);
                     }
-                    catch (Exception) when (!ct.IsCancellationRequested)
+                    else if (RoadObjectDetectorService.Instance.IsReady)
                     {
-                        // Each failure is handled below, per model.
+                        BitmapSource bmp = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, buffer, w * 4);
+                        bmp.Freeze();
+                        cocoTask = RoadObjectDetectorService.Instance.DetectTrafficObjectsAsync(bmp, 0.30f, ct);
                     }
-                    ct.ThrowIfCancellationRequested();
-                    if (profile is not null) profile.Lap("aux models (parallel)");
 
-                    if (sceneTask is not null)
+                    // Overlap coarse motion/shift grid computation while GPU/CPU inference runs.
+                    float[] prebuiltGrid = BuildLumaGrid(buffer, w, h, out int prebuiltGw, out int prebuiltGh);
+
+                    IReadOnlyList<RoadObjectDetection> dets = Array.Empty<RoadObjectDetection>();
+                    IReadOnlyList<KoreanRoadDetection>? kr = null;
+                    if (krTask is not null)
                     {
+                        kr = await krTask.ConfigureAwait(false);
+                        dets = ToGeneralDetections(kr);
+                    }
+                    else if (cocoTask is not null)
+                    {
+                        dets = await cocoTask.ConfigureAwait(false);
+                    }
+
+                    float[]? motionRef = gridHistory.Count >= motionLag ? gridHistory.Peek() : gridHistory.LastOrDefault();
+                    FrameObs obs = AnalyzeFrame(buffer, w, h, t, dets, kr, motionRef, ref prevGrid, prebuiltGrid, prebuiltGw, prebuiltGh);
+                    gridHistory.Enqueue(prevGrid!);
+                    while (gridHistory.Count > motionLag) gridHistory.Dequeue();
+                    if (profile is not null) profile.Lap("decode+detector+rules");
+
+                    if (!obs.SceneCut)
+                    {
+                        var lane = obs.Lane;
+                        (Point, Point)? laneSegment = lane is null ? null :
+                            (new Point(lane.XAt(lane.TopY), lane.TopY), new Point(lane.BottomX, LaneRefY));
                         try
                         {
-                            RoadSceneGeometry geometry = sceneTask.GetAwaiter().GetResult();
-                            obs.StopLine = geometry.StopLine;
-                            obs.SolidWhiteLane = geometry.SolidWhiteLane;
-                            if (obs.Lane is null && geometry.YellowCenterLine is { } yellowLine)
-                                obs.Lane = LaneFromSegment(yellowLine, geometry.YellowLaneDashed);
-                            else if (lane is not null)
-                                lane.ModelDashed = geometry.YellowLaneDashed;
-                            if (geometry.Crosswalk is Rect crosswalk)
-                                obs.Crosswalk ??= new CrosswalkObs
+                            await Task.WhenAll(new Task?[] { sceneLogitsTask, landmarkTask, debrisTask, cargoTask }.OfType<Task>()).ConfigureAwait(false);
+                        }
+                        catch (Exception) when (!ct.IsCancellationRequested)
+                        {
+                            // Each failure is handled below, per model.
+                        }
+                        ct.ThrowIfCancellationRequested();
+                        if (profile is not null) profile.Lap("aux models (parallel)");
+
+                        if (sceneLogitsTask is not null)
+                        {
+                            try
+                            {
+                                sceneLogits = sceneLogitsTask.GetAwaiter().GetResult();
+                                if (sceneLogits is not null)
                                 {
-                                    Top = crosswalk.Top, Bottom = crosswalk.Bottom,
-                                    Left = crosswalk.Left, Right = crosswalk.Right
-                                };
+                                    RoadSceneGeometry geometry = sceneLogits.Decode(laneSegment);
+                                    obs.StopLine = geometry.StopLine;
+                                    obs.SolidWhiteLane = geometry.SolidWhiteLane;
+                                    if (obs.Lane is null && geometry.YellowCenterLine is { } yellowLine)
+                                        obs.Lane = LaneFromSegment(yellowLine, geometry.YellowLaneDashed);
+                                    else if (lane is not null)
+                                        lane.ModelDashed = geometry.YellowLaneDashed;
+                                    if (geometry.Crosswalk is Rect crosswalk)
+                                        obs.Crosswalk ??= new CrosswalkObs
+                                        {
+                                            Top = crosswalk.Top, Bottom = crosswalk.Bottom,
+                                            Left = crosswalk.Left, Right = crosswalk.Right
+                                        };
+                                }
+                            }
+                            catch (Exception ex) when (ex is not OperationCanceledException)
+                            {
+                                models.SceneFailed = true;
+                                AppLog.Warn($"Road-marking model unavailable for this scan ({ex.GetType().Name}).");
+                            }
                         }
-                        catch (Exception ex) when (ex is not OperationCanceledException)
+
+                        if (landmarkTask is not null)
                         {
-                            models.SceneFailed = true;
-                            AppLog.Warn($"Road-marking model unavailable for this scan ({ex.GetType().Name}).");
+                            try
+                            {
+                                ApplyLandmarkDetections(obs, landmarkTask.GetAwaiter().GetResult(), w, h);
+                            }
+                            catch (Exception ex) when (ex is not OperationCanceledException)
+                            {
+                                models.LandmarkFailed = true;
+                                AppLog.Warn($"Road-landmark model unavailable for this scan ({ex.GetType().Name}).");
+                            }
                         }
+
+                        if (debrisTask is not null)
+                        {
+                            try
+                            {
+                                ApplyDebrisDetections(obs, debrisTask.GetAwaiter().GetResult(), w, h);
+                            }
+                            catch (Exception ex) when (ex is not OperationCanceledException)
+                            {
+                                models.DebrisFailed = true;
+                                AppLog.Warn($"Road-debris model unavailable for this scan ({ex.GetType().Name}).");
+                            }
+                        }
+
+                        if (cargoTask is not null)
+                        {
+                            try
+                            {
+                                foreach (CargoHazardDetection ch in cargoTask.GetAwaiter().GetResult())
+                                    obs.CargoHazards.Add((ToNormalized(ch.PixelBox, w, h), ch.Class));
+                            }
+                            catch (Exception ex) when (ex is not OperationCanceledException)
+                            {
+                                models.CargoFailed = true;
+                                AppLog.Warn($"Cargo-hazard model unavailable for this scan ({ex.GetType().Name}).");
+                            }
+                        }
+
+                        DetectRailroadCrossing(buffer, w, h, obs, obs.ExcludeBoxes);
+                        DetectSidewalkBoundary(buffer, w, h, obs, obs.ExcludeBoxes);
                     }
 
-                    if (landmarkTask is not null)
+                    if (kr is not null) ReadSpeedSign(buffer, w, h, kr, obs);
+                    if (osdChannel is not null && osd is not null && osdFrame % osd.Interval == 0 && !osd.IsSearchExhausted)
                     {
+                        byte[] pooled = ArrayPool<byte>.Shared.Rent(frameBytes);
+                        Buffer.BlockCopy(buffer, 0, pooled, 0, frameBytes);
                         try
                         {
-                            ApplyLandmarkDetections(obs, landmarkTask.GetAwaiter().GetResult(), w, h);
+                            await osdChannel.Writer.WriteAsync((obs, osdFrame, pooled), ct).ConfigureAwait(false);
                         }
-                        catch (Exception ex) when (ex is not OperationCanceledException)
+                        catch
                         {
-                            models.LandmarkFailed = true;
-                            AppLog.Warn($"Road-landmark model unavailable for this scan ({ex.GetType().Name}).");
+                            ArrayPool<byte>.Shared.Return(pooled);
+                            throw;
                         }
                     }
-
-                    if (debrisTask is not null)
-                    {
-                        try
-                        {
-                            ApplyDebrisDetections(obs, debrisTask.GetAwaiter().GetResult(), w, h);
-                        }
-                        catch (Exception ex) when (ex is not OperationCanceledException)
-                        {
-                            models.DebrisFailed = true;
-                            AppLog.Warn($"Road-debris model unavailable for this scan ({ex.GetType().Name}).");
-                        }
-                    }
-
-                    if (cargoTask is not null)
-                    {
-                        try
-                        {
-                            foreach (CargoHazardDetection ch in cargoTask.GetAwaiter().GetResult())
-                                obs.CargoHazards.Add((ToNormalized(ch.PixelBox, w, h), ch.Class));
-                        }
-                        catch (Exception ex) when (ex is not OperationCanceledException)
-                        {
-                            models.CargoFailed = true;
-                            AppLog.Warn($"Cargo-hazard model unavailable for this scan ({ex.GetType().Name}).");
-                        }
-                    }
-
-                    DetectRailroadCrossing(buffer, w, h, obs, obs.ExcludeBoxes);
-                    DetectSidewalkBoundary(buffer, w, h, obs, obs.ExcludeBoxes);
+                    if (profile is not null) profile.Lap("rules+osd");
+                    frames.Add(obs);
+                    reportTime?.Invoke(t);
                 }
-                if (osdTask is not null) obs.SpeedKmh = await osdTask.ConfigureAwait(false);
-                if (kr is not null) ReadSpeedSign(buffer, w, h, kr, obs);
-                if (profile is not null) profile.Lap("rules+osd");
-                frames.Add(obs);
-                reportTime?.Invoke(t);
+                finally
+                {
+                    foreach (Task? tsk in new Task?[] { krTask, cocoTask, landmarkTask, debrisTask, cargoTask })
+                    {
+                        if (tsk is not null && !tsk.IsCompleted)
+                        {
+                            try { await tsk.ConfigureAwait(false); } catch { /* handled or cancelling */ }
+                        }
+                    }
+                    if (sceneLogits is not null)
+                    {
+                        sceneLogits.Dispose();
+                    }
+                    else if (sceneLogitsTask is not null)
+                    {
+                        try { (await sceneLogitsTask.ConfigureAwait(false))?.Dispose(); } catch { /* handled or cancelling */ }
+                    }
+                }
+                hasFrame = await nextReadTask.ConfigureAwait(false);
+            }
+
+            if (osdChannel is not null && osdWorkerTask is not null)
+            {
+                osdChannel.Writer.TryComplete();
+                await osdWorkerTask.ConfigureAwait(false);
+                if (osd is not null)
+                {
+                    int? lastSpeed = null;
+                    int lastHitFrame = -1;
+                    for (int fi = 0; fi < frames.Count; fi++)
+                    {
+                        if (fi % osd.Interval == 0)
+                        {
+                            lastSpeed = frames[fi].SpeedKmh;
+                            if (lastSpeed is not null) lastHitFrame = fi;
+                        }
+                        else if (lastSpeed is not null && fi - lastHitFrame <= osd.Interval * 2)
+                        {
+                            frames[fi].SpeedKmh = lastSpeed;
+                        }
+                    }
+                }
             }
 
             profile?.Report(index, startSec, lengthSec);
@@ -632,6 +756,19 @@ public static class AutoViolationScanService
         }
         finally
         {
+            if (osdChannel is not null)
+            {
+                osdChannel.Writer.TryComplete();
+                while (osdChannel.Reader.TryRead(out var leftover))
+                {
+                    if (leftover.PooledFrame is not null)
+                        ArrayPool<byte>.Shared.Return(leftover.PooledFrame);
+                }
+            }
+            if (osdWorkerTask is not null)
+            {
+                try { await osdWorkerTask.ConfigureAwait(false); } catch { /* ignore */ }
+            }
             try { if (!proc.HasExited) proc.Kill(entireProcessTree: true); } catch { /* ignore */ }
         }
         return frames;
@@ -672,6 +809,10 @@ public static class AutoViolationScanService
         events.AddRange(FindSidewalkIntrusionEvents(frames, tracks));
         events.AddRange(FindOpenDoorDepartureEvents(frames, tracks));
         events.AddRange(FindIrregularWeavingEvents(frames, tracks));
+        events.AddRange(FindOtherVehicleRedLightEvents(frames, tracks));
+        events.AddRange(FindEgoSolidLineChangeEvents(frames));
+        events.AddRange(FindEgoWeavingEvents(frames));
+        events.AddRange(FindSchoolZonePedestrianEvents(frames));
         events.AddRange(FindCargoHazardEvents(frames, tracks));
         return events;
     }
@@ -813,18 +954,24 @@ public static class AutoViolationScanService
         private readonly int _every;
         private int _strip = -1;
         private bool _invert;
+        private int _chunkX = -1;
         private int _searchStartSec;
         private int _searchStep;
         private int _misses;
         private int? _last;
         private int _lastFrame = -1;
+        private bool _searchExhausted;
+
+        public int Interval => _every;
+        public bool IsSearchExhausted => Volatile.Read(ref _searchExhausted);
 
         public OsdSpeedTracker(double fps) => _every = Math.Max(1, (int)Math.Round(fps));
 
-        public int? Read(byte[] bgra, int w, int h, int frameIndex)
+        public int? Read(byte[]? bgra, int w, int h, int frameIndex)
         {
             if (frameIndex % _every != 0)
                 return _last is not null && frameIndex - _lastFrame <= _every * 2 ? _last : null;
+            if (bgra is null) return null;
             if (_strip < 0)
             {
                 if (_searchStep >= SearchOffsets.Length) return null;
@@ -833,17 +980,20 @@ public static class AutoViolationScanService
                 _searchStep++;
             }
             KoreanPlateOcrService.OsdSpeedRead r;
+            int hitChunkX;
             try
             {
                 r = _strip >= 0
-                    ? KoreanPlateOcrService.Instance.ReadOsdSpeed(bgra, w, h, _strip, _invert)
-                    : KoreanPlateOcrService.Instance.ReadOsdSpeed(bgra, w, h);
+                    ? KoreanPlateOcrService.Instance.ReadOsdSpeed(bgra, w, h, _strip, _invert, _chunkX, out hitChunkX)
+                    : KoreanPlateOcrService.Instance.ReadOsdSpeed(bgra, w, h, -1, null, -1, out hitChunkX);
             }
             catch (Exception ex)
             {
                 AppLog.Warn("Auto scan: OSD speed read failed: " + ex.Message);
                 _searchStep = SearchOffsets.Length;
                 _strip = -1;
+                _chunkX = -1;
+                Volatile.Write(ref _searchExhausted, true);
                 return null;
             }
             if (!r.Found)
@@ -851,13 +1001,15 @@ public static class AutoViolationScanService
                 // Lost the lock for a while (bright sky behind the text, ...): search again a few times.
                 if (_strip >= 0 && ++_misses >= 8)
                 {
-                    _strip = -1; _misses = 0;
+                    _strip = -1; _misses = 0; _chunkX = -1;
                     _searchStartSec = frameIndex / _every; _searchStep = 1;   // offsets 1,2,3,5,8,12 from now
                 }
+                if (_strip < 0 && _searchStep >= SearchOffsets.Length)
+                    Volatile.Write(ref _searchExhausted, true);
                 _last = null;
                 return null;
             }
-            _strip = r.StripIndex; _invert = r.Inverted; _misses = 0;
+            _strip = r.StripIndex; _invert = r.Inverted; _chunkX = hitChunkX; _misses = 0;
             _last = r.Unavailable ? null : r.SpeedKmh;
             _lastFrame = frameIndex;
             return _last;
@@ -960,6 +1112,10 @@ public static class AutoViolationScanService
         public int? SpeedLimitSign;
         public List<Int32Rect> ExcludeBoxes = new();
         public List<NormalizedRect> Vehicles = new();
+        /// <summary>Detector class id (COCO: 1 bicycle, 2 car, 3 motorcycle, 5 bus, 7 truck) parallel to <see cref="Vehicles"/>; may be empty.</summary>
+        public List<int> VehicleKinds = new();
+        /// <summary>Body colour parallel to <see cref="Vehicles"/>; may be empty.</summary>
+        public List<VehicleColor> VehicleColors = new();
         public List<NormalizedRect> Pedestrians = new();
         public List<NormalizedRect> Debris = new();
         public List<(NormalizedRect Box, CargoHazardClass Kind)> CargoHazards = new();
@@ -1056,7 +1212,8 @@ public static class AutoViolationScanService
     /// <param name="motionRefGrid">Luma grid of the sample about 1/3 s earlier (motion thresholds are calibrated for that spacing).</param>
     /// <param name="prevGrid">Luma grid of the immediately preceding sample (camera shift for tracking); replaced by this frame's grid.</param>
     private static FrameObs AnalyzeFrame(byte[] bgra, int w, int h, double t,
-        IReadOnlyList<RoadObjectDetection> dets, IReadOnlyList<KoreanRoadDetection>? kr, float[]? motionRefGrid, ref float[]? prevGrid)
+        IReadOnlyList<RoadObjectDetection> dets, IReadOnlyList<KoreanRoadDetection>? kr, float[]? motionRefGrid, ref float[]? prevGrid,
+        float[]? prebuiltGrid = null, int prebuiltGw = 0, int prebuiltGh = 0)
     {
         var obs = new FrameObs { T = t };
         var exclude = new List<Int32Rect>();
@@ -1065,12 +1222,29 @@ public static class AutoViolationScanService
         {
             var n = new NormalizedRect(d.PixelBox.X / (double)w, d.PixelBox.Y / (double)h,
                 d.PixelBox.Width / (double)w, d.PixelBox.Height / (double)h);
-            if (d.IsVehicle) { obs.Vehicles.Add(n); exclude.Add(d.PixelBox); }
+            if (d.IsVehicle)
+            {
+                obs.Vehicles.Add(n);
+                obs.VehicleKinds.Add(d.ClassId);
+                obs.VehicleColors.Add(VehicleColorClassifier.Classify(bgra, w, h, d.PixelBox.X, d.PixelBox.Y, d.PixelBox.Width, d.PixelBox.Height));
+                exclude.Add(d.PixelBox);
+            }
             else if (d.IsPedestrian) { obs.Pedestrians.Add(n); exclude.Add(d.PixelBox); }
             else if (d.ClassId == 9) lights.Add(d);
         }
 
-        float[] grid = BuildLumaGrid(bgra, w, h, out int gw, out int gh);
+        int gw, gh;
+        float[] grid;
+        if (prebuiltGrid is not null)
+        {
+            grid = prebuiltGrid;
+            gw = prebuiltGw;
+            gh = prebuiltGh;
+        }
+        else
+        {
+            grid = BuildLumaGrid(bgra, w, h, out gw, out gh);
+        }
         if (motionRefGrid is not null && motionRefGrid.Length == grid.Length)
         {
             obs.Motion = GridMotion(motionRefGrid, grid, gw, gh, w, h, exclude);
@@ -3355,6 +3529,282 @@ public static class AutoViolationScanService
                 }
             }
             if (bestForTrack is not null) yield return bestForTrack;
+        }
+    }
+
+    /// <summary>
+    /// Rule #1 (other vehicle): while the camera car waits at a red light, a vehicle ahead drives off straight
+    /// through the junction (box moves up and shrinks) past the stop line. Right/left turns and cross traffic are
+    /// rejected by the lateral-motion limit; a red+arrow head is ignored (the arrow may apply to that lane).
+    /// </summary>
+    internal static IEnumerable<AutoViolationEvent> FindOtherVehicleRedLightEvents(List<FrameObs> f, List<Track> tracks)
+    {
+        foreach (Track tr in tracks)
+        {
+            var red = tr.Obs.Where(o => !o.Frame.SceneCut && !o.Frame.Moving &&
+                                        o.Frame.Signal is { State: TrafficSignalState.Red, ArrowWithRed: false } &&
+                                        o.Box.Width is >= 0.035 and <= 0.45 &&
+                                        o.Box.X + o.Box.Width * 0.5 is >= 0.25 and <= 0.75).ToList();
+            if (red.Count < 3) continue;
+            var (f0, b0) = red[0];
+            var (f1, b1) = red[^1];
+            double t0 = f0.T, t1 = f1.T;
+            if (t1 - t0 < 0.8 || t1 - t0 > 8.0 || CutBetween(f, t0, t1)) continue;
+            // The camera car must really be waiting and the signal head must be one stable head.
+            if (MovingFraction(f, t0, t1) > 0.25) continue;
+            var heads = red.Select(o => o.Frame.Signal!.CenterX).ToList();
+            if (heads.Max() - heads.Min() > 0.15) continue;
+            // No green on that head during the move (the car simply left on green).
+            if (f.Any(o => o.T >= t0 && o.T <= t1 && o.Signal is { State: TrafficSignalState.Green })) continue;
+
+            double by0 = b0.Y + b0.Height, by1 = b1.Y + b1.Height;
+            double cx0 = b0.X + b0.Width * 0.5, cx1 = b1.X + b1.Width * 0.5;
+            if (by0 - by1 < 0.05 || b1.Width > b0.Width * 0.78 || Math.Abs(cx1 - cx0) > 0.10) continue;
+            int forward = 0;
+            for (int k = 1; k < red.Count; k++)
+                if (red[k].Box.Y + red[k].Box.Height < red[k - 1].Box.Y + red[k - 1].Box.Height - 0.003) forward++;
+            if (forward < (red.Count - 1) * 0.6) continue;
+
+            Rect? stop = red.Select(o => o.Frame.StopLine).FirstOrDefault(s => s.HasValue);
+            bool crossedStop = stop is Rect sl && by0 >= sl.Y - 0.02 && by1 < sl.Y - 0.02;
+            // Without a stop line, only a car that started close (queued right ahead) counts.
+            if (stop is null && b0.Width < 0.08) continue;
+            if (stop is not null && !crossedStop) continue;
+
+            double conf = 0.44 + (crossedStop ? 0.14 : 0) + (red.Count >= 5 ? 0.06 : 0) + (b1.Width <= b0.Width * 0.6 ? 0.06 : 0);
+            var anchor = red[red.Count / 2];
+            yield return new AutoViolationEvent
+            {
+                Kind = AutoViolationKind.SignalViolation,
+                Subject = AutoViolationSubject.OtherVehicle,
+                StartMs = Ms(Math.Max(0, t0 - 0.5)),
+                EndMs = Ms(t1 + 1.0),
+                AnchorMs = Ms(anchor.Frame.T),
+                Confidence = Math.Clamp(conf, 0, 0.8),
+                LocalizedTitle = new ReviewCopy("신호위반 의심 (다른 차량, 적색 진행)", "Possible red-light violation (other vehicle)"),
+                LocalizedDetail = new ReviewCopy(
+                    $"촬영 차량이 적색 신호에 정지해 있는 동안({t0:0.0}초~{t1:0.0}초) 전방 차량이 정지선을 지나 교차로 안쪽으로 진행한 정황입니다. 해당 차로에 적용되는 신호(좌회전·우회전 허용 여부)와 긴급자동차 여부를 확인하세요.",
+                    $"While the camera car waited at a red light ({t0:0.0}s–{t1:0.0}s), a vehicle ahead drove past the stop line into the junction. Check which signal applies to that lane and whether it was an emergency vehicle."),
+                SignalBox = anchor.Frame.Signal!.Box,
+                StopLineBox = stop is Rect s2 ? new NormalizedRect(s2.X, s2.Y, s2.Width, s2.Height) : null,
+                VehicleBox = anchor.Box
+            };
+        }
+    }
+
+    /// <summary>x (0..1) of a lane segment at y = LaneRefY, or null for near-horizontal segments.</summary>
+    private static double? SegmentXAtRef((Point Start, Point End)? seg)
+    {
+        if (seg is not { } s) return null;
+        double dy = s.End.Y - s.Start.Y;
+        if (Math.Abs(dy) < 0.08) return null;
+        return s.Start.X + (s.End.X - s.Start.X) / dy * (LaneRefY - s.Start.Y);
+    }
+
+    /// <summary>
+    /// Rule #4 (camera car): a persistent solid white line slides gradually across the bottom-centre of the view,
+    /// i.e. the camera car itself changes lanes over a solid line.
+    /// </summary>
+    internal static IEnumerable<AutoViolationEvent> FindEgoSolidLineChangeEvents(List<FrameObs> f)
+    {
+        var xs = new double?[f.Count];
+        for (int i = 0; i < f.Count; i++)
+        {
+            if (f[i].SceneCut || SegmentXAtRef(f[i].SolidWhiteLane) is null) continue;
+            var win = new List<double>();
+            for (int k = Math.Max(0, i - 1); k <= Math.Min(f.Count - 1, i + 1); k++)
+                if (!f[k].SceneCut && SegmentXAtRef(f[k].SolidWhiteLane) is double v) win.Add(v);
+            if (win.Count >= 2) xs[i] = win.OrderBy(v => v).ElementAt(win.Count / 2);
+        }
+
+        double lastEnd = double.NegativeInfinity;
+        for (int a = 0; a < f.Count; a++)
+        {
+            if (xs[a] is not double xa || Math.Abs(xa - 0.5) < 0.14 || f[a].T <= lastEnd) continue;
+            int side = xa < 0.5 ? -1 : 1;
+            for (int b = a + 1; b < f.Count && f[b].T - f[a].T <= 4.0; b++)
+            {
+                if (xs[b] is not double xb) continue;
+                if (side * (xb - 0.5) > -0.06) continue;          // not yet clearly on the other side
+                double t0 = f[a].T, t1 = f[b].T;
+                if (CutBetween(f, t0, t1) || !IsGradual(xs, f, a, b)) break;
+                if (MovingFraction(f, t0, t1) < 0.7) break;
+                var around = f.Where(o => !o.SceneCut && o.T >= t0 - 1.0 && o.T <= t1 + 1.0).ToList();
+                double persist = around.Count == 0 ? 0 : around.Count(o => o.SolidWhiteLane is not null) / (double)around.Count;
+                if (persist < 0.6) break;
+                // A turn at a junction swings every line across the view: require no crosswalk/stop line nearby.
+                if (around.Count(o => o.Crosswalk is not null || o.StopLine.HasValue) >= 2) break;
+                // The yellow centre line (if seen) must not also sweep: that is the ego centre-line rule instead.
+                var yellow = around.Where(o => o.Lane is not null).Select(o => o.Lane!.BottomX).ToList();
+                if (yellow.Count >= 2 && yellow.Max() >= 0.47) break;
+
+                bool noChange = f.Count(o => o.NoLaneChangeLine && !o.SceneCut && o.T >= t0 - 4.0 && o.T <= t1 + 1.5) >= 1;
+                double conf = 0.46 + (noChange ? 0.15 : 0) + (persist >= 0.8 ? 0.06 : 0);
+                var anchorFrame = f[Enumerable.Range(a, b - a + 1).Where(k => xs[k].HasValue)
+                    .MinBy(k => Math.Abs(xs[k]!.Value - 0.5))];
+                (Point Start, Point End) line = anchorFrame.SolidWhiteLane ?? f[a].SolidWhiteLane!.Value;
+                bool carMovedRight = side > 0;   // line moved right->left under the car => the car moved right
+                ReviewCopy detail = new ReviewCopy(
+                    $"백색 실선이 차량 아래를 {(carMovedRight ? "오른쪽→왼쪽" : "왼쪽→오른쪽")}으로 지나가 촬영 차량이 {(carMovedRight ? "오른쪽" : "왼쪽")} 차로로 실선을 넘어 진로를 변경한 정황입니다({t0:0.0}초~{t1:0.0}초).",
+                    $"A solid white line passed under the car, so the camera car appears to change lanes to the {(carMovedRight ? "right" : "left")} across a solid line ({t0:0.0}s–{t1:0.0}s).");
+                if (noChange) detail += new ReviewCopy(" 진로변경제한선 노면 표시도 함께 관찰되었습니다.", " No-lane-change road markings were also detected.");
+                detail += new ReviewCopy(" 실선 여부와 진로변경 금지 구간인지 영상에서 확인하세요.", " Verify that the line is solid and lane changes are prohibited here.");
+                lastEnd = t1 + 2.0;
+                yield return new AutoViolationEvent
+                {
+                    Kind = AutoViolationKind.OvertakingViolation,
+                    Subject = AutoViolationSubject.RecordingVehicle,
+                    StartMs = Ms(Math.Max(0, t0 - 0.5)),
+                    EndMs = Ms(t1 + 1.0),
+                    AnchorMs = Ms(anchorFrame.T),
+                    Confidence = Math.Clamp(conf, 0, 0.82),
+                    LocalizedTitle = new ReviewCopy("실선 진로변경 의심 (촬영 차량)", "Possible solid-line lane change (camera car)"),
+                    LocalizedDetail = detail,
+                    LineNormalized = line
+                };
+                break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Rule #8 indirect cue (camera car): the lane line seen from the camera oscillates side to side
+    /// (>= 3 reversals within ~8 s) without a lane change. Never concludes drunk/drowsy driving.
+    /// </summary>
+    internal static IEnumerable<AutoViolationEvent> FindEgoWeavingEvents(List<FrameObs> f)
+    {
+        var xs = new double?[f.Count];
+        for (int i = 0; i < f.Count; i++)
+        {
+            if (f[i].SceneCut) continue;
+            var win = new List<double>();
+            for (int k = Math.Max(0, i - 1); k <= Math.Min(f.Count - 1, i + 1); k++)
+                if (!f[k].SceneCut && f[k].Lane is { } l) win.Add(l.BottomX);
+            if (f[i].Lane is not null && win.Count >= 2) xs[i] = win.OrderBy(v => v).ElementAt(win.Count / 2);
+        }
+
+        double lastEnd = double.NegativeInfinity;
+        for (int a = 0; a < f.Count; a++)
+        {
+            if (xs[a] is null || f[a].T <= lastEnd) continue;
+            int b = a;
+            while (b + 1 < f.Count && f[b + 1].T - f[a].T <= 8.0) b++;
+            double t0 = f[a].T, t1 = f[b].T;
+            if (t1 - t0 < 3.0) continue;
+            var idx = Enumerable.Range(a, b - a + 1).Where(k => xs[k].HasValue).ToList();
+            int span = b - a + 1;
+            if (idx.Count < 8 || idx.Count < span * 0.8) continue;
+            if (CutBetween(f, t0, t1) || MovingFraction(f, t0, t1) < 0.8) continue;
+            var vals = idx.Select(k => xs[k]!.Value).ToList();
+            if (vals.Max() >= 0.45) continue;                     // crossing the centre line: separate rule
+            // Hough jitter jumps 0.05-0.10 between samples; a real sway moves the line smoothly.
+            bool smooth = true;
+            for (int n = 1; n < idx.Count && smooth; n++)
+                smooth = f[idx[n]].T - f[idx[n - 1]].T <= 0.8 && Math.Abs(vals[n] - vals[n - 1]) <= 0.07;
+            if (!smooth) continue;
+
+            double meanT = idx.Average(k => f[k].T), meanX = vals.Average();
+            double num = 0, den = 0;
+            for (int n = 0; n < idx.Count; n++) { double dt = f[idx[n]].T - meanT; num += dt * (vals[n] - meanX); den += dt * dt; }
+            double slope = den > 1e-6 ? num / den : 0;
+            var det = idx.Select((k, n) => vals[n] - (meanX + slope * (f[k].T - meanT))).ToList();
+            double p2p = det.Max() - det.Min();
+            if (p2p < 0.12 || p2p > 0.35) continue;
+
+            // Count direction reversals; each leg must last at least two samples (no single-sample flips).
+            const double hysteresis = 0.06;
+            int reversals = 0, lastDir = 0, legStart = 0;
+            double anchorLat = det[0];
+            for (int n = 1; n < det.Count; n++)
+            {
+                double diff = det[n] - anchorLat;
+                if (Math.Abs(diff) < hysteresis) continue;
+                int dir = diff > 0 ? 1 : -1;
+                if (lastDir != 0 && dir != lastDir)
+                {
+                    if (n - legStart < 2) { reversals = -99; break; }
+                    reversals++;
+                    legStart = n;
+                }
+                else if (lastDir == 0) legStart = n;
+                lastDir = dir;
+                anchorLat = det[n];
+            }
+            if (reversals < 3) continue;
+
+            lastEnd = t1;
+            double conf = Math.Clamp(0.40 + Math.Min(0.15, (reversals - 3) * 0.05) + (p2p >= 0.12 ? 0.08 : 0), 0, 0.7);
+            var mid = f[idx[idx.Count / 2]];
+            yield return new AutoViolationEvent
+            {
+                Kind = AutoViolationKind.IrregularWeaving,
+                Subject = AutoViolationSubject.RecordingVehicle,
+                StartMs = Ms(t0),
+                EndMs = Ms(t1 + 0.5),
+                AnchorMs = Ms(mid.T),
+                Confidence = conf,
+                LocalizedTitle = new ReviewCopy($"반복 사행 주행 참고 (촬영 차량, {reversals}회)", $"Repeated weaving reference (camera car, {reversals} reversals)"),
+                LocalizedDetail = new ReviewCopy(
+                    $"[간접 행동 정황] 황색 중앙선 기준으로 촬영 차량이 차로 안에서 좌우로 {reversals}회 반복 흔들린(진폭 {p2p * 100:0.0}%) 정황입니다. 영상만으로 음주·졸음 여부를 단정할 수 없습니다.",
+                    $"[Indirect behavioral cue] Relative to the yellow centre line, the camera car swayed {reversals} times within its lane (amplitude {p2p * 100:0.0}%). Video alone cannot prove drunk or drowsy driving."),
+                LineNormalized = mid.Lane is { } ml ? (new Point(ml.XAt(ml.TopY), ml.TopY), new Point(ml.BottomX, LaneRefY)) : null
+            };
+        }
+    }
+
+    /// <summary>
+    /// Rule #11 (camera car): inside a school zone (AI school-zone marking, or red paving seen repeatedly) a
+    /// pedestrian stands close in the car's path away from a crosswalk (the crosswalk rule covers those) and the
+    /// car keeps going without slowing. Child age and injury are for the reviewer to confirm.
+    /// </summary>
+    internal static IEnumerable<AutoViolationEvent> FindSchoolZonePedestrianEvents(List<FrameObs> f)
+    {
+        bool MarkingAt(double t) => f.Count(o => o.SchoolZoneMarking && !o.SceneCut && o.T >= t - 20 && o.T <= t + 2) >= 2;
+        bool RedAt(double t) => f.Count(o => o.RedSurface && !o.SceneCut && o.T >= t - 10 && o.T <= t + 2) >= 3;
+        static NormalizedRect? InPath(FrameObs o) => o.Pedestrians
+            .Where(p => p.Y + p.Height >= 0.62 && p.Height >= 0.10 && p.X + p.Width * 0.5 is >= 0.28 and <= 0.72)
+            .OrderByDescending(p => p.Height).Cast<NormalizedRect?>().FirstOrDefault();
+
+        var hits = f.Where(o => !o.SceneCut && o.Crosswalk is null && InPath(o) is not null).ToList();
+        int i = 0;
+        while (i < hits.Count)
+        {
+            int j = i;
+            while (j + 1 < hits.Count && hits[j + 1].T - hits[j].T <= 1.0) j++;
+            double t0 = hits[i].T, t1 = hits[j].T;
+            int count = j - i + 1;
+            i = j + 1;
+            if (count < 2 || CutBetween(f, t0 - 1.0, t1 + 0.5)) continue;
+            bool marking = MarkingAt(t0);
+            if (!marking && !RedAt(t0)) continue;
+            if (MovingFraction(f, t0 - 1.0, t1 + 0.5) < 0.9) continue;      // the car slowed or stopped
+            var speeds = f.Where(o => o.T >= t0 - 1.0 && o.T <= t1 + 0.5 && o.SpeedKmh.HasValue).Select(o => o.SpeedKmh!.Value).ToList();
+            if (speeds.Count > 0 && speeds.Min() < 15) continue;             // crawling past is not the target
+            int? maxSpeed = speeds.Count > 0 ? speeds.Max() : null;
+
+            FrameObs anchor = hits.Skip(i - count).Take(count).MaxBy(o => InPath(o)!.Value.Height)!;
+            double conf = 0.40 + (marking ? 0.10 : 0) + (maxSpeed > 30 ? 0.10 : 0) + (count >= 3 ? 0.05 : 0);
+            ReviewCopy detail = new ReviewCopy(
+                $"{(marking ? "어린이보호구역 노면 표시가 확인된" : "적색 노면이 반복해서 보이는")} 구간에서 진행 경로 가까이에 보행자가 있었으나({t0:0.0}초~{t1:0.0}초) 촬영 차량이 감속·정지 없이 지나간 정황입니다",
+                $"In a stretch with {(marking ? "school-zone road markings" : "repeated red paving")}, a pedestrian was close to the car's path ({t0:0.0}s–{t1:0.0}s) and the camera car went on without slowing or stopping");
+            detail += maxSpeed is int ms
+                ? new ReviewCopy($" (화면 속도 최고 {ms} km/h).", $" (on-screen speed up to {ms} km/h).")
+                : new ReviewCopy(".", ".");
+            detail += new ReviewCopy(" 어린이보호구역 안전운전의무(12대 중과실) 해당 여부와 보행자가 어린이인지, 보호구역 표지판을 확인하세요.",
+                " Check whether the school-zone safe driving duty (a major offense) applies, whether the pedestrian is a child, and the zone signs.");
+            yield return new AutoViolationEvent
+            {
+                Kind = AutoViolationKind.SchoolZonePedestrian,
+                Subject = AutoViolationSubject.RecordingVehicle,
+                StartMs = Ms(Math.Max(0, t0 - 1.5)),
+                EndMs = Ms(t1 + 1.0),
+                AnchorMs = Ms(anchor.T),
+                Confidence = Math.Clamp(conf, 0, 0.72),
+                LocalizedTitle = new ReviewCopy("어린이보호구역 보행자 근접 통과 의심", "Possible unsafe pass by a pedestrian in a school zone"),
+                LocalizedDetail = detail,
+                PedestrianBox = InPath(anchor),
+                HasPossibleSchoolZoneContext = true
+            };
         }
     }
 

@@ -55,6 +55,7 @@ internal static class AppSnapshot
                 vm.ActivateChannelCommand.Execute(vm.Channels[1]);
                 await VerifyScanAsync(vm, "CH 2", 1);
                 Console.WriteLine("PASS: switching cameras updates the app's analysis channel and cancels the displaced scan.");
+                VerifyObjectSearchUi(main, vm);
                 VerifyOverlappingReviewMarkers();
                 if (FFmpegPrecisionEngine.IsAvailable && VlcCompatibilityEngine.IsAvailable)
                     await VerifyEngineSelectionAsync(clip);
@@ -149,6 +150,38 @@ internal static class AppSnapshot
         if (vm.AutoViolationStatusText != $"{channel} · 없음" ||
             scan is null || !scan.Contains($"stream={ordinal} frames=6 ", StringComparison.Ordinal))
             throw new InvalidOperationException($"The app did not finish {channel}: {vm.AutoViolationStatusText}; {scan}");
+    }
+
+    private static void VerifyObjectSearchUi(Window main, MainViewModel vm)
+    {
+        if (!vm.HasObjectIndex)
+        {
+            Console.WriteLine("INFO: object search skipped (the scan found no indexable objects in this clip).");
+            return;
+        }
+        var box = (System.Windows.Controls.TextBox)main.FindName("ObjectSearchBox");
+        var list = (System.Windows.Controls.ListBox)main.FindName("ObjectSuggestList");
+        if (box is null || list is null) throw new InvalidOperationException("Object search box is missing from the review panel.");
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        string[] queries = ["차", "ㅊ", "car", "사람", "신호", "트", "횡단"];
+        var found = new List<string>();
+        foreach (string q in queries)
+        {
+            box.Text = q;
+            if (list.Items.Count > 0) found.Add($"{q}→{((FreedomToVideo.Forensics.ObjectSuggestion)list.Items[0]).DisplayText}");
+        }
+        double perQueryMs = sw.Elapsed.TotalMilliseconds / queries.Length;
+        if (found.Count == 0) throw new InvalidOperationException("Object search: the index has objects but no query produced a suggestion.");
+        string first = found[0].Split('→')[0];
+        box.Text = first;
+        var pick = (FreedomToVideo.Forensics.ObjectSuggestion)list.Items[0];
+        vm.AcceptObjectSuggestion(pick);
+        if (!vm.HasObjectSearchResults || vm.SelectedObjectOccurrence is null || vm.ObjectSearchResults.Count != pick.Occurrences.Count)
+            throw new InvalidOperationException("Object search: accepting a suggestion did not list and select its appearances.");
+        vm.StepObjectOccurrence(1);
+        Console.WriteLine($"PASS: object search autocomplete ({perQueryMs:0.0} ms/query): {string.Join(" | ", found)}");
+        vm.ClearObjectSearch();
+        if (vm.HasObjectSearchResults) throw new InvalidOperationException("Object search: clear did not reset the results.");
     }
 
     private static void VerifyOverlappingReviewMarkers()
@@ -265,6 +298,7 @@ internal static class AppSnapshot
                 foreach (AutoViolationEvent e in vm.AutoViolationEvents)
                     Console.WriteLine($"  {e.AnchorMs / 1000.0:0.0}s {e.Confidence:0.00} {e.Title}");
                 SaveWindowPng(main, outPrefix + "_done.png");
+                VerifyObjectSearchUi(main, vm);
 
                 AutoViolationEvent? target = vm.AutoViolationEvents.FirstOrDefault(e => e.Kind == AutoViolationKind.SignalViolation)
                                              ?? vm.AutoViolationEvents.FirstOrDefault();

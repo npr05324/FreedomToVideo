@@ -312,6 +312,7 @@ public sealed partial class MainViewModel
         CancelAndDispose(ref _autoViolationCts);
         AutoViolationEvents = Array.Empty<AutoViolationEvent>();
         AutoSpeedSamples = Array.Empty<SpeedSample>();
+        SetObjectIndex(null, 0, 0);
         SetAutoViolationProgress(-1);
     }
 
@@ -335,6 +336,7 @@ public sealed partial class MainViewModel
             }).ToArray();
         AutoSpeedSamples = result.SpeedSamples.Select(s => s with { TimeMs = s.TimeMs - offset })
             .Where(s => s.TimeMs >= 0 && s.TimeMs <= timelineDuration).ToArray();
+        SetObjectIndex(result.Objects, offset, timelineDuration);
         SetAutoViolationProgress(-1, AutoViolationEvents.Count == 0 ? "L.UiReviewNoCandidates" : null);
         AppLog.Info($"Auto violation scan: stream={ordinal} frames={result.FramesAnalyzed} fps={result.SampleFps} " +
                     $"events={result.Events.Count} detector={result.DetectorAvailable} {result.ProcessingSec:0.0}s");

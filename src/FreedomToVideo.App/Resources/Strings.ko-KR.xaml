@@ -534,6 +534,10 @@
     <sys:String x:Key="L.NavReview">검토할 구간</sys:String>
     <sys:String x:Key="L.ReviewOpen">상세 검토</sys:String>
     <sys:String x:Key="L.ReviewSetRange">A–B로 설정</sys:String>
+    <sys:String x:Key="L.ObjectSearchClear">검색 지우기</sys:String>
+    <sys:String x:Key="L.ObjectSearchSuggestions">영상 속 개체 자동완성</sys:String>
+    <sys:String x:Key="L.ObjectSearchPrev">이전 등장 위치</sys:String>
+    <sys:String x:Key="L.ObjectSearchNext">다음 등장 위치</sys:String>
     <sys:String x:Key="L.ReviewPrev">이전 검토 후보</sys:String>
     <sys:String x:Key="L.ReviewNext">다음 검토 후보</sys:String>
     <sys:String x:Key="L.ReviewFilterLabel">유형별 검토 후보 필터</sys:String>

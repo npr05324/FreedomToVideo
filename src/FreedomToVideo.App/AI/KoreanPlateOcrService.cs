@@ -531,14 +531,27 @@ public sealed class KoreanPlateOcrService : IDisposable
         float[] data = ArrayPool<float>.Shared.Rent(3 * plane);
         try
         {
-            Array.Clear(data, 0, 3 * plane); // 0.0 == normalized mid-gray padding
-
+            Span<(int Off0, int Off1, float Wx)> xMap = stackalloc (int, int, float)[scaledW];
             float invScaleX = w / (float)scaledW;
             float invScaleY = h / (float)ModelInputHeight;
+            for (int x = 0; x < scaledW; x++)
+            {
+                float sxf = (x + 0.5f) * invScaleX - 0.5f;
+                int x0 = Math.Clamp((int)MathF.Floor(sxf), 0, w - 1);
+                int x1 = Math.Clamp(x0 + 1, 0, w - 1);
+                xMap[x] = (x0 * 4, x1 * 4, Math.Clamp(sxf - x0, 0f, 1f));
+            }
+
+            Span<float> ch0 = data.AsSpan(0, plane);
+            Span<float> ch1 = data.AsSpan(plane, plane);
+            Span<float> ch2 = data.AsSpan(plane * 2, plane);
+            int rightPad = paddedW - scaledW;
+            const float inv1275 = 1f / 127.5f;
+
             for (int y = 0; y < ModelInputHeight; y++)
             {
                 float syf = (y + 0.5f) * invScaleY - 0.5f;
-                int y0 = Math.Clamp((int)Math.Floor(syf), 0, h - 1);
+                int y0 = Math.Clamp((int)MathF.Floor(syf), 0, h - 1);
                 int y1 = Math.Clamp(y0 + 1, 0, h - 1);
                 float wy = Math.Clamp(syf - y0, 0f, 1f);
                 int row0 = y0 * stride;
@@ -547,92 +560,97 @@ public sealed class KoreanPlateOcrService : IDisposable
 
                 for (int x = 0; x < scaledW; x++)
                 {
-                    float sxf = (x + 0.5f) * invScaleX - 0.5f;
-                    int x0 = Math.Clamp((int)Math.Floor(sxf), 0, w - 1);
-                    int x1 = Math.Clamp(x0 + 1, 0, w - 1);
-                    float wx = Math.Clamp(sxf - x0, 0f, 1f);
+                    var (ox0, ox1, wx) = xMap[x];
+                    int i00 = row0 + ox0;
+                    int i10 = row0 + ox1;
+                    int i01 = row1 + ox0;
+                    int i11 = row1 + ox1;
 
-                    int i00 = row0 + x0 * 4;
-                    int i10 = row0 + x1 * 4;
-                    int i01 = row1 + x0 * 4;
-                    int i11 = row1 + x1 * 4;
-
-                    float b = Bilinear(bgra[i00], bgra[i10], bgra[i01], bgra[i11], wx, wy) / 255f;
-                    float g = Bilinear(bgra[i00 + 1], bgra[i10 + 1], bgra[i01 + 1], bgra[i11 + 1], wx, wy) / 255f;
-                    float r = Bilinear(bgra[i00 + 2], bgra[i10 + 2], bgra[i01 + 2], bgra[i11 + 2], wx, wy) / 255f;
+                    float b = Bilinear(bgra[i00], bgra[i10], bgra[i01], bgra[i11], wx, wy) * inv1275 - 1f;
+                    float g = Bilinear(bgra[i00 + 1], bgra[i10 + 1], bgra[i01 + 1], bgra[i11 + 1], wx, wy) * inv1275 - 1f;
+                    float r = Bilinear(bgra[i00 + 2], bgra[i10 + 2], bgra[i01 + 2], bgra[i11 + 2], wx, wy) * inv1275 - 1f;
 
                     if (invert)
                     {
-                        b = 1f - b;
-                        g = 1f - g;
-                        r = 1f - r;
+                        b = -b;
+                        g = -g;
+                        r = -r;
                     }
 
                     int dst = dstRow + x;
-                    data[dst] = (b - 0.5f) / 0.5f;
-                    data[plane + dst] = (g - 0.5f) / 0.5f;
-                    data[plane * 2 + dst] = (r - 0.5f) / 0.5f;
+                    ch0[dst] = b;
+                    ch1[dst] = g;
+                    ch2[dst] = r;
+                }
+                if (rightPad > 0)
+                {
+                    // 0.0 == normalized mid-gray padding
+                    ch0.Slice(dstRow + scaledW, rightPad).Clear();
+                    ch1.Slice(dstRow + scaledW, rightPad).Clear();
+                    ch2.Slice(dstRow + scaledW, rightPad).Clear();
                 }
             }
 
             var tensor = new DenseTensor<float>(data.AsMemory(0, 3 * plane), new[] { 1, 3, ModelInputHeight, paddedW });
-            int seqLen;
-            int numClasses;
-            float[] flatOut;
             lock (_runLock)
             {
                 if (_disposed) return (string.Empty, 0f);
                 InferenceSession activeSession = _session ?? session;
                 using var results = activeSession.Run(new[] { NamedOnnxValue.CreateFromTensor(_inputName, tensor) });
                 Tensor<float> outTensor = results.First().AsTensor<float>();
-                seqLen = outTensor.Dimensions[1];
-                numClasses = outTensor.Dimensions[2];
-                flatOut = outTensor.ToArray();
+                int seqLen = outTensor.Dimensions[1];
+                int numClasses = outTensor.Dimensions[2];
+                if (outTensor is DenseTensor<float> denseOut && outTensor.Strides[1] == numClasses && outTensor.Strides[2] == 1)
+                    return DecodeCtcSequence(denseOut.Buffer.Span, seqLen, numClasses);
+                return DecodeCtcSequence(outTensor.ToArray(), seqLen, numClasses);
             }
-
-            var sb = new StringBuilder();
-            int prevIdx = -1;
-            double probSum = 0;
-            int charCount = 0;
-
-            for (int t = 0; t < seqLen; t++)
-            {
-                int rowBase = t * numClasses;
-                int bestIdx = 0;
-                float bestProb = flatOut[rowBase];
-                for (int c = 1; c < numClasses; c++)
-                {
-                    float p = flatOut[rowBase + c];
-                    if (p > bestProb)
-                    {
-                        bestProb = p;
-                        bestIdx = c;
-                    }
-                }
-
-                if (bestIdx != 0 && bestIdx != prevIdx && bestIdx < _vocab.Length)
-                {
-                    string tok = _vocab[bestIdx];
-                    if (!string.IsNullOrEmpty(tok))
-                    {
-                        sb.Append(tok);
-                        if (tok != " ")
-                        {
-                            probSum += bestProb;
-                            charCount++;
-                        }
-                    }
-                }
-                prevIdx = bestIdx;
-            }
-
-            float avg = charCount > 0 ? (float)(probSum / charCount) : 0f;
-            return (sb.ToString().Trim(), avg);
         }
         finally
         {
             ArrayPool<float>.Shared.Return(data);
         }
+    }
+
+    private (string Text, float Confidence) DecodeCtcSequence(ReadOnlySpan<float> flatOut, int seqLen, int numClasses)
+    {
+        var sb = new StringBuilder();
+        int prevIdx = -1;
+        double probSum = 0;
+        int charCount = 0;
+
+        for (int t = 0; t < seqLen; t++)
+        {
+            int rowBase = t * numClasses;
+            int bestIdx = 0;
+            float bestProb = flatOut[rowBase];
+            for (int c = 1; c < numClasses; c++)
+            {
+                float p = flatOut[rowBase + c];
+                if (p > bestProb)
+                {
+                    bestProb = p;
+                    bestIdx = c;
+                }
+            }
+
+            if (bestIdx != 0 && bestIdx != prevIdx && bestIdx < _vocab.Length)
+            {
+                string tok = _vocab[bestIdx];
+                if (!string.IsNullOrEmpty(tok))
+                {
+                    sb.Append(tok);
+                    if (tok != " ")
+                    {
+                        probSum += bestProb;
+                        charCount++;
+                    }
+                }
+            }
+            prevIdx = bestIdx;
+        }
+
+        float avg = charCount > 0 ? (float)(probSum / charCount) : 0f;
+        return (sb.ToString().Trim(), avg);
     }
 
     private static int CountPlateSymbols(string? text)
@@ -993,12 +1011,26 @@ public sealed class KoreanPlateOcrService : IDisposable
 
     private static byte[] CreateContrastNormalizedBgra(byte[] src, int w, int h, int stride)
     {
-        int[] hist = new int[256];
-        int total = w * h;
-        for (int y = 0; y < h; y++)
+        byte[] dst = new byte[w * h * 4];
+        CreateContrastNormalizedRegion(src, w, h, stride, 0, 0, w, h, dst);
+        return dst;
+    }
+
+    private static void CreateContrastNormalizedRegion(
+        byte[] src, int sw, int sh, int stride,
+        int rx, int ry, int cw, int ch, byte[] dst)
+    {
+        rx = Math.Clamp(rx, 0, Math.Max(0, sw - 1));
+        ry = Math.Clamp(ry, 0, Math.Max(0, sh - 1));
+        cw = Math.Clamp(cw, 1, sw - rx);
+        ch = Math.Clamp(ch, 1, sh - ry);
+
+        Span<int> hist = stackalloc int[256];
+        int total = cw * ch;
+        for (int y = 0; y < ch; y++)
         {
-            int row = y * stride;
-            for (int x = 0; x < w; x++)
+            int row = (ry + y) * stride + rx * 4;
+            for (int x = 0; x < cw; x++)
             {
                 int i = row + x * 4;
                 int luma = Math.Clamp((src[i + 2] * 77 + src[i + 1] * 150 + src[i] * 29) >> 8, 0, 255);
@@ -1013,22 +1045,26 @@ public sealed class KoreanPlateOcrService : IDisposable
         acc = 0;
         for (int k = 0; k < 256; k++) { acc += hist[k]; if (acc >= hiCut) { hi = k; break; } }
 
-        byte[] dst = new byte[w * h * 4];
         double span = Math.Max(16, hi - lo);
-        for (int y = 0; y < h; y++)
+        Span<byte> lut = stackalloc byte[256];
+        for (int v = 0; v < 256; v++)
+            lut[v] = (byte)Math.Clamp((int)Math.Round((v - lo) * 255.0 / span), 0, 255);
+
+        int dstRowBytes = cw * 4;
+        for (int y = 0; y < ch; y++)
         {
-            int sRow = y * stride;
-            int dRow = y * w * 4;
-            for (int x = 0; x < w; x++)
+            int sRow = (ry + y) * stride + rx * 4;
+            int dRow = y * dstRowBytes;
+            for (int x = 0; x < cw; x++)
             {
                 int si = sRow + x * 4;
                 int di = dRow + x * 4;
-                for (int c = 0; c < 3; c++)
-                    dst[di + c] = (byte)Math.Clamp((int)Math.Round((src[si + c] - lo) * 255.0 / span), 0, 255);
+                dst[di] = lut[src[si]];
+                dst[di + 1] = lut[src[si + 1]];
+                dst[di + 2] = lut[src[si + 2]];
                 dst[di + 3] = 255;
             }
         }
-        return dst;
     }
 
     private static byte[] CreateRedChannelContrastBgra(byte[] src, int w, int h, int stride)
@@ -1187,55 +1223,158 @@ public sealed class KoreanPlateOcrService : IDisposable
     /// Reads the speed the dashcam burned into the picture. Synchronous (call off the UI thread). With a preferred
     /// strip only that strip is tried, so a scan can lock onto the OSD position after the first hit.
     /// </summary>
-    public OsdSpeedRead ReadOsdSpeed(byte[] bgra, int w, int h, int preferredStripIndex = -1, bool? preferredInvert = null)
+    public OsdSpeedRead ReadOsdSpeed(byte[] bgra, int w, int h, int preferredStripIndex = -1, bool? preferredInvert = null) =>
+        ReadOsdSpeed(bgra, w, h, preferredStripIndex, preferredInvert, -1, out _);
+
+    internal OsdSpeedRead ReadOsdSpeed(
+        byte[] bgra, int w, int h, int preferredStripIndex, bool? preferredInvert, int preferredChunkX, out int hitChunkX)
     {
+        hitChunkX = -1;
         if (bgra is null || w < 64 || h < 48) return default;
         InferenceSession? session = GetOrCreateSession();
         if (session is null || _vocab.Length == 0) return default;
         int stride = w * 4;
         if (preferredStripIndex >= 0 && preferredStripIndex < OsdSpeedStrips.Length && preferredInvert.HasValue)
-            return TryReadOsdSpeedStrip(session, bgra, w, h, stride, preferredStripIndex, preferredInvert.Value);
-
-        foreach (bool inv in new[] { true, false })
         {
-            for (int i = 0; i < OsdSpeedStrips.Length; i++)
-            {
-                OsdSpeedRead hit = TryReadOsdSpeedStrip(session, bgra, w, h, stride, i, inv);
-                if (hit.Found) return hit;
-            }
+            var box = FindSpeedStripTextLine(bgra, w, h, stride, preferredStripIndex);
+            return box.Found
+                ? TryReadOsdSpeedStrip(session, bgra, w, h, stride, preferredStripIndex, preferredInvert.Value, box,
+                    normalizedCrops: null, recognizedCrops: null, preferredChunkX: preferredChunkX, hitChunkX: out hitChunkX)
+                : default;
         }
-        return default;
+
+        var stripBoxes = new (bool Found, int Tx, int Ty, int Tw, int Th)[OsdSpeedStrips.Length];
+        for (int i = 0; i < OsdSpeedStrips.Length; i++)
+            stripBoxes[i] = FindSpeedStripTextLine(bgra, w, h, stride, i);
+
+        // Overlapping strips and opposite polarities share the same normalized contrast crop and OCR calls.
+        var normalizedCrops = new Dictionary<(int X, int Y, int Width, int Height), byte[]>();
+        var recognizedCrops = new Dictionary<(int X, int Y, int Width, int Height, bool Invert), (string Text, float Confidence)>();
+        try
+        {
+            foreach (bool inv in new[] { true, false })
+            {
+                for (int i = 0; i < OsdSpeedStrips.Length; i++)
+                {
+                    if (!stripBoxes[i].Found) continue;
+                    OsdSpeedRead hit = TryReadOsdSpeedStrip(session, bgra, w, h, stride, i, inv, stripBoxes[i],
+                        normalizedCrops, recognizedCrops, preferredChunkX: -1, hitChunkX: out hitChunkX);
+                    if (hit.Found) return hit;
+                }
+            }
+            return default;
+        }
+        finally
+        {
+            foreach (byte[] rented in normalizedCrops.Values)
+                ArrayPool<byte>.Shared.Return(rented);
+        }
     }
 
-    private OsdSpeedRead TryReadOsdSpeedStrip(InferenceSession session, byte[] bgra, int w, int h, int stride, int stripIdx, bool invert)
+    private static (bool Found, int Tx, int Ty, int Tw, int Th) FindSpeedStripTextLine(
+        byte[] bgra, int w, int h, int stride, int stripIdx)
     {
         var (x0r, x1r, y0r, y1r) = OsdSpeedStrips[stripIdx];
         int rx = Math.Clamp((int)Math.Round(w * x0r), 0, Math.Max(0, w - 32));
         int rw = Math.Clamp((int)Math.Round(w * x1r) - rx, 32, w - rx);
         int ry = Math.Clamp((int)Math.Round(h * y0r), 0, Math.Max(0, h - 14));
         int rh = Math.Clamp((int)Math.Round(h * y1r) - ry, 14, h - ry);
-        if (!FindTextLine(bgra, stride, rx, ry, rw, rh, out int tx, out int ty, out int tw, out int th)) return default;
+        return FindTextLine(bgra, stride, rx, ry, rw, rh, out int tx, out int ty, out int tw, out int th)
+            ? (true, tx, ty, tw, th)
+            : default;
+    }
 
+    private OsdSpeedRead TryReadOsdSpeedStrip(InferenceSession session, byte[] bgra, int w, int h, int stride,
+        int stripIdx, bool invert, (bool Found, int Tx, int Ty, int Tw, int Th) box,
+        Dictionary<(int X, int Y, int Width, int Height), byte[]>? normalizedCrops,
+        Dictionary<(int X, int Y, int Width, int Height, bool Invert), (string Text, float Confidence)>? recognizedCrops,
+        int preferredChunkX,
+        out int hitChunkX)
+    {
+        hitChunkX = -1;
+        var (_, tx, ty, tw, th) = box;
         // A full-width status line is ~50x wider than tall; squeezing it into the recognizer's 640 px input
         // shrinks the glyphs below what it can read. Read overlapping chunks (~14x height) instead.
         int chunk = Math.Max(th * 14, 64);
         int step = Math.Max(1, chunk * 2 / 3);
+        int skippedX = -1;
+        if (preferredChunkX >= tx && preferredChunkX < tx + tw)
+        {
+            int cw = Math.Min(chunk, tx + tw - preferredChunkX);
+            if (cw >= th * 3 || preferredChunkX == tx)
+            {
+                skippedX = preferredChunkX;
+                OsdSpeedRead fast = EvalChunk(preferredChunkX, cw);
+                if (fast.Found)
+                {
+                    hitChunkX = preferredChunkX;
+                    return fast;
+                }
+            }
+        }
         for (int cx = tx; ; cx += step)
         {
             int cw = Math.Min(chunk, tx + tw - cx);
             if (cw < th * 3 && cx > tx) break;
-            byte[] crop = CropRegion(bgra, w, h, stride, cx, ty, cw, th);
-            byte[] norm = CreateContrastNormalizedBgra(crop, cw, th, cw * 4);
-            var (raw, conf) = RunSingleLineOcr(session, norm, cw, th, cw * 4, invert);
+            if (cx != skippedX)
+            {
+                OsdSpeedRead hit = EvalChunk(cx, cw);
+                if (hit.Found)
+                {
+                    hitChunkX = cx;
+                    return hit;
+                }
+            }
+            if (cx + cw >= tx + tw) break;
+        }
+        return default;
+
+        OsdSpeedRead EvalChunk(int cx, int cw)
+        {
+            var key = (cx, ty, cw, th, invert);
+            if (recognizedCrops is null || !recognizedCrops.TryGetValue(key, out var recognition))
+            {
+                var cropKey = (cx, ty, cw, th);
+                byte[]? rentedNorm = null;
+                byte[] norm;
+                if (normalizedCrops is not null && normalizedCrops.TryGetValue(cropKey, out var cachedNorm))
+                {
+                    norm = cachedNorm;
+                }
+                else
+                {
+                    rentedNorm = ArrayPool<byte>.Shared.Rent(cw * th * 4);
+                    CreateContrastNormalizedRegion(bgra, w, h, stride, cx, ty, cw, th, rentedNorm);
+                    if (normalizedCrops is not null)
+                    {
+                        normalizedCrops.Add(cropKey, rentedNorm);
+                        norm = rentedNorm;
+                        rentedNorm = null;
+                    }
+                    else
+                    {
+                        norm = rentedNorm;
+                    }
+                }
+                try
+                {
+                    recognition = RunSingleLineOcr(session, norm, cw, th, cw * 4, invert);
+                }
+                finally
+                {
+                    if (rentedNorm is not null) ArrayPool<byte>.Shared.Return(rentedNorm);
+                }
+                recognizedCrops?.Add(key, recognition);
+            }
+            var (raw, conf) = recognition;
             OsdDebugTrace?.Invoke($"strip {stripIdx} inv={invert} [{cx},{ty},{cw},{th}] conf={conf:0.00} '{raw}'");
             if (!string.IsNullOrWhiteSpace(raw) && conf >= 0.40f)
             {
                 OsdSpeedRead hit = ParseOsdSpeed(raw, conf, stripIdx, invert);
                 if (hit.Found) return hit;
             }
-            if (cx + cw >= tx + tw) break;
+            return default;
         }
-        return default;
     }
 
     /// <summary>Test hook: receives the raw text of every OSD speed OCR attempt.</summary>

@@ -89,7 +89,9 @@ C# WPF (.NET 10)로 작성된 Windows 데스크톱 미디어 분석 애플리케
 - **열기 전 분석 선택**: 영상을 열기 전에 길이·프레임·가속기 기준으로 예상 소요 시간을 계산해 보여 주며, **분석 후 영상 열기** / **분석 없이 바로 열기**를 고를 수 있습니다.
 - **시각 분석 가능한 12대 중과실 자동 탐색**:
   - **직접 탐지(10종)**: 신호위반, 중앙선 침범, 속도위반(+20km/h 참고), 앞지르기·끼어들기 위반, 철길건널목 통과 위반, 횡단보도 보행자 보호의무 위반, 보도 침범, 개문 발차(승객 추락방지), 어린이보호구역 안전운전의무 위반, 화물 적재불량·낙하물
-  - **간접 참고(1종) 및 충격 감지**: 음주·약물 운전 자체는 영상만으로 판별할 수 없어 급격한 지그재그 **사행 주행(참고)** 후보로 표시하며, 급격한 큰 소리+화면 충격은 **충격 의심** 후보로 함께 탐지합니다. (무면허 운전은 영상 판별 불가)
+  - **촬영 차량·다른 차량 양방향 검토**: 신호위반(적색 정지 중 앞차 진행 포함)·중앙선 침범·실선 진로변경·철길건널목·보도 침범은 촬영 차량과 다른 차량을 구분해 표시하고, 어린이보호구역은 과속과 **보행자 근접 무감속 통과**를 각각 후보로 올립니다.
+  - **영상 속 개체 검색(자동완성)**: 타임라인 분석이 이미 찾아낸 차량(종류·색상)·보행자·신호·횡단보도·정지선·표지(제한속도 숫자)·낙하물 등을 검토 패널 상단 검색창에서 한국어/영어로 찾습니다. 입력 중인 한글(예: `트러`)과 초성(`ㅌㄹ`), `빨간 트럭`·`red truck`·`제한속도 50` 같은 조합을 지원하며, 이 영상에 실제로 나온 개체만 `라벨 · N회 · 처음 시각`으로 제안합니다. 선택하면 등장 구간 목록과 타임라인 표시가 나타나고 ◀/▶로 이동합니다. 추가 AI 모델 없이 동작해 저사양 PC에서도 쓸 수 있습니다.
+  - **간접 참고(1종) 및 충격 감지**: 음주·약물 운전 자체는 영상만으로 판별할 수 없어 다른 차량 또는 촬영 차량의 반복 **사행 주행(참고)** 후보로 표시하며, 급격한 큰 소리+화면 충격은 **충격 의심** 후보로 함께 탐지합니다. (무면허 운전은 영상 판별 불가)
 - **다중 레인·겹침 후보 유지**: 같은 시점에 여러 차량이나 복수 법규 위반 의심이 겹쳐도 각 후보를 합치지 않고 타임라인(최대 3개 시각 레인 + 클릭 메뉴)과 **검토할 구간** 패널에 개별 유지합니다. 유형별 필터, 이전/다음 후보 이동, 명시적 **A–B로 설정**, **상세 검토**(워크벤치 AI 영역 자동 입력)를 지원합니다.
 
 ### 전문 분석 워크벤치 (`Ctrl+F`) 및 개인정보 비식별
@@ -194,7 +196,7 @@ C# WPF (.NET 10)로 작성된 Windows 데스크톱 미디어 분석 애플리케
 | 공개 모델 | `yolox_nano.onnx` | Megvii YOLOX-Nano 0.1.1rc0 | 일반 보행자·차량 객체 감지(폴백) | MS COCO 2017 배포 가중치 | Apache-2.0 |
 | 공개 모델 | `face_detection_yunet_2023mar.onnx` | OpenCV Zoo YuNet 2023mar | 개인정보 비식별용 얼굴 탐지 | WIDER FACE 배포 가중치 | MIT |
 | 한국 도로 모델 | `ftv_kr_road.onnx` | YOLOX-Tiny (`v3`, 960×960) | 신호등 상태(적/황/녹/좌회전)·차량·보행자·속도표지 | AI Hub **188**(신호등-도로표지판 인지 영상 수도권) 학습 · **187**(비수도권) 검증 | Apache-2.0 / GPL-3.0 |
-| 한국 도로 모델 | `ftv_kr_road_scene.onnx` | 경량 8채널 세그멘테이션 CNN (`v5`, MobileNetV3 U-Net, 512×288) | 차선 색상(백/황/청)·실선/점선·정지선·횡단보도 영역 | AI Hub **196·197**(차선·횡단보도·정지선 인지 영상 주·야간) | GPL-3.0 |
+| 한국 도로 모델 | `ftv_kr_road_scene.onnx` | 경량 8채널 세그멘테이션 CNN (`v6`, MobileNetV3 U-Net·2-교사 증류, 512×288) | 차선 색상(백/황/청)·실선/점선·정지선·횡단보도 영역 | AI Hub **196·197**(차선·횡단보도·정지선 인지 영상 주·야간) | GPL-3.0 |
 | 한국 도로 모델 | `ftv_kr_road_debris.onnx` | YOLOX-Tiny (`v3`, 640×640) | 도로 위 정적 장애물·낙하물 감지 | AI Hub **178·179**(이상물체/도로 위 장애물 인지 영상) | Apache-2.0 / GPL-3.0 |
 | 한국 도로 모델 | `ftv_kr_road_landmark.onnx` | YOLOX-Tiny (`v3`, 640×640) | 어린이보호구역·속도제한·진로변경제한선·유턴 노면표시 | AI Hub **654**(도로 로드마크 인식 주행 영상) | Apache-2.0 / GPL-3.0 |
 | 한국 도로 모델 | `ftv_kr_cargo_hazard.onnx` | YOLOX-Tiny (`v3`, 640×640) | 화물 적재불량·과적 차량 감지 | AI Hub **530**(과적차량 도로 위험 데이터) | Apache-2.0 / GPL-3.0 |
@@ -251,7 +253,7 @@ powershell -ExecutionPolicy Bypass -File .\build\Get-Dependencies.ps1 -VerifyOnl
 | FFmpeg n9.0.2 (x64) GPL shared | `third_party/native/x64/ffmpeg` | BtbN FFmpeg-Builds (GitHub, 날짜 고정 빌드) | GPL-3.0 |
 | LibVLC 3.0.24 + 경량 플러그인 | `third_party/native/x64/libvlc` | nuget.org `VideoLAN.LibVLC.Windows` | LGPL-2.1 |
 | MediaInfoLib 26.10 | `third_party/native/x64/mediainfo` | nuget.org `MediaInfo.Core.Native` | BSD-2-Clause |
-| AI 모델 11개 파일 (공개 6개 + 한국 교통위반 내장 5개) | `third_party/native/models` | GitHub / Hugging Face 원 저자 배포본 · 본 저장소 릴리스(`models-v3`) | MIT / Apache-2.0 / BSD-3 / GPL-3.0 |
+| AI 모델 11개 파일 (공개 6개 + 한국 교통위반 내장 5개) | `third_party/native/models` | GitHub / Hugging Face 원 저자 배포본 · 본 저장소 릴리스(`models-v6`) | MIT / Apache-2.0 / BSD-3 / GPL-3.0 |
 | VC++ 재배포 패키지 (x64) | `third_party/installer` | Microsoft (aka.ms) | Microsoft 재배포 라이선스 |
 | NuGet 패키지 42개 (`-IncludeNuGet`, .NET 10 대상·x64 런타임 팩 포함) | `third_party/nuget` | nuget.org | 각 패키지 라이선스 |
 

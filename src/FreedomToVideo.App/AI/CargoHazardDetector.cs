@@ -15,10 +15,14 @@ internal readonly record struct CargoHazardDetection(CargoHazardClass Class, flo
 internal sealed class CargoHazardDetector(string modelPath) : IDisposable
 {
     private const int ClassCount = 2;
-    private readonly ManagedOnnxSession _session = new(() => modelPath, "images", allowHardwareAcceleration: true);
+    private readonly ManagedOnnxSession _session = new(
+        () => modelPath,
+        "images",
+        allowHardwareAcceleration: true,
+        cpuThreadOverride: () => AiAcceleratorService.AuxiliaryCpuThreads);
 
-    public IReadOnlyList<CargoHazardDetection> Detect(byte[] bgra, int width, int height, float minConfidence = 0.45f)
-        => YoloxTinyOnnxHelper.Run(_session, bgra, width, height, minConfidence, ClassCount, classAgnosticNms: true)
+    public IReadOnlyList<CargoHazardDetection> Detect(YoloxTinyOnnxHelper.FrameInput frame, float minConfidence = 0.45f)
+        => YoloxTinyOnnxHelper.Run(_session, frame, minConfidence, ClassCount, classAgnosticNms: true)
             .Select(d => new CargoHazardDetection((CargoHazardClass)d.ClassId, d.Confidence, d.PixelBox))
             .ToArray();
 

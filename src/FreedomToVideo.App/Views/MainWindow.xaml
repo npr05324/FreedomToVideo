@@ -579,11 +579,102 @@
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
                                 <RowDefinition Height="*" />
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
-                            <Grid Grid.Row="0" Margin="2,2,2,6">
+                            <Grid x:Name="ObjectSearchBar" Grid.Row="0" Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="ObjectSearchBox" FontSize="12" Padding="4,3"
+                                         Text="{Binding ObjectSearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                         IsEnabled="{Binding HasObjectIndex}"
+                                         ToolTip="{Binding ObjectSearchPlaceholder}"
+                                         AutomationProperties.Name="{Binding ObjectSearchPlaceholder}"
+                                         PreviewKeyDown="ObjectSearchBox_PreviewKeyDown"
+                                         TextChanged="ObjectSearchBox_TextChanged"
+                                         LostKeyboardFocus="ObjectSearchBox_LostKeyboardFocus"
+                                         Foreground="{DynamicResource PoliceTextBrush}"
+                                         Background="{DynamicResource PoliceSurfaceBrush}"
+                                         BorderBrush="{DynamicResource PoliceBorderBrush}" />
+                                <TextBlock Text="{Binding ObjectSearchPlaceholder}" IsHitTestVisible="False" FontSize="11.5"
+                                           Margin="7,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                           Foreground="{DynamicResource PoliceSubTextBrush}">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Text, ElementName=ObjectSearchBox}" Value="">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <Button Grid.Column="1" Content="✕" Click="ObjectSearchClear_Click" Padding="6,0" Margin="3,0,0,0"
+                                        Style="{StaticResource KrdsTileChipButtonStyle}"
+                                        ToolTip="{DynamicResource L.ObjectSearchClear}"
+                                        AutomationProperties.Name="{DynamicResource L.ObjectSearchClear}"
+                                        IsEnabled="{Binding HasObjectIndex}" />
+                                <Popup x:Name="ObjectSuggestPopup" PlacementTarget="{Binding ElementName=ObjectSearchBox}"
+                                       Placement="Bottom" StaysOpen="True" AllowsTransparency="True"
+                                       Width="{Binding ActualWidth, ElementName=ObjectSearchBar}">
+                                    <Border Background="{DynamicResource PoliceSurfaceBrush}" BorderThickness="1"
+                                            BorderBrush="{DynamicResource PoliceBorderBrush}">
+                                        <ListBox x:Name="ObjectSuggestList" ItemsSource="{Binding ObjectSuggestions}"
+                                                 DisplayMemberPath="DisplayText" MaxHeight="240" FontSize="12"
+                                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                                 AutomationProperties.Name="{DynamicResource L.ObjectSearchSuggestions}"
+                                                 PreviewMouseLeftButtonUp="ObjectSuggestList_MouseUp"
+                                                 Foreground="{DynamicResource PoliceTextBrush}" Background="Transparent" BorderThickness="0">
+                                            <ListBox.ItemContainerStyle>
+                                                <Style TargetType="ListBoxItem">
+                                                    <Setter Property="AutomationProperties.Name" Value="{Binding DisplayText}" />
+                                                </Style>
+                                            </ListBox.ItemContainerStyle>
+                                        </ListBox>
+                                    </Border>
+                                </Popup>
+                            </Grid>
+                            <Grid Grid.Row="3" Visibility="{Binding HasObjectSearchResults, Converter={StaticResource BoolToVisibility}}">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+                                <Grid Margin="2,0,2,4">
+                                    <TextBlock Text="{Binding ObjectSearchResultTitle}" FontWeight="SemiBold" FontSize="12"
+                                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,84,0" />
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding ObjectSearchIndexText}" FontFamily="{StaticResource PoliceMonoFontFamily}"
+                                                   FontSize="11" Foreground="{DynamicResource PoliceSubTextBrush}"
+                                                   VerticalAlignment="Center" Margin="0,0,5,0" />
+                                        <Button Click="ObjectResultPrev_Click" Style="{StaticResource KrdsTileChipButtonStyle}" Padding="6,0"
+                                                Content="◀" ToolTip="{DynamicResource L.ObjectSearchPrev}"
+                                                AutomationProperties.Name="{DynamicResource L.ObjectSearchPrev}" />
+                                        <Button Click="ObjectResultNext_Click" Style="{StaticResource KrdsTileChipButtonStyle}" Padding="6,0" Margin="3,0,0,0"
+                                                Content="▶" ToolTip="{DynamicResource L.ObjectSearchNext}"
+                                                AutomationProperties.Name="{DynamicResource L.ObjectSearchNext}" />
+                                    </StackPanel>
+                                </Grid>
+                                <ListBox x:Name="ObjectResultList" Grid.Row="1" ItemsSource="{Binding ObjectSearchResults}"
+                                         SelectedItem="{Binding SelectedObjectOccurrence, Mode=TwoWay}"
+                                         DisplayMemberPath="ListLabel" FontSize="12"
+                                         SelectionChanged="ObjectResultList_SelectionChanged"
+                                         AutomationProperties.Name="{Binding ObjectSearchResultTitle}"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                         Foreground="{DynamicResource PoliceTextBrush}" Background="Transparent"
+                                         BorderBrush="{DynamicResource PoliceBorderBrush}">
+                                    <ListBox.ItemContainerStyle>
+                                        <Style TargetType="ListBoxItem">
+                                            <Setter Property="AutomationProperties.Name" Value="{Binding ListLabel}" />
+                                        </Style>
+                                    </ListBox.ItemContainerStyle>
+                                </ListBox>
+                            </Grid>
+                            <Grid Grid.Row="1" Margin="2,2,2,6">
                                 <TextBlock Text="{Binding AutoReviewStatusText}"
                                            Style="{StaticResource PoliceLabelStyle}" FontWeight="SemiBold"
                                            VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,84,0" />
@@ -602,14 +693,14 @@
                                             AutomationProperties.Name="{DynamicResource L.ReviewNext}" />
                                 </StackPanel>
                             </Grid>
-                            <ComboBox x:Name="AutoReviewFilterCombo" Grid.Row="1" Margin="0,0,0,6" FontSize="11.5"
+                            <ComboBox x:Name="AutoReviewFilterCombo" Grid.Row="2" Margin="0,0,0,6" FontSize="11.5"
                                       ItemsSource="{Binding AutoViolationFilterOptions}"
                                       SelectedItem="{Binding SelectedAutoViolationFilter, Mode=TwoWay}"
                                       DisplayMemberPath="DisplayText"
                                       Foreground="{DynamicResource PoliceTextBrush}"
                                       AutomationProperties.Name="{DynamicResource L.ReviewFilterLabel}"
                                       Visibility="{Binding HasAutoViolations, Converter={StaticResource BoolToVisibility}}" />
-                            <ListBox x:Name="AutoReviewList" Grid.Row="2" ItemsSource="{Binding FilteredAutoViolationEvents}"
+                            <ListBox x:Name="AutoReviewList" Grid.Row="3" Visibility="{Binding HasObjectSearchResults, Converter={StaticResource InverseBoolToVisibility}}" ItemsSource="{Binding FilteredAutoViolationEvents}"
                                      SelectedItem="{Binding SelectedAutoViolation, Mode=TwoWay}"
                                      SelectionChanged="AutoReviewList_SelectionChanged"
                                      PreviewKeyDown="AutoReviewList_PreviewKeyDown" MouseDoubleClick="AutoReviewList_MouseDoubleClick"
@@ -638,7 +729,7 @@
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
                             </ListBox>
-                            <ScrollViewer Grid.Row="3" MaxHeight="135" Margin="2,8,2,0" VerticalScrollBarVisibility="Auto"
+                            <ScrollViewer Grid.Row="4" MaxHeight="135" Margin="2,8,2,0" VerticalScrollBarVisibility="Auto"
                                           Visibility="{Binding HasSelectedAutoViolation, Converter={StaticResource BoolToVisibility}}">
                                 <StackPanel>
                                     <TextBlock Text="{Binding SelectedAutoViolation.Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
@@ -659,7 +750,7 @@
                                                Style="{StaticResource PoliceLabelStyle}" />
                                 </StackPanel>
                             </ScrollViewer>
-                            <WrapPanel Grid.Row="4" Margin="0,6,0,0">
+                            <WrapPanel Grid.Row="5" Margin="0,6,0,0">
                                 <Button Content="{DynamicResource L.ReviewRunScan}" Click="AutoReviewRunScan_Click"
                                         IsEnabled="{Binding CanRunAutoViolationScan}"
                                         ToolTip="{DynamicResource L.ReviewRunScanTip}"

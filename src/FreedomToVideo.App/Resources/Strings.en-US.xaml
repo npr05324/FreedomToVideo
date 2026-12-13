@@ -534,6 +534,10 @@
     <sys:String x:Key="L.NavReview">Review</sys:String>
     <sys:String x:Key="L.ReviewOpen">Review details</sys:String>
     <sys:String x:Key="L.ReviewSetRange">Set A–B</sys:String>
+    <sys:String x:Key="L.ObjectSearchClear">Clear search</sys:String>
+    <sys:String x:Key="L.ObjectSearchSuggestions">Objects in this video</sys:String>
+    <sys:String x:Key="L.ObjectSearchPrev">Previous appearance</sys:String>
+    <sys:String x:Key="L.ObjectSearchNext">Next appearance</sys:String>
     <sys:String x:Key="L.ReviewPrev">Previous review candidate</sys:String>
     <sys:String x:Key="L.ReviewNext">Next review candidate</sys:String>
     <sys:String x:Key="L.ReviewFilterLabel">Filter review candidates by type</sys:String>

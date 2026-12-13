@@ -20,10 +20,14 @@ internal readonly record struct RoadLandmarkDetection(RoadLandmarkClass Class, f
 internal sealed class RoadLandmarkDetector(string modelPath) : IDisposable
 {
     private const int ClassCount = 7;
-    private readonly ManagedOnnxSession _session = new(() => modelPath, "images", allowHardwareAcceleration: true);
+    private readonly ManagedOnnxSession _session = new(
+        () => modelPath,
+        "images",
+        allowHardwareAcceleration: true,
+        cpuThreadOverride: () => AiAcceleratorService.AuxiliaryCpuThreads);
 
-    public IReadOnlyList<RoadLandmarkDetection> Detect(byte[] bgra, int width, int height, float minConfidence = 0.35f)
-        => YoloxTinyOnnxHelper.Run(_session, bgra, width, height, minConfidence, ClassCount)
+    public IReadOnlyList<RoadLandmarkDetection> Detect(YoloxTinyOnnxHelper.FrameInput frame, float minConfidence = 0.35f)
+        => YoloxTinyOnnxHelper.Run(_session, frame, minConfidence, ClassCount)
             .Select(d => new RoadLandmarkDetection((RoadLandmarkClass)d.ClassId, d.Confidence, d.PixelBox))
             .ToArray();
 

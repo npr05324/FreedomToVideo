@@ -276,6 +276,157 @@ internal static class Evaluation
         Console.WriteLine("PASS: tracker keeps fast, non-overlapping vehicles through a missed detection while the camera turns.");
     }
 
+    /// <summary>Self-test for the added #1/#4/#8 rules: each must fire on its synthetic case and stay quiet on the control.</summary>
+    public static void VerifyAddedRules()
+    {
+        // #1 other vehicle: camera car waits at red, car ahead drives off over the stop line.
+        List<AutoViolationScanService.FrameObs> RedScene(TrafficSignalState state)
+        {
+            var frames = new List<AutoViolationScanService.FrameObs>();
+            for (int i = 0; i < 9; i++)
+            {
+                var o = new AutoViolationScanService.FrameObs
+                {
+                    T = i / 3.0, Motion = 0.5,
+                    Signal = new AutoViolationScanService.SignalObs { Box = new NormalizedRect(0.48, 0.10, 0.04, 0.02), State = state },
+                    StopLine = new System.Windows.Rect(0.2, 0.62, 0.6, 0.03)
+                };
+                double s = i / 8.0;
+                double w = 0.16 - 0.09 * s, bottom = 0.68 - 0.18 * s;
+                o.Vehicles.Add(new NormalizedRect(0.5 - w / 2, bottom - w * 0.75, w, w * 0.75));
+                frames.Add(o);
+            }
+            return frames;
+        }
+        var red = RedScene(TrafficSignalState.Red);
+        var green = RedScene(TrafficSignalState.Green);
+        int redHits = AutoViolationScanService.FindOtherVehicleRedLightEvents(red, AutoViolationScanService.BuildVehicleTracks(red)).Count();
+        int greenHits = AutoViolationScanService.FindOtherVehicleRedLightEvents(green, AutoViolationScanService.BuildVehicleTracks(green)).Count();
+        if (redHits != 1 || greenHits != 0)
+            throw new InvalidOperationException($"Other-vehicle red-light rule: red={redHits} (want 1), green={greenHits} (want 0).");
+
+        // #4 camera car: a solid white line slides from left of centre to right of centre while moving.
+        List<AutoViolationScanService.FrameObs> LineScene(bool crossing)
+        {
+            var frames = new List<AutoViolationScanService.FrameObs>();
+            for (int i = 0; i < 15; i++)
+            {
+                double x = crossing ? Math.Clamp(0.25 + (i - 3) * 0.06, 0.25, 0.75) : 0.25;
+                frames.Add(new AutoViolationScanService.FrameObs
+                {
+                    T = i / 3.0, Motion = 12,
+                    SolidWhiteLane = (new System.Windows.Point(0.5 + (x - 0.5) * 0.2, 0.55), new System.Windows.Point(x, 0.92))
+                });
+            }
+            return frames;
+        }
+        int lineHits = AutoViolationScanService.FindEgoSolidLineChangeEvents(LineScene(true)).Count();
+        int lineCtrl = AutoViolationScanService.FindEgoSolidLineChangeEvents(LineScene(false)).Count();
+        if (lineHits != 1 || lineCtrl != 0)
+            throw new InvalidOperationException($"Ego solid-line rule: crossing={lineHits} (want 1), control={lineCtrl} (want 0).");
+
+        // #8 camera car: yellow line sways +-8% with a 3 s period over 9 s; control only jitters.
+        List<AutoViolationScanService.FrameObs> WeaveScene(double amp)
+        {
+            var frames = new List<AutoViolationScanService.FrameObs>();
+            var rnd = new Random(3);
+            for (int i = 0; i < 28; i++)
+            {
+                double t = i / 3.0;
+                double x = 0.25 + amp * Math.Sin(2 * Math.PI * t / 3.0) + (rnd.NextDouble() - 0.5) * 0.01;
+                frames.Add(new AutoViolationScanService.FrameObs
+                {
+                    T = t, Motion = 12,
+                    Lane = new AutoViolationScanService.LaneObs { BottomX = x, Slope = 0.5, TopY = 0.55, Coverage = 1 }
+                });
+            }
+            return frames;
+        }
+        int weaveHits = AutoViolationScanService.FindEgoWeavingEvents(WeaveScene(0.08)).Count();
+        int weaveCtrl = AutoViolationScanService.FindEgoWeavingEvents(WeaveScene(0.0)).Count();
+        if (weaveHits < 1 || weaveCtrl != 0)
+            throw new InvalidOperationException($"Ego weaving rule: weaving={weaveHits} (want >=1), control={weaveCtrl} (want 0).");
+        // #11 camera car: school-zone marking, pedestrian close in the path, car keeps 35 km/h; control slows to 8 km/h.
+        List<AutoViolationScanService.FrameObs> SchoolScene(int speed)
+        {
+            var frames = new List<AutoViolationScanService.FrameObs>();
+            for (int i = 0; i < 12; i++)
+            {
+                var o = new AutoViolationScanService.FrameObs { T = i / 3.0, Motion = speed > 10 ? 12 : 2, SpeedKmh = speed, SchoolZoneMarking = i < 3 };
+                if (i >= 5 && i <= 8) o.Pedestrians.Add(new NormalizedRect(0.46, 0.52, 0.05, 0.16));
+                frames.Add(o);
+            }
+            return frames;
+        }
+        int schoolHits = AutoViolationScanService.FindSchoolZonePedestrianEvents(SchoolScene(35)).Count();
+        int schoolCtrl = AutoViolationScanService.FindSchoolZonePedestrianEvents(SchoolScene(8)).Count();
+        if (schoolHits != 1 || schoolCtrl != 0)
+            throw new InvalidOperationException($"School-zone pedestrian rule: fast={schoolHits} (want 1), slow={schoolCtrl} (want 0).");
+        Console.WriteLine("PASS: added rules (#1 other-vehicle red light, #4 camera-car solid-line change, #8 camera-car weaving, #11 school-zone pedestrian) fire on synthetic cases and stay quiet on controls.");
+    }
+
+    /// <summary>Object search: index merging, colour classes, Korean/English autocomplete.</summary>
+    public static void VerifyObjectSearch()
+    {
+        // Colour classifier on solid synthetic boxes.
+        var colours = new (VehicleColor Want, byte R, byte G, byte B)[]
+        {
+            (VehicleColor.White, 240, 240, 240), (VehicleColor.Black, 15, 15, 18), (VehicleColor.Gray, 128, 128, 130),
+            (VehicleColor.Red, 200, 30, 30), (VehicleColor.Blue, 30, 60, 200), (VehicleColor.Yellow, 230, 210, 30),
+            (VehicleColor.Green, 30, 160, 50), (VehicleColor.Orange, 240, 130, 20)
+        };
+        foreach (var c in colours)
+        {
+            const int w = 64, h = 48;
+            var bgra = new byte[w * h * 4];
+            for (int i = 0; i < w * h; i++) { bgra[i * 4] = c.B; bgra[i * 4 + 1] = c.G; bgra[i * 4 + 2] = c.R; bgra[i * 4 + 3] = 255; }
+            VehicleColor got = VehicleColorClassifier.Classify(bgra, w, h, 8, 8, 48, 32);
+            if (got != c.Want) throw new InvalidOperationException($"Colour classifier: {c.Want} -> {got}.");
+        }
+
+        // A red truck tracked over 3 s, pedestrians for 1 s, a 50 km/h sign.
+        var frames = new List<AutoViolationScanService.FrameObs>();
+        for (int i = 0; i < 9; i++)
+        {
+            var o = new AutoViolationScanService.FrameObs { T = i / 3.0, Motion = 8, SpeedLimitSign = i >= 6 ? 50 : null };
+            o.Vehicles.Add(new NormalizedRect(0.40 + i * 0.005, 0.45, 0.20, 0.15));
+            o.VehicleKinds.Add(7);
+            o.VehicleColors.Add(i == 4 ? VehicleColor.Orange : VehicleColor.Red);
+            if (i is >= 2 and <= 4) o.Pedestrians.Add(new NormalizedRect(0.1, 0.5, 0.04, 0.12));
+            frames.Add(o);
+        }
+        var index = ObjectSearchService.BuildIndex(frames, AutoViolationScanService.BuildVehicleTracks(frames));
+        var trucks = index.Where(o => o.Kind == ObjectKind.Truck).ToList();
+        if (trucks.Count != 1 || trucks[0].Color != VehicleColor.Red)
+            throw new InvalidOperationException($"Object index: trucks={trucks.Count} (want 1 red), colour={trucks.FirstOrDefault()?.Color}.");
+        if (index.Count(o => o.Kind == ObjectKind.Person) != 1 || index.Count(o => o is { Kind: ObjectKind.SpeedLimitSign, Number: 50 }) != 1)
+            throw new InvalidOperationException("Object index: expected one pedestrian episode and one 50 km/h sign.");
+
+        var all = ObjectSearchService.BuildSuggestions(index);
+        ObjectSuggestion? First(string q) => ObjectSearchService.Suggest(all, q).FirstOrDefault();
+        void Expect(string q, ObjectKind kind, VehicleColor color = VehicleColor.Unknown, int? number = null)
+        {
+            var s = First(q);
+            if (s is null || s.Kind != kind || s.Color != color || s.Number != number)
+                throw new InvalidOperationException($"Autocomplete '{q}': got {(s is null ? "nothing" : $"{s.Kind}/{s.Color}/{s.Number}")}, want {kind}/{color}/{number}.");
+        }
+        Expect("트", ObjectKind.Truck);
+        Expect("트러", ObjectKind.Truck);           // IME still composing
+        Expect("ㅌㄹ", ObjectKind.Truck);           // initial consonants
+        Expect("ㅌ", ObjectKind.Truck);             // a lone consonant prefers the plain kind over "red truck"
+        Expect("화물차", ObjectKind.Truck);
+        Expect("truck", ObjectKind.Truck);
+        Expect("빨간 트럭", ObjectKind.Truck, VehicleColor.Red);
+        Expect("red truck", ObjectKind.Truck, VehicleColor.Red);
+        Expect("사람", ObjectKind.Person);
+        Expect("pedestrian", ObjectKind.Person);
+        Expect("제한속도 50", ObjectKind.SpeedLimitSign, number: 50);
+        if (First("버스") is { } bus) throw new InvalidOperationException($"Autocomplete '버스' should be empty (no bus), got {bus.Kind}.");
+        if (ObjectSearchService.Suggest(all, "파란 트럭").Any(s => s.Color == VehicleColor.Blue))
+            throw new InvalidOperationException("Autocomplete '파란 트럭' suggested a colour that never appeared.");
+        Console.WriteLine("PASS: object search (8 colour classes, track merged to one red truck, 트/트러/ㅌㄹ/red truck/제한속도 50, absent objects not suggested).");
+    }
+
     /// <summary>Self-test for the matching rules (no video needed).</summary>
     public static void VerifyScoring()
     {

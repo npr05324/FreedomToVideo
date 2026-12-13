@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
@@ -211,6 +211,17 @@ public sealed class TimelineTracksControl : FrameworkElement
             ToolTip = null;
             Redraw();
         }
+    }
+
+    private IReadOnlyList<(long Start, long End)> _searchSpans = Array.Empty<(long, long)>();
+    private long? _searchSelectedMs;
+
+    /// <summary>Appearances of the object chosen in the object search, drawn as bands on the marker track.</summary>
+    internal void SetObjectSearchSpans(IReadOnlyList<(long Start, long End)>? spans, long? selectedAnchorMs)
+    {
+        _searchSpans = spans ?? Array.Empty<(long, long)>();
+        _searchSelectedMs = selectedAnchorMs;
+        Redraw();
     }
 
     /// <summary>AI review points (suspected violations) drawn on their own track under the markers.</summary>
@@ -605,6 +616,18 @@ public sealed class TimelineTracksControl : FrameworkElement
         Brush bookmark = Res("KrdsTimelineBookmarkBrush", Color.FromRgb(0x5C, 0xB8, 0xFF));
         double loudHeight = Math.Min(16, MarkerHeight - 4);
         double bookmarkHeight = Math.Min(13, MarkerHeight - 6);
+        if (_searchSpans.Count > 0)
+        {
+            Brush band = Solid(Color.FromRgb(0x00, 0xC2, 0xD1));
+            foreach (var (start, end) in _searchSpans)
+            {
+                double x0 = MsToX(start), x1 = Math.Max(MsToX(end), x0 + 3);
+                bool sel = _searchSelectedMs is long a && a >= start && a <= end;
+                dc.PushOpacity(sel ? 0.95 : 0.55);
+                dc.DrawRectangle(band, null, new Rect(x0, y + MarkerHeight - (sel ? 6 : 4), x1 - x0, sel ? 6 : 4));
+                dc.Pop();
+            }
+        }
         foreach (long ms in _bookmarks)
             DrawPin(dc, MsToX(ms), y + (MarkerHeight - bookmarkHeight) / 2, bookmarkHeight * 0.77, bookmarkHeight, bookmark);
 

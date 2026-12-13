@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
@@ -284,6 +284,11 @@ public partial class MainWindow : Window
             case nameof(MainViewModel.AutoViolationEvents):
             case nameof(MainViewModel.FilteredAutoViolationEvents):
                 TimelineTracks.AutoViolations = _viewModel.FilteredAutoViolationEvents;
+                break;
+            case nameof(MainViewModel.ObjectSearchResults):
+            case nameof(MainViewModel.SelectedObjectOccurrence):
+                TimelineTracks.SetObjectSearchSpans(_viewModel.ObjectSearchResults.Select(o => (o.StartMs, o.EndMs)).ToArray(),
+                    _viewModel.SelectedObjectOccurrence?.AnchorMs);
                 break;
             case nameof(MainViewModel.SelectedAutoViolation):
                 TimelineTracks.SelectedAutoViolation = _viewModel.SelectedAutoViolation;
@@ -743,6 +748,82 @@ public partial class MainWindow : Window
     private void AutoReviewPrev_Click(object sender, RoutedEventArgs e) => _viewModel.StepAutoViolation(-1);
 
     private void AutoReviewNext_Click(object sender, RoutedEventArgs e) => _viewModel.StepAutoViolation(1);
+
+    // ---- object search (autocomplete over objects found by the timeline scan)
+    private void ObjectSearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        // TextChanged also fires while the Korean IME is still composing, so partial syllables update the list.
+        if (_viewModel.ObjectSearchText != ObjectSearchBox.Text) _viewModel.ObjectSearchText = ObjectSearchBox.Text;
+        bool open = ObjectSearchBox.IsKeyboardFocusWithin && _viewModel.HasObjectSuggestions;
+        ObjectSuggestPopup.IsOpen = open;
+        if (open && ObjectSuggestList.SelectedIndex < 0) ObjectSuggestList.SelectedIndex = 0;
+    }
+
+    private void ObjectSearchBox_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        int count = ObjectSuggestList.Items.Count;
+        switch (e.Key)
+        {
+            case Key.Down when count > 0:
+                ObjectSuggestPopup.IsOpen = true;
+                ObjectSuggestList.SelectedIndex = (ObjectSuggestList.SelectedIndex + 1) % count;
+                ObjectSuggestList.ScrollIntoView(ObjectSuggestList.SelectedItem);
+                e.Handled = true;
+                break;
+            case Key.Up when count > 0:
+                ObjectSuggestPopup.IsOpen = true;
+                ObjectSuggestList.SelectedIndex = ObjectSuggestList.SelectedIndex <= 0 ? count - 1 : ObjectSuggestList.SelectedIndex - 1;
+                ObjectSuggestList.ScrollIntoView(ObjectSuggestList.SelectedItem);
+                e.Handled = true;
+                break;
+            case Key.Enter:
+                AcceptObjectSuggestion(ObjectSuggestList.SelectedItem as FreedomToVideo.Forensics.ObjectSuggestion
+                                       ?? (count > 0 ? ObjectSuggestList.Items[0] as FreedomToVideo.Forensics.ObjectSuggestion : null));
+                e.Handled = true;
+                break;
+            case Key.Escape when ObjectSuggestPopup.IsOpen:
+                ObjectSuggestPopup.IsOpen = false;
+                e.Handled = true;
+                break;
+        }
+    }
+
+    private void ObjectSearchBox_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (e.NewFocus is DependencyObject d && ObjectSuggestList.IsAncestorOf(d)) return;
+        ObjectSuggestPopup.IsOpen = false;
+    }
+
+    private void ObjectSuggestList_MouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is DependencyObject hit &&
+            ItemsControl.ContainerFromElement(ObjectSuggestList, hit) is ListBoxItem item)
+            AcceptObjectSuggestion(item.DataContext as FreedomToVideo.Forensics.ObjectSuggestion);
+    }
+
+    private void AcceptObjectSuggestion(FreedomToVideo.Forensics.ObjectSuggestion? suggestion)
+    {
+        ObjectSuggestPopup.IsOpen = false;
+        if (suggestion is null) return;
+        _viewModel.AcceptObjectSuggestion(suggestion);
+        ObjectSearchBox.CaretIndex = ObjectSearchBox.Text.Length;
+    }
+
+    private void ObjectSearchClear_Click(object sender, RoutedEventArgs e)
+    {
+        ObjectSuggestPopup.IsOpen = false;
+        _viewModel.ClearObjectSearch();
+        ObjectSearchBox.Focus();
+    }
+
+    private void ObjectResultList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ObjectResultList.SelectedItem is { } item) ObjectResultList.ScrollIntoView(item);
+    }
+
+    private void ObjectResultPrev_Click(object sender, RoutedEventArgs e) => _viewModel.StepObjectOccurrence(-1);
+
+    private void ObjectResultNext_Click(object sender, RoutedEventArgs e) => _viewModel.StepObjectOccurrence(1);
 
     private void ReportProblem_Click(object sender, RoutedEventArgs e)
     {

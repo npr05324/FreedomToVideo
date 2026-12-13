@@ -17,20 +17,57 @@ internal static class YoloxTinyOnnxHelper
 
     public static IReadOnlyList<YoloxDetection> Run(
         ManagedOnnxSession session,
-        byte[] bgra,
-        int width,
-        int height,
+        FrameInput frame,
         float minConfidence,
         int maxClasses,
         bool classAgnosticNms = false,
         float iouThreshold = 0.45f)
     {
-        if (width < 16 || height < 16 || !session.EnsureReady())
+        if (frame.Width < 16 || frame.Height < 16 || !session.EnsureReady())
             return Array.Empty<YoloxDetection>();
 
         int[]? shape = session.InputShape;
         int size = shape is { Length: 4 } && shape[2] > 0 ? shape[2] : 640;
-        int stride = width * 4;
+        var (pixels, scale) = frame.GetLetterbox(size);
+        var tensor = new DenseTensor<float>(pixels, [1, 3, size, size]);
+        return session.Run(
+            name => NamedOnnxValue.CreateFromTensor(name, tensor),
+            results => DecodeRaw(results.First().AsTensor<float>(), size, scale, frame.Width, frame.Height,
+                minConfidence, maxClasses, classAgnosticNms, iouThreshold));
+    }
+
+    // The scan loop owns one input per frame and disposes it after all inference tasks finish.
+    // Sessions of the same input size read the same pixels through separate tensor wrappers.
+    internal sealed class FrameInput(byte[] bgra, int width, int height) : IDisposable
+    {
+        private readonly Dictionary<int, (float[] Buffer, float Scale)> _letterboxes = new();
+
+        public int Width => width;
+        public int Height => height;
+
+        public (Memory<float> Pixels, float Scale) GetLetterbox(int size)
+        {
+            lock (_letterboxes)
+            {
+                if (!_letterboxes.TryGetValue(size, out var input))
+                {
+                    input = PrepareLetterbox(bgra, width, height, size);
+                    _letterboxes.Add(size, input);
+                }
+                return (input.Buffer.AsMemory(0, 3 * size * size), input.Scale);
+            }
+        }
+
+        public void Dispose()
+        {
+            foreach (var input in _letterboxes.Values)
+                ArrayPool<float>.Shared.Return(input.Buffer);
+            _letterboxes.Clear();
+        }
+    }
+
+    internal static (float[] Buffer, float Scale) PrepareLetterbox(byte[] bgra, int width, int height, int size)
+    {
         float scale = Math.Min((float)size / width, (float)size / height);
         int scaledW = Math.Clamp((int)(width * scale), 1, size);
         int scaledH = Math.Clamp((int)(height * scale), 1, size);
@@ -38,39 +75,79 @@ internal static class YoloxTinyOnnxHelper
         float[] tensorData = ArrayPool<float>.Shared.Rent(3 * plane);
         try
         {
-            Array.Fill(tensorData, 114f, 0, 3 * plane);
+            FillLetterbox(bgra, width, height, size, scaledW, scaledH, tensorData);
+            return (tensorData, scale);
+        }
+        catch
+        {
+            ArrayPool<float>.Shared.Return(tensorData);
+            throw;
+        }
+    }
+
+    private static unsafe void FillLetterbox(byte[] bgra, int width, int height, int size, int scaledW, int scaledH, float[] tensorData)
+    {
+        int stride = width * 4;
+        int plane = size * size;
+        if (bgra.Length < stride * height || tensorData.Length < 3 * plane)
+            throw new ArgumentException("Frame buffer is smaller than expected.");
+
+        Span<int> leftOffsets = scaledW <= 1024 ? stackalloc int[scaledW] : new int[scaledW];
+        Span<int> rightOffsets = scaledW <= 1024 ? stackalloc int[scaledW] : new int[scaledW];
+        Span<float> wxArr = scaledW <= 1024 ? stackalloc float[scaledW] : new float[scaledW];
+        for (int x = 0; x < scaledW; x++)
+        {
+            float sx = Math.Clamp((x + 0.5f) * width / scaledW - 0.5f, 0, width - 1);
+            int left = (int)sx;
+            leftOffsets[x] = left * 4;
+            rightOffsets[x] = Math.Min(left + 1, width - 1) * 4;
+            wxArr[x] = sx - left;
+        }
+        int rightPad = size - scaledW;
+
+        fixed (byte* pSrc = bgra)
+        fixed (float* pDst = tensorData)
+        fixed (int* pLeft = leftOffsets, pRight = rightOffsets)
+        fixed (float* pWx = wxArr)
+        {
+            float* ch0 = pDst;
+            float* ch1 = pDst + plane;
+            float* ch2 = pDst + plane * 2;
             for (int y = 0; y < scaledH; y++)
             {
                 float sy = Math.Clamp((y + 0.5f) * height / scaledH - 0.5f, 0, height - 1);
                 int top = (int)sy;
-                int topRow = top * stride;
-                int bottomRow = Math.Min(top + 1, height - 1) * stride;
+                byte* topRow = pSrc + top * stride;
+                byte* botRow = pSrc + Math.Min(top + 1, height - 1) * stride;
                 float wy = sy - top;
                 int dRow = y * size;
                 for (int x = 0; x < scaledW; x++)
                 {
-                    float sx = Math.Clamp((x + 0.5f) * width / scaledW - 0.5f, 0, width - 1);
-                    int left = (int)sx;
-                    int right = Math.Min(left + 1, width - 1);
-                    float wx = sx - left;
-                    int tl = topRow + left * 4, tr = topRow + right * 4;
-                    int bl = bottomRow + left * 4, br = bottomRow + right * 4;
+                    int lo = pLeft[x], ro = pRight[x];
+                    float wx = pWx[x];
+                    byte* tl = topRow + lo, tr = topRow + ro;
+                    byte* bl = botRow + lo, br = botRow + ro;
                     int d = dRow + x;
-                    tensorData[d] = Lerp2(bgra[tl], bgra[tr], bgra[bl], bgra[br], wx, wy);
-                    tensorData[plane + d] = Lerp2(bgra[tl + 1], bgra[tr + 1], bgra[bl + 1], bgra[br + 1], wx, wy);
-                    tensorData[plane * 2 + d] = Lerp2(bgra[tl + 2], bgra[tr + 2], bgra[bl + 2], bgra[br + 2], wx, wy);
+                    ch0[d] = Lerp2(tl[0], tr[0], bl[0], br[0], wx, wy);
+                    ch1[d] = Lerp2(tl[1], tr[1], bl[1], br[1], wx, wy);
+                    ch2[d] = Lerp2(tl[2], tr[2], bl[2], br[2], wx, wy);
+                }
+                if (rightPad > 0)
+                {
+                    int padStart = dRow + scaledW;
+                    new Span<float>(ch0 + padStart, rightPad).Fill(114f);
+                    new Span<float>(ch1 + padStart, rightPad).Fill(114f);
+                    new Span<float>(ch2 + padStart, rightPad).Fill(114f);
                 }
             }
-
-            var tensor = new DenseTensor<float>(tensorData.AsMemory(0, 3 * plane), new[] { 1, 3, size, size });
-            return session.Run(
-                name => NamedOnnxValue.CreateFromTensor(name, tensor),
-                results => DecodeRaw(results.First().AsTensor<float>(), size, scale, width, height,
-                    minConfidence, maxClasses, classAgnosticNms, iouThreshold));
-        }
-        finally
-        {
-            ArrayPool<float>.Shared.Return(tensorData);
+            if (scaledH < size)
+            {
+                int tailStart = scaledH * size;
+                int tailCount = plane - tailStart;
+                new Span<float>(ch0 + tailStart, tailCount).Fill(114f);
+                new Span<float>(ch1 + tailStart, tailCount).Fill(114f);
+                new Span<float>(ch2 + tailStart, tailCount).Fill(114f);
+            }
         }
     }
 
@@ -90,49 +167,81 @@ internal static class YoloxTinyOnnxHelper
 
         int rows = outT.Dimensions[1];
         int cols = outT.Dimensions[2];
+        int rowStride = outT.Strides[1];
+        int columnStride = outT.Strides[2];
         int classCount = Math.Min(cols - 5, maxClasses);
         if (classCount <= 0) return Array.Empty<YoloxDetection>();
 
         var candidates = new List<YoloxDetection>();
+        ReadOnlySpan<float> denseSpan = outT is DenseTensor<float> dense && columnStride == 1 ? dense.Buffer.Span : default;
+        bool useSpan = !denseSpan.IsEmpty;
+        float invScale = 1f / scale;
         int row = 0;
         foreach (int gs in Strides)
         {
             int g = inputSize / gs;
+            float strideScale = gs * invScale;
             for (int gy = 0; gy < g && row < rows; gy++)
             {
                 for (int gx = 0; gx < g && row < rows; gx++, row++)
                 {
-                    float obj = outT[0, row, 4];
+                    int offset = row * rowStride;
+                    float obj = useSpan ? denseSpan[offset + 4] : outT.GetValue(offset + 4 * columnStride);
                     if (obj < minConfidence) continue;
                     int best = -1;
                     float bestP = 0;
-                    for (int c = 0; c < classCount; c++)
+                    if (useSpan)
                     {
-                        float p = outT[0, row, 5 + c];
-                        if (p > bestP) { bestP = p; best = c; }
+                        int cBase = offset + 5;
+                        for (int c = 0; c < classCount; c++)
+                        {
+                            float p = denseSpan[cBase + c];
+                            if (p > bestP) { bestP = p; best = c; }
+                        }
+                    }
+                    else
+                    {
+                        for (int c = 0; c < classCount; c++)
+                        {
+                            float p = outT.GetValue(offset + (5 + c) * columnStride);
+                            if (p > bestP) { bestP = p; best = c; }
+                        }
                     }
                     if (best < 0) continue;
                     float conf = obj * bestP;
                     if (conf < minConfidence) continue;
 
-                    float cx = (outT[0, row, 0] + gx) * gs / scale;
-                    float cy = (outT[0, row, 1] + gy) * gs / scale;
-                    float bw = (float)(Math.Exp(outT[0, row, 2]) * gs / scale);
-                    float bh = (float)(Math.Exp(outT[0, row, 3]) * gs / scale);
-                    int px = Math.Clamp((int)Math.Floor(cx - bw * 0.5f), 0, width);
-                    int py = Math.Clamp((int)Math.Floor(cy - bh * 0.5f), 0, height);
-                    int pw = Math.Clamp((int)Math.Ceiling(cx + bw * 0.5f), 0, width) - px;
-                    int ph = Math.Clamp((int)Math.Ceiling(cy + bh * 0.5f), 0, height) - py;
+                    float rawCx = useSpan ? denseSpan[offset] : outT.GetValue(offset);
+                    float rawCy = useSpan ? denseSpan[offset + 1] : outT.GetValue(offset + columnStride);
+                    float rawW = useSpan ? denseSpan[offset + 2] : outT.GetValue(offset + 2 * columnStride);
+                    float rawH = useSpan ? denseSpan[offset + 3] : outT.GetValue(offset + 3 * columnStride);
+                    float cx = (rawCx + gx) * strideScale;
+                    float cy = (rawCy + gy) * strideScale;
+                    float bw = MathF.Exp(rawW) * strideScale;
+                    float bh = MathF.Exp(rawH) * strideScale;
+                    int px = Math.Clamp((int)MathF.Floor(cx - bw * 0.5f), 0, width);
+                    int py = Math.Clamp((int)MathF.Floor(cy - bh * 0.5f), 0, height);
+                    int pw = Math.Clamp((int)MathF.Ceiling(cx + bw * 0.5f), 0, width) - px;
+                    int ph = Math.Clamp((int)MathF.Ceiling(cy + bh * 0.5f), 0, height) - py;
                     if (pw < 4 || ph < 4) continue;
                     candidates.Add(new YoloxDetection(best, conf, new Int32Rect(px, py, pw, ph)));
                 }
             }
         }
 
+        candidates.Sort((a, b) => b.Confidence.CompareTo(a.Confidence));
         var kept = new List<YoloxDetection>();
-        foreach (YoloxDetection d in candidates.OrderByDescending(c => c.Confidence))
+        foreach (YoloxDetection d in candidates)
         {
-            bool dup = kept.Any(k => (classAgnosticNms || k.ClassId == d.ClassId) && IoU(k.PixelBox, d.PixelBox) > iouThreshold);
+            bool dup = false;
+            foreach (YoloxDetection k in kept)
+            {
+                if ((classAgnosticNms || k.ClassId == d.ClassId) && IoU(k.PixelBox, d.PixelBox) > iouThreshold)
+                {
+                    dup = true;
+                    break;
+                }
+            }
             if (!dup) kept.Add(d);
         }
         return kept;

@@ -24,6 +24,7 @@ internal static class Program
         if (args is ["--self-test", "--with-window"]) return AutoScanRegression.Run(verifyWindow: true);
         if (args is ["--app-snapshot", var sc, var so]) return AppSnapshot.Run(sc, so);
         if (args is ["--readme-shots", var ro]) return ReadmeScreenshots.Run(ro);
+        if (args is ["--demo-video", var dvClip, var dvOut, var dvScenes]) return DemoRecorder.Run(dvClip, dvOut, dvScenes);
         if (args is ["--ui-audit", var auditClip, var auditDir]) return UiAudit.Run(auditClip, auditDir);
         if (args is ["--feedback-manifest", var feedbackOut, ..])
         {
