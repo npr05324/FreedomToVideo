@@ -20,6 +20,18 @@ internal static class Program
         Console.OutputEncoding = Encoding.UTF8;
         CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
         NativeBootstrap.Initialize();
+        if (args is ["--traffic-check", .. var clips])
+        {
+            // Frame-based check only (naming hints ignored): prints traffic/other per file.
+            foreach (string c in clips)
+            {
+                long ms = new FreedomToVideo.Media.FfprobeService().AnalyzeAsync(c).GetAwaiter().GetResult().DurationMs;
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                bool t = FreedomToVideo.Forensics.TrafficVideoClassifier.LooksLikeTrafficVideoAsync("x.mp4", c, ms, 0, CancellationToken.None).GetAwaiter().GetResult();
+                Console.WriteLine($"{(t ? "traffic" : "other  ")} {sw.ElapsedMilliseconds,6} ms  {Path.GetFileName(c)}");
+            }
+            return 0;
+        }
         if (args is ["--self-test"]) return AutoScanRegression.Run();
         if (args is ["--self-test", "--with-window"]) return AutoScanRegression.Run(verifyWindow: true);
         if (args is ["--app-snapshot", var sc, var so]) return AppSnapshot.Run(sc, so);

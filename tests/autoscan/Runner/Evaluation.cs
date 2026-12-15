@@ -366,6 +366,32 @@ internal static class Evaluation
     }
 
     /// <summary>Object search: index merging, colour classes, Korean/English autocomplete.</summary>
+    public static void VerifyTrafficVideoClassifier()
+    {
+        foreach (string p in new[] { @"C:\v\EVT_20261212_101500_F.mp4", @"C:\v\20261211_181903_R_005.mp4", @"C:\v\OWD_20261212_181903_F_005.mp4",
+                     @"C:\Normal\clip01.mp4", @"C:\v\Event\x.mp4", @"C:\v\블랙박스_원본.mp4", @"C:\v\사고영상\a.mp4", @"C:\v\dashcam 2.mov",
+                     @"C:\v\REC_0001.avi", @"C:\v\front.mp4" })
+            if (!TrafficVideoClassifier.HasNameHint(p)) throw new InvalidOperationException($"Traffic name hint missed: {p}");
+        foreach (string p in new[] { @"C:\Users\me\Videos\VID_20261212_101500.mp4", @"C:\v\IMG_1234.MOV", @"C:\v\회의 녹화.mp4",
+                     @"C:\v\Recording 2026-12-12.mp4", @"C:\v\birthday party.mp4", @"C:\v\screen capture.mkv", @"C:\v\romance.mp4" })
+            if (TrafficVideoClassifier.HasNameHint(p)) throw new InvalidOperationException($"Traffic name hint false positive: {p}");
+
+        // A synthetic test pattern has no vehicles: the analysis prompt must not be offered.
+        string ffmpeg = FreedomToVideo.Services.AppPaths.FindFfmpeg() ?? throw new InvalidOperationException("FFmpeg missing.");
+        string clip = Path.Combine(Path.GetTempPath(), $"ftv-pattern-{Guid.NewGuid():N}.mp4");
+        try
+        {
+            using (var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(ffmpeg,
+                       $"-hide_banner -loglevel error -f lavfi -i testsrc2=size=640x360:rate=10 -t 10 -pix_fmt yuv420p \"{clip}\"")
+                   { UseShellExecute = false, CreateNoWindow = true })!)
+                p.WaitForExit();
+            bool traffic = TrafficVideoClassifier.LooksLikeTrafficVideoAsync(clip, clip, 10_000, 0, CancellationToken.None).GetAwaiter().GetResult();
+            if (traffic) throw new InvalidOperationException("Traffic classifier: a test pattern was judged a traffic video.");
+        }
+        finally { try { File.Delete(clip); } catch (IOException) { } }
+        Console.WriteLine("PASS: traffic video classifier (dashcam names/folders accepted, ordinary names rejected, test pattern not traffic).");
+    }
+
     public static void VerifyObjectSearch()
     {
         // Colour classifier on solid synthetic boxes.

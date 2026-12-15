@@ -145,7 +145,8 @@ public static class AutomaticPersonRedaction
         if (!stripAudio) encodeArgs.AddRange(new[] { "-map", "1:a?" });
         if (!grid && sources[0].Color?.ToFfmpegFilter() is { Length: > 0 } color)
             encodeArgs.AddRange(new[] { "-vf", color });
-        encodeArgs.AddRange(new[] { "-t", Num(duration) });
+        // 1 s keyframe interval: the review preview seeks backwards and forwards a lot.
+        encodeArgs.AddRange(new[] { "-t", Num(duration), "-g", Math.Max(1, (int)Math.Round(frameRate)).ToString(System.Globalization.CultureInfo.InvariantCulture) });
         PrivacyRedactionService.AppendH264OutputArgs(encodeArgs, temporaryPath, stripAudio);
 
         try

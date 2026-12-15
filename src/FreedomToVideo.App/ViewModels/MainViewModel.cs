@@ -1604,6 +1604,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             AutoViolationScanResult? preScanResult = null;
             AudioLoudnessProfile? preAudioProfile = null;
             bool userSkippedAnalysis = false;
+            bool notTrafficVideo = false;
             PreOpenAnalysisMode preMode = DefaultPreOpenAnalysisMode;
 
             if (preMode != PreOpenAnalysisMode.BackgroundAfterOpen)
@@ -1621,7 +1622,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     double preFps = preStream is { AverageFps: > 0 } ? preStream.AverageFps : (preStream?.Fps ?? 0);
                     int preOrdinal = 0;
 
-                    if (preMode == PreOpenAnalysisMode.Prompt)
+                    // Only offer the traffic analysis for dashcam / road-traffic footage; other videos open directly
+                    // (the analysis can still be started manually from the review panel).
+                    if (preMode == PreOpenAnalysisMode.Prompt && !await TrafficVideoClassifier.LooksLikeTrafficVideoAsync(
+                            _originalPath, playbackPath, preDurationMs, preOrdinal, ct).ConfigureAwait(true))
+                    {
+                        userSkippedAnalysis = true;
+                        notTrafficVideo = true;
+                        AppLog.Info("Open: not a traffic video, analysis prompt skipped");
+                    }
+                    else if (preMode == PreOpenAnalysisMode.Prompt)
                     {
                         IsBusy = false;
                         IsBusyIndeterminate = false;
@@ -1764,7 +1774,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 _ = LoadTimelineThumbnailsAsync(_playbackPath, DurationMs, activeOrd, 0);
                 _autoViolationUserSkipped = true;
                 _autoViolationReady = true;
-                SetAutoViolationProgress(-1, "L.UiReviewSkipped");
+                SetAutoViolationProgress(-1, notTrafficVideo ? "L.UiReviewNotTraffic" : "L.UiReviewSkipped");
             }
             else
             {

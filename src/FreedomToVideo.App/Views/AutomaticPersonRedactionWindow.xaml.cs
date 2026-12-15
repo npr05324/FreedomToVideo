@@ -21,6 +21,10 @@ public partial class AutomaticPersonRedactionWindow : Window
     private readonly List<AutomaticPersonRedaction.ReviewMask> _masks = new();
     private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromMilliseconds(80) };
     private readonly DispatcherTimer _seek = new() { Interval = TimeSpan.FromMilliseconds(130) };
+    // Coalesces slider drags into at most one MediaElement seek per tick; a flood of seeks (especially backwards)
+    // left the preview showing stale or out-of-order frames.
+    private readonly DispatcherTimer _scrub = new() { Interval = TimeSpan.FromMilliseconds(60) };
+    private double? _pendingSeek;
     private CancellationTokenSource? _work;
     private string? _draft;
     private bool _stripAudio;
@@ -61,6 +65,12 @@ public partial class AutomaticPersonRedactionWindow : Window
             ReviewTimeline.Value = PreviewVideo.Position.TotalSeconds;
             _updatingTimeline = false;
             DrawCorrections();
+        };
+        _scrub.Tick += (_, _) =>
+        {
+            if (_pendingSeek is not double target) { _scrub.Stop(); return; }
+            _pendingSeek = null;
+            PreviewVideo.Position = TimeSpan.FromSeconds(target);
         };
         _seek.Tick += async (_, _) =>
         {
@@ -236,9 +246,15 @@ public partial class AutomaticPersonRedactionWindow : Window
             _seek.Stop();
             _seek.Start();
         }
-        else
+        else if (_playing)
         {
             PreviewVideo.Position = TimeSpan.FromSeconds(e.NewValue);
+        }
+        else
+        {
+            // First move seeks at once; further moves within the tick collapse to the latest position.
+            if (!_scrub.IsEnabled) { PreviewVideo.Position = TimeSpan.FromSeconds(e.NewValue); _scrub.Start(); }
+            else _pendingSeek = e.NewValue;
         }
         DrawCorrections();
     }
@@ -247,17 +263,33 @@ public partial class AutomaticPersonRedactionWindow : Window
     {
         if (_playing) { Pause(); return; }
         if (ReviewTimeline.Value >= ReviewTimeline.Maximum) ReviewTimeline.Value = 0;
+        FlushPendingSeek();
         PreviewVideo.Play();
         _playing = true;
         TogglePlayback.Content = LanguageManager.Pick("일시정지", "Pause");
         _clock.Start();
     }
 
+    private void FlushPendingSeek()
+    {
+        _scrub.Stop();
+        if (_pendingSeek is double target) PreviewVideo.Position = TimeSpan.FromSeconds(target);
+        _pendingSeek = null;
+    }
+
     private void Pause()
     {
+        bool wasPlaying = _playing;
         _playing = false;
         _clock.Stop();
         PreviewVideo.Pause();
+        if (wasPlaying && !_previewFailed)
+        {
+            _updatingTimeline = true;
+            ReviewTimeline.Value = Math.Min(PreviewVideo.Position.TotalSeconds, ReviewTimeline.Maximum);
+            _updatingTimeline = false;
+            DrawCorrections();
+        }
         TogglePlayback.Content = LanguageManager.Pick("재생", "Play");
     }
 
@@ -401,6 +433,7 @@ public partial class AutomaticPersonRedactionWindow : Window
         if (e.Cancel) return;
         _clock.Stop();
         _seek.Stop();
+        _scrub.Stop();
         PreviewVideo.Close();
         if (_draft is not null) DeleteDraft(_draft);
         _draft = null;
